@@ -2355,12 +2355,12 @@ function railStep(was, T, sy0) { const sm = (x) => { x = clamp(x, 0, 1); return 
   if (rs.dep === 1) {
     if (!rs.inK && T >= rs.latch) { rs.inK = strapNext || strapNow; strapNext = null; dress(STRAPS[rs.inK]);
       if (STRAPS[rs.inK].under) { natoGo('in', T); rs.toolIn = T; rs.arrAt = T + 9; } else { railFly(rs.inK, 'watch', rs.latch, 0); rs.arrAt = rs.latch + 0.06 + 0.84; rs.toolIn = rs.arrAt - 0.28; } }
-    /* the tool: out with the old strap's bars (at once, or after the NATO has gone), in with the new one's */
-    const tOut = rs.nOut ? T - 1.0 : T, tIn = rs.inK && rs.toolIn >= 0 ? T - rs.toolIn : -1; if (tIn >= 0 && tIn < 0.76) toolPose(tIn); else if (tOut >= 0 && tOut < 0.76) toolPose(tOut); else gTool.visible = false;
+    /* the tool only takes the old strap's bars out (at once, or after the NATO has gone); the new strap clicks on without it */
+    const tOut = rs.nOut ? T - 1.0 : T; if (tOut >= 0 && tOut < 0.76) toolPose(tOut); else gTool.visible = false;
     if (rs.nOut && NT.bars && RS.writing.state === 'out' && T >= 1.37) { NT.bars = false; natoBarsSet(sy0); snd.strap(0); }   /* flags, not crossings, so a held clock still lands on the right side of each */
     if (rs.inK === 'writing' && !NT.bars && T >= rs.toolIn + 0.37) { NT.bars = true; natoBarsSet(sy0); snd.strap(1); }
     if (rs.arr >= 0) { if (rs.nIn) { if (T >= rs.arr + 0.2) railDone(); return 0; } if (!rs.click && T >= rs.arr + 0.3) { rs.click = true; snd.strap(1); } if (T >= rs.arr + 0.52) { railDone(); return 0; } return sm(1 - (T - rs.arr) / 0.35); }
-    return 1; }
+    return rs.inK && STRAPS[rs.inK].under ? 0 : 1; }   /* a NATO is laid along its path at the watch's own lift, so the watch is not lifted for it: lifting it would make the webbing and its bars jump for the one frame it is handed over */
   if (!nNow) toolPose(T); return nNow ? 0 : T < 0.38 ? 0 : sm((T - 0.38) / 0.32); }
 function railDone() { swapT = strapNext ? 0 : -1; gTool.visible = false; rsReset(); }
 /* the carrying point's path. On a phone: over the top in one arc, a touch toward the visitor, clear of the case. On a desktop the display stands under the text, which has no backing,
@@ -2678,6 +2678,7 @@ mobileViewport.addEventListener('change', pitchSet);
    gliding tail belongs to the flick that started it, but a fresh, harder flick during that tail counts as new. Panels that scroll on their own
    (the sheet on a phone) keep the wheel until they reach their end */
 const WG = { t: 0, t0: 0, sign: 0, v: 0, acc: 0, done: false, to: -1, at: 0, lock: 0 };
+let menuBack = () => false;   // set further down: a flick inside a piece of work or an interest takes you back to its menu instead of moving the page
 function wheelStep(dir) { const now = performance.now();
   if (workHold != null) { WG.at = now; WG.lock = now + 650; WG.to = -1; if (dir < 0) closeFocus(); else jumpTo(N - 2); return; }
   const base = now - WG.at < 900 && WG.to >= 0 ? WG.to : Math.round(scrollY / PITCH), k = clamp(base + dir, 0, SLAST);
@@ -2694,7 +2695,7 @@ if (SNAP) addEventListener('wheel', (e) => {
      a glide's events together does not read as a fresh flick */
   if (gap > 300 || sign !== WG.sign || (v > (WG.v || 0) * 2.5 && v > 0.6 && now - WG.at > 450)) { WG.t0 = now; WG.acc = 0; WG.done = false; }
   WG.t = now; WG.sign = sign; WG.v = v; WG.acc += d;
-  if (!WG.done && Math.abs(WG.acc) >= 24) { WG.done = true; wheelStep(sign); } }, { passive: false });
+  if (!WG.done && Math.abs(WG.acc) >= 24) { WG.done = true; if (menuBack()) { WG.at = performance.now(); WG.lock = WG.at + 650; WG.to = -1; } else wheelStep(sign); } }, { passive: false });
 if (SNAP) addEventListener('keydown', (e) => {
   if (mobileViewport.matches || intro.on || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
   const tgt = e.target;
@@ -2761,8 +2762,12 @@ function syncSectionLabels() { [...rail.children].forEach((b, k) => { const labe
   canvas.setAttribute('aria-label', mobileViewport.matches ? 'Interactive mechanical watch. Use the section buttons below to explore.' : 'A 3D mechanical watch that comes apart as you scroll'); }
 navigationReady = true; syncSectionLabels();
 /* the arrow at the foot: on to the next chapter, as a key press would be (into the three works through goWork, so their order holds) */
-let cueY0 = null, cueGone = false; const cueEl = $('cue'); cueEl.addEventListener('click', () => { audioOn(); const c = Math.round(cur), n = Math.min(N - 1, c + 1); if (n >= S0 && n < S0 + 3) goWork(STOP[n - S0]); else jumpTo(n); });
+let cueY0 = null, cueGone = false; const cueEl = $('cue'); cueEl.addEventListener('click', () => { audioOn(); const c = Math.round(cur), n = Math.min(N - 1, c + 1); if (n >= S0 && n < S0 + 3) jumpTo(CB); else jumpTo(n); });   // from the Work menu, on to About Me, as a scroll does
 const inWork = () => { const c = jump ? jump.i : Math.round(cur); return c >= S0 && c < S0 + 3; };
+/* back on a menu after opening one of its items, the items not yet opened glow softly and the opened ones go quiet. Before anything is opened nothing glows */
+const seenI = new Set();
+function menuNudge() { document.querySelectorAll('.wlist [data-open]').forEach((b) => { const k = b.dataset.open; b.classList.toggle('nudge', seenW.size > 0 && !seenW.has(k)); b.classList.toggle('seen', seenW.has(k)); });
+  document.querySelectorAll('.igrid [data-interest]').forEach((b) => { const k = b.dataset.interest; b.classList.toggle('nudge', seenI.size > 0 && !seenI.has(k)); b.classList.toggle('seen', seenI.has(k)); }); }
 function workOrder(list) { STOP.splice(0, 3, ...list); stopsPaint(); }
 /* every way into the three works (the chips, the journey bar, the dial dots and rows, the links on the spec sheet) comes through here */
 function goWork(k) { audioOn(); jumpTo(stopCh(k)); }   // the three keep their usual places now that scrolling no longer runs through them
@@ -2776,7 +2781,7 @@ let focus = null, idx = { date: 0, moon: 0, sec: 0 }, wDate = 0, wMoon = 0, slid
 const fEl = $('focus'), nextOf = (k) => { const j = STOP.indexOf(k); return j < 2 ? WNAME[STOP[j + 1]].toLowerCase() : 'the caseback'; };
 const wCount = (k) => DATA[k].items.length;   // the same number the Back and Next counter shows
 /* the switch between the three works, under each one: in this visit's order, with how many are in each and a mark on the ones already seen */
-function stopsPaint() { const box = document.querySelector('#focus .stops'); if (!box) return; STOP.forEach((k) => { const b = box.querySelector('[data-stop="' + k + '"]'); if (!b) return; box.appendChild(b); b.classList.toggle('cur', k === focus); b.classList.toggle('seen', seenW.has(k) && k !== focus); b.classList.toggle('new', !seenW.has(k)); }); }   /* a work not yet visited glows softly until it is */
+function stopsPaint() { menuNudge(); const box = document.querySelector('#focus .stops'); if (!box) return; STOP.forEach((k) => { const b = box.querySelector('[data-stop="' + k + '"]'); if (!b) return; box.appendChild(b); b.classList.toggle('cur', k === focus); b.classList.toggle('seen', seenW.has(k) && k !== focus); b.classList.toggle('new', !seenW.has(k)); }); }   /* a work not yet visited glows softly until it is */
 { const wd = $('w-date'), n = DATA.date.items.length, W = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve']; if (wd && typeof CT.filmCaption === 'string') wd.textContent = CT.filmCaption; else if (wd && n) wd.textContent = (W[n] || n) + (n === 1 ? ' frame' : ' frames') + '. Shot on 35 mm.'; }
 document.querySelectorAll('#focus .stops [data-stop]').forEach((b) => { const k = b.dataset.stop; b.textContent = WNAME[k]; b.setAttribute('aria-label', WNAME[k]); });
 /* a project film starts as soon as its notes open: with sound when the site's sound is on (opening it was a click, so the browser allows it), otherwise muted with a "Tap for sound" button over it */
@@ -3108,7 +3113,7 @@ function zbLabel(t) { const zb = $('zback'); if (!zb) return; zb.querySelector('
    With reduced motion it is one still drawing: the fingertip drawn back, the line, and the chevron */
 const pull = { el: null, seen: false, lw: 0, lh: 0, v: new THREE.Vector3() };
 try { pull.seen = localStorage.getItem('nk-pull') === '1'; } catch (e) {}
-{ const el = document.createElement('div'); el.id = 'pull'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = '<div class="pa"><i class="pb"></i><i class="pg"></i><i class="pt"></i></div><span class="pl">Pull back to shoot</span>'; if (reduce) el.classList.add('still'); const k = $('kick'); if (k && k.parentNode) k.parentNode.insertBefore(el, k); pull.el = el; }
+{ const el = document.createElement('div'); el.id = 'pull'; el.setAttribute('aria-hidden', 'true'); el.innerHTML = '<div class="pa"><i class="pb"></i><i class="pg"></i><i class="pt"></i></div><span class="pl">Pull to shoot</span>'; if (reduce) el.classList.add('still'); const k = $('kick'); if (k && k.parentNode) k.parentNode.insertBefore(el, k); pull.el = el; }
 function pullSeen() { if (pull.seen) return; pull.seen = true; pull.el.classList.remove('on'); kickEl.classList.remove('hinting'); try { localStorage.setItem('nk-pull', '1'); } catch (e) {} }
 function pullTick(W, H) { const P = PIT, el = pull.el, k = $('kick'), show = !pull.seen && zoomK === 'soccer' && P.a > 0.97 && P.mode === 'ready' && !P.aim && !!k && k.classList.contains('on') && !k.classList.contains('grab');
   if (el.classList.contains('on') !== show) { el.classList.toggle('on', show); if (k) k.classList.toggle('hinting', show); } if (!show) return;   /* while the hint plays, the ball's dot pulses small so the two do not compete */
@@ -3165,7 +3170,7 @@ const intPins = [...document.querySelectorAll('.hot[data-int]')], cbPanel = docu
 function footFix(on) { const t = $('int-t'); t.style.paddingTop = on ? '1.45em' : ''; if (!on) return; t.innerHTML = '<span class="sr">Football</span><span aria-hidden="true" class="fix" id="fixf"><span class="was">Soccer</span><svg class="strike" viewBox="0 0 100 20" preserveAspectRatio="none"><path pathLength="1" vector-effect="non-scaling-stroke" d="M1 12.5C18 11 36 14 54 11S84 8.5 99 9.5"/></svg><span class="now">Football</span></span>'; const f = $('fixf'); if (reduce || footFix.done) { f.classList.add('on'); return; } setTimeout(() => { f.classList.add('on'); if (!footFix.done) { footFix.done = true; snd.scribble(); } }, 900); }
 /* the four parts in a fixed round, for the Next button: wherever the visitor started, it goes on to the next and comes back to the first (r[0], the old line over each title, is no longer shown) */
 const INT_LOOP = ['soccer', 'cooking', 'snow', 'music'], INT_NAME = { soccer: 'Soccer', cooking: 'Cooking', snow: 'Snowboarding', music: 'Music' };
-function pickInt(k) { zbLabel('Zoom out'); document.body.classList.add('dotted'); selInt = zoomK = k; const r = INTS[k]; cbPanel.classList.add('zoomed'); document.body.classList.add('zoomed'); $('int-d').hidden = false; $('int-t').textContent = r[1]; { const nx = INT_LOOP[(INT_LOOP.indexOf(k) + 1) % INT_LOOP.length], nb = $('int-next'); if (nb) { nb.textContent = 'Next: ' + INT_NAME[nx]; nb.dataset.next = nx; } } footFix(k === 'soccer'); $('int-b').textContent = r[2]; $('int-l').textContent = r[3];
+function pickInt(k) { seenI.add(k); menuNudge(); zbLabel('Zoom out'); document.body.classList.add('dotted'); selInt = zoomK = k; const r = INTS[k]; cbPanel.classList.add('zoomed'); document.body.classList.add('zoomed'); $('int-d').hidden = false; $('int-t').textContent = r[1]; { const nx = INT_LOOP[(INT_LOOP.indexOf(k) + 1) % INT_LOOP.length], nb = $('int-next'); if (nb) { nb.textContent = 'Next: ' + INT_NAME[nx]; nb.dataset.next = nx; } } footFix(k === 'soccer'); $('int-b').textContent = r[2]; $('int-l').textContent = r[3];
   const ol = $('int-list'); ol.className = r[6] ? 'num' : ''; ol.hidden = !r[4].length; $('int-l').hidden = !r[4].length || !r[3]; ol.replaceChildren(...r[4].map((t) => { const li = document.createElement('li'); const item = typeof t === 'string' ? { name: t } : t; const url = item.url || ''; if (/^https:\/\//i.test(url)) { const a = document.createElement('a'); a.textContent = item.name; a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; li.appendChild(a); } else li.textContent = item.name; return li; }));
   $('int-ph').replaceChildren(...r[5].map((p) => { const im = document.createElement('img'); im.src = p.src; im.alt = p.alt || ''; im.loading = 'lazy'; return im; }));
   intPins.forEach((p) => p.classList.toggle('sel', p.dataset.int === k)); $('int-deck').hidden = k !== 'music'; document.body.classList.toggle('deck', k === 'music'); document.body.classList.toggle('cook', k === 'cooking'); document.body.classList.toggle('pitch', k === 'soccer'); $('int-score').hidden = k !== 'soccer'; { const cb = $('pit-curl'); if (cb) cb.hidden = k !== 'soccer'; } soccerBoard.show(k === 'soccer'); if (!musicAcrossSite && k !== 'music') setNeedle(false); spotShow(k === 'music'); }
@@ -3175,8 +3180,9 @@ function spotShow(on) { let f = $('int-spot'); const m = ((CT.interests || {}).m
   if (!f) { f = document.createElement('a'); f.id = 'int-spot'; f.href = 'https://open.spotify.com/playlist/' + id; f.target = '_blank'; f.rel = 'noopener'; f.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#1DB954"/><path d="M6.5 9.3c3.6-1.1 7.9-.8 11 1M7.2 12.4c3-.9 6.5-.6 9.2.9M7.8 15.3c2.4-.6 5-.4 7.2.8" fill="none" stroke="#0d1117" stroke-width="1.6" stroke-linecap="round"/></svg><span>Listen to my playlist on Spotify</span>'; $('int-deck').after(f); }
   f.hidden = false; }
 /* a playful word beside a handle in the scene: it rides with the handle's dot, wherever the camera puts it, and is put away once it has done its job */
-function hotTag(id, text) { const h = $(id); if (!h) return () => {}; const t = document.createElement('em'); t.className = 'tag'; t.textContent = text; t.setAttribute('aria-hidden', 'true'); h.appendChild(t); let on = null; return (v) => { if (v !== on) { on = v; t.classList.toggle('on', v); } }; }
-const armTag = hotTag('arm', 'Drop me on the record and I\u2019ll play'), panTag = hotTag('pan', 'Give me a shake');
+function hotTag(id, text, icon) { const h = $(id); if (!h) return () => {}; const t = document.createElement('em'); t.className = 'tag'; t.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icon + '</svg>'; t.appendChild(document.createTextNode(text)); t.setAttribute('aria-hidden', 'true'); h.appendChild(t); let on = null; return (v) => { if (v !== on) { on = v; t.classList.toggle('on', v); } }; }
+/* one to three words and an icon: a curved arrow to swing the arm over, arrows both ways to shake the pan */
+const armTag = hotTag('arm', 'Drag to play', '<path d="M3 11.5C3.6 6.6 7.2 3.5 12 3.5"/><path d="M9.6 1.6 12 3.5 9.9 5.8"/>'), panTag = hotTag('pan', 'Shake', '<path d="M1.8 8h12.4M4.6 5.2 1.8 8l2.8 2.8M11.4 5.2 14.2 8l-2.8 2.8"/>');
 let panShook = false; try { panShook = sessionStorage.getItem('nk-shake') === '1'; } catch (e) {}
 /* the deck: the arm waits off the record. Drop the needle and it plays; lift it, or leave, and it stops */
 let needle = false, musicAcrossSite = false, armOff = 0, crackle = null, armDrag = null;
@@ -3234,6 +3240,7 @@ function setNeedle(on) { const was = needle; needle = on && (selInt === 'music' 
   else stopCrackle(); }
 function zoomOut() { if (!selInt) return; if (!musicAcrossSite) setNeedle(false); document.body.classList.remove('deck', 'cook', 'pitch'); selInt = zoomK = null; cbPanel.classList.remove('zoomed'); document.body.classList.remove('zoomed'); $('int-d').hidden = true; intPins.forEach((p) => p.classList.remove('sel')); }
 $('int-music-global').addEventListener('change', (e) => { musicAcrossSite = e.target.checked; if (musicAcrossSite && !needle) setNeedle(true); else if (!musicAcrossSite && selInt !== 'music') setNeedle(false); });
+menuBack = () => { if (jump || mobileViewport.matches) return false; if (workHold != null) { jumpTo(CD); return true; } if (zoomK && Math.abs(cur - CB) < 0.05) { zoomOut(); return true; } return false; };
 intPins.forEach((p) => p.addEventListener('click', () => pickInt(p.dataset.int))); document.querySelectorAll('[data-interest]').forEach((b) => b.addEventListener('click', () => { audioOn(); pickInt(b.dataset.interest); })); $('int-back').addEventListener('click', zoomOut); { const nb = $('int-next'); if (nb) nb.addEventListener('click', () => { audioOn(); if (!musicAcrossSite) setNeedle(false); pickInt(nb.dataset.next); }); } $('int-needle').addEventListener('click', () => setNeedle(!needle)); addEventListener('keydown', (e) => { if (e.key === 'Escape') zoomOut(); });
 const ZOOMS = { soccer: 2.8, cooking: 2.7, snow: 4.2, music: 3.8 }, ZTILT = { soccer: [50, -20, -12], cooking: [48, 14, 160], snow: [50, 24, 15], music: [32, -10, 0] }, zTilt = [0, 0, 0], zoomP = new THREE.Vector3(), zw = new THREE.Vector3(), zl = new THREE.Vector3(); let cz = 0, zsNow = 1, zoomInit = false;
 function zoomApply(dt, sc, cx, cy, act) {
@@ -3822,8 +3829,10 @@ async function frame(now) {
   brakeCheck(); let target = mobileViewport.matches ? mobileChapter : cur;
   if (!mobileViewport.matches && !SNAP) target = settle(clamp(scrollY / total(), 0, 1) * (N - 1));
   else if (!mobileViewport.matches && !jump && !intro.on) { const u = clamp(scrollY / PITCH, 0, SLAST), AB = N - 2, go = (c) => { jumpTo(c); target = cur; };
-    /* inside a piece of work the page waits on the Work stop: scrolling on goes straight to About Me, scrolling back returns to Work */
-    if (workHold != null) { if (u > 2.5) go(AB); else if (u < 1.97) go(2); else target = workHold; }
+    /* inside a piece of work, or close in on an interest, a scroll either way first takes you back to the menu you came from, where the ones not yet opened glow.
+       Only a scroll from the menu itself moves on to the next chapter */
+    if (workHold != null) { if (u > 2.02 || u < 1.98) { go(2); WG.to = -1; } else target = workHold; }
+    else if (zoomK && Math.abs(cur - AB) < 0.05 && Math.abs(u - 3) > 0.02) { zoomOut(); WG.to = -1; window.scrollTo({ top: 3 * PITCH, behavior: 'instant' }); target = AB; }
     else if (u <= 2) { if (cur > 2.5) go(2); else target = settle(u); }
     else if (u >= 3) { if (cur < AB - 0.5) go(AB); else target = AB + settle(u - 3); }
     else if (u > 2.5 && cur < AB - 0.5) go(AB); else if (u <= 2.5 && cur > 2.5) go(2); else target = cur < 2.5 ? 2 : AB; }

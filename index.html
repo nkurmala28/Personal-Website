@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="script" href="./bundle.20261118-main-stops.js?v=7" fetchpriority="high" media="(max-width:800px)">
+<link rel="preload" as="script" href="./bundle.20261118-main-stops.js?v=9" fetchpriority="high" media="(max-width:800px)">
 <link rel="preload" as="fetch" href="./textures/straps/manifest.json" crossorigin media="(max-width:800px)">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@600&display=swap">
 <style>
@@ -63,7 +63,8 @@ body.intro #top,body.intro #copy,body.intro #rail,body.intro #hint,body.intro #h
 body.intro #top *,body.intro #copy *,body.intro #rail *{pointer-events:none!important}
 body.ready #load{opacity:0;pointer-events:none}
 
-#top{position:absolute;z-index:5;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:18px 28px;font-size:15px;pointer-events:none}
+#top{position:absolute;z-index:6;left:0;right:0;top:0;display:flex;justify-content:space-between;align-items:center;padding:18px 28px;font-size:15px;pointer-events:none}
+#top:has(#dial-picker[open]){z-index:15}
 #top .name{font-weight:600}
 #top a{padding:10px 0;pointer-events:auto}
 #top .tr{display:flex;align-items:center;gap:14px}
@@ -106,7 +107,7 @@ body.focused #zback,body.zoomed #zback{opacity:1;pointer-events:auto;transform:t
 body.zoomed .hot[data-int].sel,body.zoomed #rail,body.zoomed #top .ways{opacity:0!important;pointer-events:none}   /* in close, nothing sits on top of the movement */
 #rail,#top .ways{transition:opacity .3s}
 .panel.zoomed #int-hint,.panel.zoomed .signlab,.panel.zoomed .rows.sign,.panel.zoomed .detail.fact{display:none}
-@media (min-width:801px){.panel.zoomed::before{content:"";position:absolute;inset:-200px -6vw -200px -90px;background:linear-gradient(90deg,transparent,rgba(13,17,23,.94) 90px);z-index:-1;pointer-events:none}}   /* the watch comes in close behind the notes, so the notes get a dark ground */
+@media (min-width:801px){body.zoomed #copy::before{content:"";position:absolute;inset:0 0 0 -90px;background:linear-gradient(90deg,transparent,rgba(13,17,23,.94) 90px);z-index:-1;pointer-events:none}}   /* the watch comes in close behind the notes, so the notes get a dark ground */
 #int-list{margin:0;padding-left:1.25em;display:flex;flex-direction:column;gap:3px;list-style:disc}
 #int-list.num{list-style:decimal}
 #int-ph{display:flex;gap:8px;flex-wrap:wrap}
@@ -316,7 +317,7 @@ body.focused #focus>*{pointer-events:auto}
 #cue{position:absolute;z-index:6;left:76%;bottom:22px;width:44px;height:56px;border:0;background:none;color:var(--brass);cursor:pointer;display:grid;place-items:center;transition:opacity .4s}
 #cue svg{width:22px;height:36px}
 body.intro #cue,body.focused #cue,body.zoomed #cue,#cue.off{opacity:0;pointer-events:none}
-#f-media[hidden]{display:none}#focus #f-media{width:min(100%,26em);aspect-ratio:16/10;padding:0;overflow:hidden}#f-media video,#f-media img{width:100%;height:100%;object-fit:cover;display:block}
+#f-media[hidden]{display:none}#focus #f-media{width:min(100%,26em);aspect-ratio:16/10;padding:0;overflow:hidden}#f-media video,#f-media img{width:100%;height:100%;object-fit:cover;display:block}#focus #f-media.film{aspect-ratio:16/9;position:relative;background:#000}#f-media.film video{object-fit:contain}.film-sound{position:absolute;right:10px;top:10px;padding:6px 12px;border:0;border-radius:999px;background:rgba(0,0,0,.72);color:#fff;font:500 12px 'JetBrains Mono',monospace;cursor:pointer}.film-sound[hidden]{display:none}
 /* the projects close up: a project with no film yet shows a small work in progress mark */
 .wip{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;height:100%;text-align:center;color:var(--mut)}
 .wip svg{width:58px;height:58px}
@@ -359,18 +360,22 @@ body.intro #cue,body.focused #cue,body.zoomed #cue,#cue.off{opacity:0;pointer-ev
 .plate #s-link:focus-visible{outline:1.5px solid var(--brass);outline-offset:4px;border-radius:0}
 /* desktop: the column runs from 57vw to 96.5vw, clear of the watch. The eyebrow, the job, the line that invites a choice and the board under it are one unit, centred in the height of the page */
 @media (min-width:801px){
+  .panel:not(.railed),#focus{overflow-y:auto;overscroll-behavior-y:contain;justify-content:safe center;scrollbar-width:thin}
+  .panel:not(.railed)::-webkit-scrollbar,#focus::-webkit-scrollbar,.panel.railed .plate::-webkit-scrollbar{width:4px}
+  .panel:not(.railed)::-webkit-scrollbar-thumb,#focus::-webkit-scrollbar-thumb,.panel.railed .plate::-webkit-scrollbar-thumb{background:rgba(238,241,244,.28);border-radius:4px}
   /* every piece of the experience column has a fixed place, worked out from the height of the page alone, so picking a strap never moves anything: the eyebrow, the sentence and the
-     board stack from a fixed top; the job's plate starts at a fixed line under the board and a longer job simply runs on below it */
-  .panel.railed{display:block;left:-3vw;padding:0 3.5vw 0 0;--et:max(68px,calc(50vh - 332px));--bh:clamp(250px,40vh,380px)}
+     board stack from a fixed top; the job's plate starts at a fixed line under the board and scrolls cleanly inside itself on short screens */
+  .panel.railed{display:block;left:-3vw;padding:0 3.5vw 0 0;--et:max(68px,calc(50vh - 332px));--wt:30px;--rt:84px;--bh:clamp(250px,40vh,380px);--rg:20px}
   .panel.railed>.part{position:absolute;top:var(--et);left:0}
-  .panel.railed .worn{position:absolute;top:calc(var(--et) + 30px);left:0;right:3.5vw;margin:0;font:400 19px/1.35 'Inter Tight',sans-serif;color:rgba(238,241,244,.86);max-width:none}
-  .panel.railed .rail3d{position:absolute;top:calc(var(--et) + 84px);left:0;right:3.5vw;height:var(--bh);margin:0!important;padding:0 5%;max-width:none;grid-auto-columns:minmax(0,1fr)}
-  .panel.railed .plate{position:absolute;top:calc(var(--et) + 84px + var(--bh) + 26px);left:0;right:3.5vw;margin:0}
+  .panel.railed .worn{position:absolute;top:calc(var(--et) + var(--wt));left:0;right:3.5vw;margin:0;font:400 19px/1.35 'Inter Tight',sans-serif;color:rgba(238,241,244,.86);max-width:none}
+  .panel.railed .rail3d{position:absolute;top:calc(var(--et) + var(--rt));left:0;right:3.5vw;height:var(--bh);margin:0!important;padding:0 5%;max-width:none;grid-auto-columns:minmax(0,1fr)}
+  .panel.railed .plate{position:absolute;top:calc(var(--et) + var(--rt) + var(--bh) + var(--rg));bottom:0;left:0;right:3.5vw;margin:0;padding:6px 6px 28px 0;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin}
   .panel.railed .rail3d .rj{font-size:clamp(12px,1.2vw,18px)}.panel.railed .rail3d .ry{font-size:clamp(8px,.9vw,11px)}
 }
-/* shorter screens: the type steps down; below about 660 the column scrolls */
-@media (min-width:801px) and (max-height:740px){#s-title{font-size:44px}#s-body{font-size:16px}.panel.railed{--et:56px;--bh:clamp(230px,36vh,300px)}}
-@media (min-width:801px) and (max-width:1100px){#s-title{font-size:44px}#s-body{font-size:16px}.panel.railed{--bh:clamp(220px,32vh,300px)}}
+/* shorter laptop screens: step spacing down so the full job plate fits, and allow .plate to scroll if the viewport is even tighter */
+@media (min-width:801px) and (max-height:820px){#s-title{font-size:clamp(36px,4.8vh,46px)}#s-meta{margin-top:14px;padding-bottom:9px}#s-body{font-size:15.5px;line-height:1.5;margin-top:12px}.plate #s-link{margin-top:12px}.panel.railed{--et:max(48px,calc(50vh - 355px));--wt:26px;--rt:70px;--bh:clamp(200px,32vh,290px);--rg:14px}}
+@media (min-width:801px) and (max-height:660px){#s-title{font-size:34px}#s-body{font-size:15px}.panel.railed{--et:44px;--bh:clamp(175px,28vh,220px);--rg:10px}}
+@media (min-width:801px) and (max-width:1100px){#s-title{font-size:44px}#s-body{font-size:16px}.panel.railed{--bh:clamp(210px,31vh,290px)}}
 
 @media (prefers-reduced-motion:reduce){.rail3d button::before,.rail3d .rj,.rail3d .ry{transition:none}}
 /* ---------- phones ----------
@@ -530,15 +535,16 @@ body.intro #cue,body.focused #cue,body.zoomed #cue,#cue.off{opacity:0;pointer-ev
 #dial-picker .dial-current{min-width:0;flex:1;font:400 13px/1.3 'Inter Tight',sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #dial-picker summary svg{width:12px;height:12px;flex:none;fill:none;stroke:var(--mut);stroke-width:1.4;transition:transform .2s}
 #dial-picker[open] summary svg{transform:rotate(180deg)}
-#top #dial-picker .ways{position:absolute;left:0;right:auto;top:calc(100% + 8px);box-sizing:border-box;width:210px;max-width:calc(100vw - 40px);max-height:calc(100svh - 150px);overflow:auto;display:flex;flex-direction:column;align-items:flex-start;flex-wrap:nowrap;gap:16px;padding:18px 16px;border:1px solid var(--line);border-radius:12px;background:#151c24;box-shadow:0 16px 40px rgba(0,0,0,.3)}
+#top #dial-picker .ways{position:absolute;left:0;right:auto;top:calc(100% + 8px);box-sizing:border-box;width:226px;max-width:calc(100vw - 40px);max-height:calc(100svh - 150px);overflow:auto;display:flex;flex-direction:column;align-items:flex-start;flex-wrap:nowrap;gap:16px;padding:18px 16px;border:1px solid var(--line);border-radius:12px;background:#151c24;box-shadow:0 16px 40px rgba(0,0,0,.3)}
 #top #dial-picker .ways>.small{display:none}
 #top #dial-picker .ways button{position:relative;flex:none;width:26px;height:26px;margin:0;border-width:2px}
-#top #dial-picker .ways button::after{content:attr(aria-label);position:absolute;inset:auto;left:38px;top:50%;transform:translateY(-50%);width:132px;padding:9px 0;text-align:left;font:400 13px/1.3 'Inter Tight',sans-serif;color:var(--mut)}
+#top #dial-picker .ways button::after{content:attr(aria-label);position:absolute;inset:auto;left:38px;top:50%;transform:translateY(-50%);width:152px;padding:9px 0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:400 13px/1.3 'Inter Tight',sans-serif;color:var(--mut)}
 #top #dial-picker .ways button[data-way="silver"]::after{content:"Opaline silver"}
 #top #dial-picker .ways button[data-way="orge"]::after{content:"Grain d’orge"}
 #top #dial-picker .ways button[data-way="sky"]::after{content:"Astronomic"}
 #top #dial-picker .ways button[data-way="ecru"]::after{content:"Écru sector"}
 #top #dial-picker .ways button[data-way="snow"]::after{content:"Snowdrift"}
+#top #dial-picker .ways button[data-way="upcycle"]::after{content:attr(data-label)}
 #top #dial-picker .ways button:hover::after,#top #dial-picker .ways button:focus-visible::after{color:var(--ink)}
 #top #dial-picker .ways button[aria-pressed=true]::after{color:var(--brass)}
 body.zoomed #dial-picker{opacity:0!important;pointer-events:none}
@@ -766,14 +772,14 @@ try { history.scrollRestoration = 'manual'; } catch (e) {} try { scrollTo(0, 0);
       </dl>
     </section>
 
-    <section id="focus" tabindex="-1" aria-live="polite">
+    <section id="focus" tabindex="-1">
       <div class="part" id="f-kicker"></div>
-      <h3 id="f-title"></h3>
+      <h3 id="f-title" aria-live="polite"></h3>
       <p id="f-body"></p>
       <div id="f-media" hidden></div>
       <a class="btn" id="f-link" href="#"></a>
       <p class="small" id="f-note"></p>
-      <div class="fbar"><button class="btn" id="f-prev" aria-label="Previous">Back</button><span id="f-count"></span><button class="btn" id="f-next" aria-label="Next">Next</button></div>
+      <div class="fbar"><button class="btn" id="f-prev" aria-label="Previous">Back</button><span id="f-count" aria-live="polite"></span><button class="btn" id="f-next" aria-label="Next">Next</button></div>
       <div class="stops" aria-label="Complications"><button data-stop="moon">Projects</button><button data-stop="sec">Articles</button><button data-stop="date">Film</button></div>
       <p class="small" id="f-hint" hidden></p>
     </section>
@@ -822,7 +828,7 @@ try { history.scrollRestoration = 'manual'; } catch (e) {} try { scrollTo(0, 0);
 })();
 </script>
 <script defer src="./content.js"></script>
-<script defer src="./bundle.20261118-main-stops.js?v=7"></script>
+<script defer src="./bundle.20261118-main-stops.js?v=9"></script>
 
 <script>
 /* A native disclosure keeps keyboard and touch behavior independent of WebGL. */

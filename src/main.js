@@ -148,7 +148,7 @@ const DATA = {
 };
 /* content.js, loaded before this script, holds everything the owner edits. Whatever it sets replaces the built-in text above; whatever it leaves out, or a file that fails to load, falls back to it */
 const CT = (typeof window !== 'undefined' && window.CONTENT) || {};
-if (Array.isArray(CT.projects) && CT.projects.length) DATA.moon.items = CT.projects.map((p) => ({ t: p.title || '', d: p.text || '', link: p.linkText || 'See it', url: p.link || '', video: typeof p.video === 'string' && p.video.trim() ? p.video.trim() : '', image: typeof p.image === 'string' && p.image.trim() ? p.image.trim() : '' }));
+if (Array.isArray(CT.projects) && CT.projects.length) DATA.moon.items = CT.projects.map((p) => ({ t: p.title || '', d: p.text || '', link: p.linkText || 'See it', url: p.link || '', video: typeof p.video === 'string' && p.video.trim() ? p.video.trim() : '', image: typeof p.image === 'string' && p.image.trim() ? p.image.trim() : '', poster: typeof p.poster === 'string' && p.poster.trim() ? p.poster.trim() : '' }));
 if (Array.isArray(CT.articles) && CT.articles.length) DATA.sec.items = CT.articles.map((p) => ({ t: p.title || '', d: p.text || '', link: p.linkText || 'Read it', url: p.link || '' }));
 if (typeof CT.articlesNote === 'string') DATA.sec.note = CT.articlesNote;
 if (Array.isArray(CT.film) && CT.film.length) DATA.date.items = CT.film.map((p) => ({ t: p.title || '', d: p.caption || '', r: p.landscape ? 1.418 : 0.705, file: p.file || '' }));
@@ -217,9 +217,9 @@ function projTile(g, it, r, media) {
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#dcb872'; g.font = '500 ' + Math.round(r * 0.085) + 'px Menlo, monospace'; g.fillText('DEMO FILMING IN PROGRESS', 0, r * 0.33);
   g.fillStyle = 'rgba(255,255,255,.92)'; g.font = '600 ' + Math.round(r * 0.17) + 'px Helvetica, Arial, sans-serif'; g.fillText(it.t, 0, r * 0.56); }
 /* a project given a video or an image in content.js shows it on its screen as soon as the file has loaded (a video shows its first frame there and plays in the notes) */
-DATA.moon.items.forEach((it, i) => { const src = it.video || it.image; if (!src) return; const done = (m) => { const S = moonTex.image.width, k = S / 2 / MDR, a = Math.PI / 2 + i * TAU / NPROJ, r = 2.2 * k, g = moonTex.image.getContext('2d');
+DATA.moon.items.forEach((it, i) => { const src = it.poster || it.video || it.image; if (!src) return; const done = (m) => { const S = moonTex.image.width, k = S / 2 / MDR, a = Math.PI / 2 + i * TAU / NPROJ, r = 2.2 * k, g = moonTex.image.getContext('2d');
     g.save(); g.translate(S / 2 + DM * k * Math.cos(a), S / 2 - DM * k * Math.sin(a)); g.rotate(-(a - Math.PI / 2)); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.clip(); projTile(g, it, r, m); g.restore(); moonTex.needsUpdate = true; };
-  if (it.video) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = it.video; v.addEventListener('loadeddata', () => done(v), { once: true }); } else { const im = new Image(); im.onload = () => done(im); im.src = it.image; } });
+  if (it.video && !it.poster) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'metadata'; v.src = it.video + '#t=0.1'; v.addEventListener('loadeddata', () => done(v), { once: true }); } else { const im = new Image(); im.onload = () => done(im); im.src = it.poster || it.image; } });
 const moonAge = (((Date.now() / 86400000 - 10962.76) % 29.530588) + 29.530588) % 29.530588 / 29.530588;
 /* at rest a moon covers the screens: a hand engraved gold crescent with a calm face in profile, on aventurine glass (deep blue, shot through with copper flecks) */
 const moonCoverDraw = (bump, trick) => (g, S) => { seed = 606; const r = S * 0.34, cx = S * (trick ? 0.455 : 0.47), cy = S / 2, qx = cx + r * (trick ? 0.6 : 0.46), qy = cy - r * (trick ? 0.1 : 0.04), Rc = r * (trick ? 0.84 : 0.9); aventurine(g, S, bump, 2600);
@@ -379,9 +379,9 @@ const BLUED = 0x1c2f8c, RHOD = 0xeceef0, GOLD = 0xe3bd6a;
 const WAYS = {
   silver: { name: 'Opaline silver', pair: 'consulting', kind: 'sun', idx: 'facet', dot: ['#f1eee6', '#bdb9ae'], c0: '#ece9e1', c1: '#d2cec4', ring: '#e2dfd6', print: '#16181d', date: ['#e9e7e0', '#16181d'], sub: '#dcd9d0', hands: 'breguet', hcol: BLUED },
   snow: { name: 'Snowdrift', pair: 'quant', kind: 'own', dot: ['#ffffff', '#c9d3e2'], date: ['#f4f5f7', '#16181d'], hands: 'blade', hcol: RHOD, hmet: 0.95, hr: 0.05, sec: BLUED, strap: 0x3a4250 },
-  orge: { name: "Grain d'orge", pair: 'engineering', kind: 'own', dot: ['#727985', '#262a31'], date: ['#2c3037', '#f2f3f4'], hands: 'spear', hcol: RHOD, hmet: 0.72, hr: 0.07, strap: 0x2c3037 },
+  orge: { name: 'Grain d\u2019orge', pair: 'engineering', kind: 'own', dot: ['#727985', '#262a31'], date: ['#2c3037', '#f2f3f4'], hands: 'spear', hcol: RHOD, hmet: 0.72, hr: 0.07, strap: 0x2c3037 },
   sky: { name: 'Astronomic', pair: 'consulting', kind: 'own', dot: ['#c9dcee', '#18224f'], date: ['#e6e9ee', '#1b2748'], hands: 'dauphine', hcol: RHOD, hmet: 0.72, hr: 0.07, sec: BLUED, strap: 0x7186ad },
-  ecru: { name: 'Sector, \u00e9cru', pair: 'writing', kind: 'own', dot: ['#f1ead9', '#b9ad92'], date: ['#e9e1ce', '#1c2647'], hands: 'feuille', hcol: BLUED, hmet: 0.85, hr: 0.14, sec: 0xb02a2e, secmet: 0.1, secr: 0.45, strap: 0x1d2c52 }
+  ecru: { name: '\u00c9cru sector', pair: 'writing', kind: 'own', dot: ['#f1ead9', '#b9ad92'], date: ['#e9e1ce', '#1c2647'], hands: 'feuille', hcol: BLUED, hmet: 0.85, hr: 0.14, sec: 0xb02a2e, secmet: 0.1, secr: 0.45, strap: 0x1d2c52 }
 };
 const mDial = M('dial', { metalness: 0.28, roughness: 0.42, anisotropy: 0.85, clearcoat: 0.4, clearcoatRoughness: 0.08, alphaTest: 0.5 });
 const mSub = M('dial', { metalness: 0.28, roughness: 0.38, anisotropy: 0.8, anisotropyRotation: Math.PI / 2 });
@@ -762,7 +762,7 @@ const hSec = new THREE.Group(); add(hSec, ext(poly([[-0.11, -0.7], [0.11, -0.7],
 /* per frame hook for dial parts that move: t is local time in seconds, hr the hour hand angle.
    The sky ring turns once in twenty four hours, clockwise: the sun stands at twelve at noon, sets at three, and the moon is up at midnight. */
 function dialTick(t, hr) { if (skyTurn && way === 'sky') skyTurn.rotation.z = -((((t / 86400) % 1) + 1) % 1 - 0.5) * TAU; }
-let way = 'silver';
+let way = 'silver', secHandZ = ZD - 0.24;
 const NAVY = 0x1d2c52;
 function setWay(k) { way = k; const w = WAYS[k], own = w.kind === 'own';
   [mDial.map, mSub.map, mPrint.map, mSubPrint.map, mDate.map, mChap.map].forEach((t) => t && t.dispose()); strip();
@@ -775,7 +775,8 @@ function setWay(k) { way = k; const w = WAYS[k], own = w.kind === 'own';
   [mDial, mSub, mPrint, mSubPrint, mDate, mChap].forEach((m) => { m.needsUpdate = true; });
   mHandA.color.setHex(w.hcol); mHandT.color.setHex(w.hcol); mHandA.roughness = w.hr ?? 0.16; mHandA.metalness = w.hmet ?? 1; mBlue.color.setHex(w.sec ?? w.hcol); mBlue.metalness = w.sec ? (w.secmet ?? 1) : (w.hmet ?? 1); mBlue.roughness = w.secr ?? 0.16;
   Object.keys(HSET).forEach((t) => HSET[t].forEach((m) => { m.visible = t === w.hands; }));
-  hSec.position.z = ZD + (own ? DIALS[k].secZ + 0.1 : -0.24);
+  secHandZ = ZD + (own ? DIALS[k].secZ + 0.1 : -0.24);
+  hSec.position.z = mobileViewport.matches ? Math.max(secHandZ, ZD + 0.02) : secHandZ;
   if (STRAPS.consulting.mat) retint(k === 'upcycle' ? NAVY : (w.strap ?? NAVY)); if (k === 'upcycle' && STRAPS.upcycle.mat) { STRAPS.upcycle.mat.color.setHex(w.strap ?? 0x1f5482); STRAPS.upcycle.matEnd.color.setHex(w.strap ?? 0x1f5482); } { const av = k === 'ecru'; mCover.map = av ? moonAvTex : moonCoverTex; mCover.bumpMap = av ? moonAvBump : moonCoverBump; }   // each dial brings its own leather
 }
 
@@ -2548,7 +2549,7 @@ function mechanism(setW) {
   if (focus === 'sec') secDisp += (secSteps * TAU / DATA.sec.items.length - secDisp) * (snap ? 1 : 0.3); else secDisp = secNow / 60 * TAU;
   hSec.visible = !mobileViewport.matches || focus === 'sec';
   if (hSec.visible) {
-    hSec.position.z = ZD + (mobileViewport.matches ? 0.02 : -0.24);
+    hSec.position.z = mobileViewport.matches ? Math.max(secHandZ, ZD + 0.02) : secHandZ;
     hSec.rotation.z = -secDisp;
   }
   hHour.rotation.z = -hr; hMin.rotation.z = -hr * 12; dialTick(t, hr);
@@ -2623,7 +2624,7 @@ addEventListener('pointerdown', audioOn, { passive: true });
 const sndBtn = $('snd'), volEl = $('vol'); let lastVol = 50;
 // Leave AudioContext unopened until a visitor explicitly enables phone audio.
 if (muted) { volEl.value = 0; sndBtn.dataset.lv = 0; sndBtn.setAttribute('aria-label', 'Sound off'); sndBtn.setAttribute('aria-pressed', 'false'); }
-const setVol = () => { vol = volEl.value / 100; muted = vol < 0.005; if (master) master.gain.value = vol * 0.7; sndBtn.dataset.lv = muted ? 0 : vol < 0.5 ? 1 : 2; sndBtn.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on'); sndBtn.setAttribute('aria-pressed', !muted); if (!muted) audioOn(); };
+const setVol = () => { vol = volEl.value / 100; muted = vol < 0.005; if (master) master.gain.value = vol * 0.7; sndBtn.dataset.lv = muted ? 0 : vol < 0.5 ? 1 : 2; sndBtn.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on'); sndBtn.setAttribute('aria-pressed', !muted); if (!muted) audioOn(); if (typeof syncDeckAudio === 'function') syncDeckAudio(); };
 sndBtn.onclick = () => { if (muted) volEl.value = lastVol || 50; else { lastVol = +volEl.value; volEl.value = 0; } setVol(); };
 volEl.oninput = setVol;
 
@@ -2677,12 +2678,15 @@ mobileViewport.addEventListener('change', pitchSet);
    gliding tail belongs to the flick that started it, but a fresh, harder flick during that tail counts as new. Panels that scroll on their own
    (the sheet on a phone) keep the wheel until they reach their end */
 const WG = { t: 0, t0: 0, sign: 0, v: 0, acc: 0, done: false, to: -1, at: 0, lock: 0 };
-function wheelStep(dir) { const now = performance.now(), base = now - WG.at < 900 && WG.to >= 0 ? WG.to : Math.round(scrollY / PITCH), k = clamp(base + dir, 0, SLAST);
+function wheelStep(dir) { const now = performance.now();
+  if (workHold != null) { WG.at = now; WG.lock = now + 650; WG.to = -1; if (dir < 0) closeFocus(); else jumpTo(N - 2); return; }
+  const base = now - WG.at < 900 && WG.to >= 0 ? WG.to : Math.round(scrollY / PITCH), k = clamp(base + dir, 0, SLAST);
   WG.at = now; WG.lock = now + 650; if (k === base) return; WG.to = k; window.scrollTo({ top: k * PITCH, behavior: reduce ? 'instant' : 'smooth' }); }
+const canScrollBox = (el, dir) => !!el && el.scrollHeight > el.clientHeight + 2 && (dir > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0);
 if (SNAP) addEventListener('wheel', (e) => {
   if (mobileViewport.matches || intro.on || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
   const d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1); if (!d) return;
-  const sc = e.target.closest && e.target.closest('.panel, #focus'); if (!jump && sc && sc.scrollHeight > sc.clientHeight + 2 && (d > 0 ? sc.scrollTop + sc.clientHeight < sc.scrollHeight - 1 : sc.scrollTop > 0)) return;
+  const sc = e.target.closest && e.target.closest('.plate, .panel, #focus'); if (!jump && canScrollBox(sc, d)) return;
   e.preventDefault(); const now = e.timeStamp, sign = Math.sign(d), a = Math.abs(d), gap = now - WG.t, v = a / Math.max(16, gap);
   /* while the watch flies to a chapter, and a moment after, the rest of the flick is swallowed, or its glide would carry the page on to the next chapter */
   if (jump || now < WG.lock) { if (jump) WG.lock = now + 350; WG.t = now; WG.sign = sign; WG.v = v; WG.done = true; return; }
@@ -2691,6 +2695,20 @@ if (SNAP) addEventListener('wheel', (e) => {
   if (gap > 300 || sign !== WG.sign || (v > (WG.v || 0) * 2.5 && v > 0.6 && now - WG.at > 450)) { WG.t0 = now; WG.acc = 0; WG.done = false; }
   WG.t = now; WG.sign = sign; WG.v = v; WG.acc += d;
   if (!WG.done && Math.abs(WG.acc) >= 24) { WG.done = true; wheelStep(sign); } }, { passive: false });
+if (SNAP) addEventListener('keydown', (e) => {
+  if (mobileViewport.matches || intro.on || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+  const tgt = e.target;
+  if (tgt && tgt.closest && tgt.closest('input, textarea, select, [contenteditable]')) return;
+  if ($('nudge') && !$('nudge').hidden) return;
+  const dir = e.key === 'ArrowDown' || e.key === 'PageDown' ? 1 : e.key === 'ArrowUp' || e.key === 'PageUp' ? -1 : 0;
+  if (dir) {
+    const activeSc = focus ? fEl : document.querySelector('.panel.railed.live .plate') || document.querySelector('.panel.live');
+    if (canScrollBox(activeSc, dir)) { e.preventDefault(); activeSc.scrollBy({ top: dir * (e.key.startsWith('Page') ? activeSc.clientHeight * 0.8 : 72), behavior: reduce ? 'instant' : 'smooth' }); return; }
+    e.preventDefault(); wheelStep(dir); return;
+  }
+  if (e.key === 'Home') { e.preventDefault(); jumpTo(0); }
+  else if (e.key === 'End') { e.preventDefault(); jumpTo(N - 1); }
+});
 const total = () => SNAP ? PITCH * SLAST : track.offsetHeight - innerHeight;
 /* the catch: someone skimming without touching anything gets a short pause the first time they reach each chapter, so they land on it once.
    Anyone who has used something on the page scrolls freely */
@@ -2719,7 +2737,7 @@ function poseAt(c) { const i = Math.min(N - 2, Math.floor(c)), t = ease(c - i), 
    That includes the zoom: a jump that crosses the three complications does not dive into them on the way past */
 let cur = 0, jump = null, lastPose = poseAt(0), zNow = { fe: 0, c: [0, MC], s: 6.2, r: 3.1, k: null };
 function zsnap(c) { focusPath(c); return { fe: focusAmount(c), c: FZ.c.slice(), s: FZ.s, r: FZ.r, k: stopKey(c) }; }
-function jumpTo(i, then) { caught[i] = true; sPrev = i; workHold = i > 2 && i < N - 2 ? i : null; if (i > 1) lockOff = true;   // a jump is not a skim: the catch leaves it alone
+function jumpTo(i, then) { caught[i] = true; sPrev = i; workHold = i > 2 && i < N - 2 ? i : null; if (typeof WG !== 'undefined') WG.to = -1; if (i > 1) lockOff = true;   // a jump is not a skim: the catch leaves it alone
   // Phone sections are explicit destinations. Reading within a section never changes the scene.
   const phone = mobileViewport.matches;
   if (phone) {
@@ -2761,11 +2779,21 @@ const wCount = (k) => DATA[k].items.length;   // the same number the Back and Ne
 function stopsPaint() { const box = document.querySelector('#focus .stops'); if (!box) return; STOP.forEach((k) => { const b = box.querySelector('[data-stop="' + k + '"]'); if (!b) return; box.appendChild(b); b.classList.toggle('cur', k === focus); b.classList.toggle('seen', seenW.has(k) && k !== focus); b.classList.toggle('new', !seenW.has(k)); }); }   /* a work not yet visited glows softly until it is */
 { const wd = $('w-date'), n = DATA.date.items.length, W = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve']; if (wd && typeof CT.filmCaption === 'string') wd.textContent = CT.filmCaption; else if (wd && n) wd.textContent = (W[n] || n) + (n === 1 ? ' frame' : ' frames') + '. Shot on 35 mm.'; }
 document.querySelectorAll('#focus .stops [data-stop]').forEach((b) => { const k = b.dataset.stop; b.textContent = WNAME[k]; b.setAttribute('aria-label', WNAME[k]); });
+/* a project film starts as soon as its notes open: with sound when the site's sound is on (opening it was a click, so the browser allows it), otherwise muted with a "Tap for sound" button over it */
+/* leaving a project or the notes stops its film (and its sound) and drops it, so it starts fresh next time */
+function stopFilm() { const fm = $('f-media'); if (!fm) return; const v = fm.querySelector('video'); if (v) { v.pause(); fm.replaceChildren(); delete fm.dataset.src; } }
+function filmSound(fm, v) {
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'film-sound'; b.textContent = 'Tap for sound'; b.setAttribute('aria-label', 'Play the film with sound');
+  const sync = () => { b.hidden = !v.muted; }; v.addEventListener('volumechange', sync); sync();
+  b.onclick = (e) => { e.stopPropagation(); v.muted = false; v.currentTime = 0; v.play().catch(() => {}); };
+  fm.appendChild(b);
+  if (!muted) { v.muted = false; v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); } else v.play().catch(() => {});
+}
 function paint() {
   const D = DATA[focus], n = D.items.length, it = D.items[idx[focus]];
   fEl.dataset.work = focus;
   $('f-kicker').textContent = '02 / Selected work / ' + WNAME[focus]; $('f-title').textContent = it.t; $('f-body').textContent = it.d;
-  { const fm = $('f-media'), src = focus === 'moon' && (it.video || it.image); fm.hidden = !src; if (src && fm.dataset.src !== src) { fm.dataset.src = src; fm.replaceChildren(); const m = document.createElement(it.video ? 'video' : 'img'); m.src = src; if (it.video) { m.muted = true; m.loop = true; m.playsInline = true; m.autoplay = true; m.controls = true; } else m.alt = it.t; fm.appendChild(m); } }
+  { const fm = $('f-media'), src = focus === 'moon' && (it.video || it.image); if (fm.dataset.src !== src) stopFilm(); fm.hidden = !src; if (src && fm.dataset.src !== src) { fm.dataset.src = src; fm.replaceChildren(); const m = document.createElement(it.video ? 'video' : 'img'); fm.classList.toggle('film', !!it.video); if (it.video) { m.muted = true; m.loop = true; m.playsInline = true; m.controls = true; m.preload = 'auto'; if (it.poster) m.poster = it.poster; m.src = src; fm.appendChild(m); filmSound(fm, m); } else { m.src = src; m.alt = it.t; fm.appendChild(m); } } }
   const l = $('f-link'); l.style.display = it.link && it.url ? 'inline-block' : 'none'; if (it.url) { l.textContent = it.link; l.href = it.url; l.target = '_blank'; l.rel = 'noopener'; }   // no button until there is somewhere to go
   $('f-note').textContent = D.note || ''; $('f-count').textContent = (idx[focus] + 1) + ' of ' + n; $('f-hint').textContent = '';
   stopsPaint();
@@ -2782,14 +2810,20 @@ function enterStop(k) {
   if (k === 'date') { loadPhotos(idx.date); photoA.material.map = photos[idx.date]; }
   if (k === 'sec') { idx.sec = 0; secSteps = 0; secDisp = secDisp % TAU - TAU; snd.sec(); }   // sweeps round to twelve and stops
   paint();
+  if (!fEl.contains(document.activeElement)) fEl.focus({ preventScroll: true });
 }
-function leaveStop() { if (!focus) return; focus = null; document.body.classList.remove('focused'); }
+function leaveStop() { if (!focus) return; focus = null; document.body.classList.remove('focused'); stopFilm(); }
 function openFocus(k) { goWork(k); }
 function closeFocus() { if (focus) jumpTo(CD); }
 $('f-prev').onclick = () => { audioOn(); stepFocus(-1); }; $('f-next').onclick = () => { audioOn(); stepFocus(1); };
 document.querySelectorAll('[data-open]').forEach((b) => b.addEventListener('click', () => openFocus(b.dataset.open)));
 document.querySelectorAll('[data-stop]').forEach((b) => b.addEventListener('click', () => openFocus(b.dataset.stop)));
-addEventListener('keydown', (e) => { if (!focus || (e.target && e.target.tagName === 'INPUT')) return; if (e.key === 'ArrowRight') { e.preventDefault(); stepFocus(1); } if (e.key === 'ArrowLeft') { e.preventDefault(); stepFocus(-1); } });
+addEventListener('keydown', (e) => {
+  if (!focus || e.defaultPrevented || (e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable]'))) return;
+  if (e.key === 'Escape' && (!$('nudge') || $('nudge').hidden)) { e.preventDefault(); closeFocus(); return; }
+  if (e.key === 'ArrowRight') { e.preventDefault(); stepFocus(1); }
+  if (e.key === 'ArrowLeft') { e.preventDefault(); stepFocus(-1); }
+});
 /* where the camera looks and how close, between and at the three stops */
 const RADS = { date: 2.2, moon: AR + 0.5, sec: SR + 0.45 }, FZ = { c: [0, MC], s: FSC.moon, r: RADS.moon };
 const phoneFocusScale = { date: FSC.date * 1.57, moon: FSC.moon * 1.65, sec: FSC.sec * 1.14 };
@@ -2849,7 +2883,8 @@ async function pickStrap(k) { const request = ++strapRequest, sk = k === 'consul
   }
   setStrap(sk); chips.forEach((c) => c.setAttribute('aria-pressed', c.dataset.strap === k));
   const fill = () => { const R = ROLES[k], sl = $('s-link'); $('s-title').textContent = R[0]; $('s-place').textContent = R[4] || ''; $('s-years').textContent = RJ.years[k] || ''; $('s-body').textContent = R[1];
-    sl.hidden = !R[3]; if (R[3]) { sl.textContent = R[2] || R[3]; sl.href = R[3]; } };
+    sl.hidden = !R[3]; if (R[3]) { sl.textContent = R[2] || R[3]; sl.href = R[3]; }
+    const pl = typeof document !== 'undefined' && document.querySelector && document.querySelector('.panel.railed .plate'); if (pl) pl.scrollTop = 0; };
   if (!RAIL || !rl.cardK || rl.cardK === k + sk) { rl.cardK = k + sk; fill(); return; } rl.cardK = k + sk; plateSwap(fill); }   // the plate changes on the click, not when the strap lands
 /* the plate's change: the old lines lift a hair and fade together, then the new ones rise into place one after another (title, place and years, paragraph, link).
    A later click takes over from wherever the lines are. Reduced motion: a short crossfade and nothing moves. PL.hold (tests) freezes the new lines at that many ms in */
@@ -2866,7 +2901,7 @@ const fixEl = $('fix'); let fixT = 0, fixDone = !fixEl; if (fixEl && reduce) { f
 function fixTick(dt) { if (fixDone) return; const p = panels.find((q) => q.dataset.ch === '1'); if (p && p.classList.contains('live')) { fixT += dt; if (fixT > (SNAP ? 0.6 : 1.4)) { fixDone = true; fixEl.classList.add('on'); snd.scribble(); } } else fixT = 0; }
 const dots = [...document.querySelectorAll('[data-way]')]; let wayFlash = false;   /* on phones the dial's name is not in the top row: it shows for a moment under the swatches when a dial is picked */
 function pickWay(k) { setWay(k); dots.forEach((c) => c.setAttribute('aria-pressed', c.dataset.way === k)); document.querySelectorAll('.wayname').forEach((e) => { e.textContent = WAYS[k].name; if (wayFlash) { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); } }); }
-dots.forEach((c) => { c.style.background = 'radial-gradient(circle at 35% 30%,' + WAYS[c.dataset.way].dot[0] + ',' + WAYS[c.dataset.way].dot[1] + ')'; c.addEventListener('click', () => { pickWay(c.dataset.way); const p = WAYS[c.dataset.way].pair; if (p) pickStrap(p); }); }); pickWay('silver'); wayFlash = true;
+dots.forEach((c) => { c.style.background = 'radial-gradient(circle at 35% 30%,' + WAYS[c.dataset.way].dot[0] + ',' + WAYS[c.dataset.way].dot[1] + ')'; c.addEventListener('click', () => { pickWay(c.dataset.way); }); }); pickWay('silver'); wayFlash = true;
 
 /* under the hood: four parts of the movement are not quite standard. No labels on the watch: the parts give themselves away, and a tap tells the rest */
 /* each entry: [the part, the title, a line about it, a heading for the list, the list, photos]. Add to the lists and photo arrays freely */
@@ -3152,27 +3187,51 @@ anchor('i-arm', gBr, 0, 0, 0); anchor('arm-a', gBr, 0, 0, 0); anchor('arm-b', gB
   hd.addEventListener('pointerdown', (e) => { e.preventDefault(); hd.setPointerCapture(e.pointerId); armDrag = { x: e.clientX, y: e.clientY, moved: false, was: needle }; if (needle) setNeedle(false); hd.classList.add('grab'); });
   hd.addEventListener('pointermove', (e) => { if (!armDrag) return; if (Math.hypot(e.clientX - armDrag.x, e.clientY - armDrag.y) > 5) armDrag.moved = true; const A = scr('arm-a'), B = scr('arm-b'), ux = B[0] - A[0], uy = B[1] - A[1]; armDrag.t = clamp(((e.clientX - A[0]) * ux + (e.clientY - A[1]) * uy) / (ux * ux + uy * uy), -0.25, 1.1); });
   const end = () => { if (!armDrag) return; const d = armDrag; armDrag = null; hd.classList.remove('grab'); if (d.moved ? d.t < 0.45 : !d.was) { setNeedle(true); buzz(12, true); } else setNeedle(false); };
-  hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end); } const TONE0 = gTone.rotation.z, NOW = '[Your last played song]';
+  hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end); } const TONE0 = gTone.rotation.z;
 /* the record player's own records: tracks listed in content.js (music.tracks) play when the needle drops, one after another, through the
    site's volume. Each needle drop moves on to the next track. With no tracks listed, the needle only crackles */
 const TRACKS = (((CT.interests || {}).music || {}).tracks || []).filter((t) => t && t.file); let trackI = -1, trackEl = null, trackSrc = null, trackGain = null;
-function trackPlay(on) { try {
+function startCrackle() {
+  if (!needle || muted || crackle) return;
+  audioOn(); if (!actx) return;
+  try { const sr = actx.sampleRate, n = sr * 2, b = actx.createBuffer(1, n, sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * 0.012 + (Math.random() < 0.0007 ? (Math.random() * 2 - 1) * 0.5 : 0);
+    const s = actx.createBufferSource(), g = actx.createGain(), lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; s.buffer = b; s.loop = true; g.gain.value = 0.0001; g.gain.exponentialRampToValueAtTime(0.5, actx.currentTime + 0.4); s.connect(lp).connect(g).connect(master); s.start(); crackle = { s, g }; } catch (e) {}
+}
+function stopCrackle() {
+  if (!crackle) return;
+  try { crackle.g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.25); crackle.s.stop(actx.currentTime + 0.3); } catch (e) {}
+  crackle = null;
+}
+function trackPlay(on, advance = true) { try {
   if (!on) { if (trackEl) trackEl.pause(); return; }
-  if (!TRACKS.length || muted) return; audioOn(); if (!actx) return;
+  if (!TRACKS.length) return;
+  if (advance || trackI < 0) trackI = (trackI + 1) % TRACKS.length;
+  if (muted) { if (trackEl) trackEl.pause(); return; }
+  audioOn(); if (!actx) return;
   if (!trackEl) { trackEl = new Audio(); trackEl.preload = 'none'; trackEl.crossOrigin = 'anonymous'; trackSrc = actx.createMediaElementSource(trackEl); trackGain = actx.createGain(); trackGain.gain.value = 0.9; trackSrc.connect(trackGain); trackGain.connect(master);
-    trackEl.addEventListener('ended', () => { if (needle) { trackI = (trackI + 1) % TRACKS.length; trackLoad(); trackEl.play().catch(() => {}); } }); }
-  trackI = (trackI + 1) % TRACKS.length; trackLoad(); trackEl.play().catch(() => {});
+    trackEl.addEventListener('ended', () => { if (needle && !muted) { trackI = (trackI + 1) % TRACKS.length; trackLoad(); trackEl.play().catch(() => {}); } }); }
+  if (advance || trackEl._file !== TRACKS[trackI].file) trackLoad();
+  trackEl.play().catch(() => {});
 } catch (e) {} }
-function trackLoad() { const t = TRACKS[trackI]; trackEl.src = t.file; nowShow(); }
-function nowShow() { const el = $('int-now'), t = TRACKS[trackI]; if (!el) return;
+function trackLoad() { const t = TRACKS[trackI]; trackEl._file = t.file; trackEl.src = t.file; nowShow(); }
+function nowShow() { const el = $('int-now'), t = trackI >= 0 ? TRACKS[trackI] : null; if (!el) return;
   if (!needle) { el.textContent = ''; return; }   /* the arm's own word says what to do while the needle is up */
-  if (!t) { el.textContent = 'Now playing: ' + NOW; return; }
-  el.replaceChildren(); if (t.cover) { const im = document.createElement('img'); im.src = t.cover; im.alt = ''; im.className = 'npc'; el.appendChild(im); }
-  const sp = document.createElement('span'); sp.textContent = 'Now playing: ' + (t.title || 'Untitled') + (t.artist ? ', ' + t.artist : ''); el.appendChild(sp); }
-function setNeedle(on) { const was = needle; needle = on && (selInt === 'music' || musicAcrossSite); if (needle !== was) trackPlay(needle); $('int-needle').textContent = needle ? 'Lift the needle' : 'Drop the needle'; nowShow();
-  if (needle) { audioOn(); ping({ f: 180, q: 1, dur: 0.05, vol: 0.09, sharp: 3, thump: 70 }); if (actx && !muted && !crackle) try { const sr = actx.sampleRate, n = sr * 2, b = actx.createBuffer(1, n, sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * 0.012 + (Math.random() < 0.0007 ? (Math.random() * 2 - 1) * 0.5 : 0);
-      const s = actx.createBufferSource(), g = actx.createGain(), lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; s.buffer = b; s.loop = true; g.gain.value = 0.0001; g.gain.exponentialRampToValueAtTime(0.5, actx.currentTime + 0.4); s.connect(lp).connect(g).connect(master); s.start(); crackle = { s, g }; } catch (e) {} }
-  else if (crackle) { try { crackle.g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + 0.25); crackle.s.stop(actx.currentTime + 0.3); } catch (e) {} crackle = null; } }
+  el.replaceChildren();
+  if (t && t.cover) { const im = document.createElement('img'); im.src = t.cover; im.alt = ''; im.className = 'npc'; el.appendChild(im); }
+  const sp = document.createElement('span');
+  const label = t ? (t.title || 'Untitled') + (t.artist ? ', ' + t.artist : '') : '';
+  if (muted) sp.textContent = label ? 'Sound muted \u2014 unmute to hear ' + label : 'Sound muted \u2014 unmute to listen';
+  else sp.textContent = label ? 'Now playing: ' + label : 'Spinning \u2014 vinyl crackle';
+  el.appendChild(sp); }
+function syncDeckAudio() {
+  if (!needle) return;
+  if (muted) { trackPlay(false); stopCrackle(); }
+  else { trackPlay(true, false); startCrackle(); }
+  nowShow();
+}
+function setNeedle(on) { const was = needle; needle = on && (selInt === 'music' || musicAcrossSite); if (needle !== was) trackPlay(needle, true); $('int-needle').textContent = needle ? 'Lift the needle' : 'Drop the needle'; nowShow();
+  if (needle) { audioOn(); ping({ f: 180, q: 1, dur: 0.05, vol: 0.09, sharp: 3, thump: 70 }); startCrackle(); }
+  else stopCrackle(); }
 function zoomOut() { if (!selInt) return; if (!musicAcrossSite) setNeedle(false); document.body.classList.remove('deck', 'cook', 'pitch'); selInt = zoomK = null; cbPanel.classList.remove('zoomed'); document.body.classList.remove('zoomed'); $('int-d').hidden = true; intPins.forEach((p) => p.classList.remove('sel')); }
 $('int-music-global').addEventListener('change', (e) => { musicAcrossSite = e.target.checked; if (musicAcrossSite && !needle) setNeedle(true); else if (!musicAcrossSite && selInt !== 'music') setNeedle(false); });
 intPins.forEach((p) => p.addEventListener('click', () => pickInt(p.dataset.int))); document.querySelectorAll('[data-interest]').forEach((b) => b.addEventListener('click', () => { audioOn(); pickInt(b.dataset.interest); })); $('int-back').addEventListener('click', zoomOut); { const nb = $('int-next'); if (nb) nb.addEventListener('click', () => { audioOn(); if (!musicAcrossSite) setNeedle(false); pickInt(nb.dataset.next); }); } $('int-needle').addEventListener('click', () => setNeedle(!needle)); addEventListener('keydown', (e) => { if (e.key === 'Escape') zoomOut(); });
@@ -3627,8 +3686,8 @@ function burstUpdate(dt) { if (!burst.on) return; if (burst.hold === null) burst
   if (T > 1.75 && burst.hold === null) { burst.on = false; burst.mesh.visible = false; } }
 function toast(msg, tier) { const el = $('toast'); el.textContent = msg; el.dataset.tier = tier ?? ''; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
 function dialUnlockGlow() { const picker = $('dial-picker'); if (!picker) return; picker.classList.remove('unlocked'); void picker.offsetWidth; picker.classList.add('unlocked'); clearTimeout(dialUnlockGlow.timer); dialUnlockGlow.timer = setTimeout(() => picker.classList.remove('unlocked'), 6600); }
-function unlockUpcycle(animate) { if (animate) dialUnlockGlow(); const had = document.querySelector('[data-way="upcycle"]'); if (had) { had.style.background = WAYS.upcycle.dotCss; had.setAttribute('aria-label', WAYS.upcycle.name + ' dial'); return; } const b = document.createElement('button'); b.dataset.way = 'upcycle'; b.setAttribute('aria-label', WAYS.upcycle.name + ' dial'); b.style.background = WAYS.upcycle.dotCss;
-  b.addEventListener('click', () => { pickWay('upcycle'); if (WAYS.upcycle.pair) pickStrap(WAYS.upcycle.pair); }); const ref = document.querySelector('#top .ways .wayname'); ref.parentNode.insertBefore(b, ref); dots.push(b); if (animate) b.classList.add('pop');
+function unlockUpcycle(animate) { if (animate) dialUnlockGlow(); const had = document.querySelector('[data-way="upcycle"]'); if (had) { had.style.background = WAYS.upcycle.dotCss; had.dataset.label = WAYS.upcycle.name; had.setAttribute('aria-label', WAYS.upcycle.name + ' dial'); return; } const b = document.createElement('button'); b.dataset.way = 'upcycle'; b.dataset.label = WAYS.upcycle.name; b.setAttribute('aria-label', WAYS.upcycle.name + ' dial'); b.style.background = WAYS.upcycle.dotCss;
+  b.addEventListener('click', () => { pickWay('upcycle'); }); const ref = document.querySelector('#top .ways .wayname'); ref.parentNode.insertBefore(b, ref); dots.push(b); if (animate) b.classList.add('pop');
   upDone = true; }
 const TIER = ['Common', 'Rare', 'Ultra rare'];
 function sndUltra() { if (!actx || muted || actx.state !== 'running') return; [1568, 2093, 2637, 3136, 4186].forEach((f, i) => { try { const t = actx.currentTime + 0.15 + i * 0.06, o = actx.createOscillator(), g = actx.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.035, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.7); o.connect(g).connect(master); o.start(t); o.stop(t + 0.75); } catch (e) {} }); }

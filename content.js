@@ -110,6 +110,8 @@ window.CONTENT = {
           To show a film of a project: put the file in the photos folder (an .mp4,
           ideally under about 3 MB) and add a line to that project's block, for example
             video: "photos/notch.mp4",
+          plus, ideally, a still of it: poster: "photos/notch-poster.jpg",
+          (the dial shows the poster, so the film itself only downloads when someone opens the project)
           or, for a still picture instead, image: "photos/notch.jpg",
           Until a project has one, its screen on the dial says "Work in progress". */
   projects: [
@@ -124,6 +126,8 @@ window.CONTENT = {
       text: "Whisper is a native macOS dictation app I built in Swift. It uses Deepgram’s Nova-3 for real-time speech recognition, cleans the transcript with Claude Sonnet, and reads on-screen context through the Accessibility API to spell names correctly. It learns from my corrections, runs fully offline with WhisperKit.\n\nMainly also built this since I didn't want to pay for another subscription.",
       linkText: "See it",
       link: "",
+      video: "photos/whisper.mp4",
+      poster: "photos/whisper-poster.jpg",
     },
     {
       title: "The Council",

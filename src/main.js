@@ -437,7 +437,7 @@ const gIdx = new THREE.Group(); gClassic.add(gIdx); const IDX = { facet: [] };
 for (let h = 1; h <= 12; h++) { const a = rad(h * 30); Object.keys(IDX).forEach((t) => { (h === 12 ? [-0.5, 0.5] : [0]).forEach((off) => { const rr = 13.9, b = add(gIdx, idxGeo, mIdx, rr * Math.sin(a) + off * Math.cos(a), rr * Math.cos(a) - off * Math.sin(a), ZD - 0.15); b.rotation.z = -a; IDX[t].push(b); }); }); }
 const dateFrame = (() => { const f = new THREE.Shape(); f.moveTo(DX - 1.55, -1.55); f.lineTo(DX + 1.55, -1.55); f.lineTo(DX + 1.55, 1.55); f.lineTo(DX - 1.55, 1.55); f.closePath(); const h = new THREE.Path(); h.moveTo(DX - 1.3, -1.3); h.lineTo(DX - 1.3, 1.3); h.lineTo(DX + 1.3, 1.3); h.lineTo(DX + 1.3, -1.3); h.closePath(); f.holes.push(h); return ext(f, 0.2, 0.08); })();
 add(gClassic, dateFrame, mApplied, 0, 0, ZD + 0.02);
-add(gClassic, lathe([[AR + AP + 0.14, ZD + 0.004], [AR + AP + 0.05, ZD + 0.036], [AR + AP - 0.01, ZD + 0.036], [AR, ZD - 0.2]], 192), mApplied, 0, MC, 0);   // moonphase aperture: precision-turned 192-segment chamfered collar covering the dial cutout seam
+add(gClassic, lathe([[AR + AP + 0.12, ZD + 0.004], [AR + AP + 0.04, ZD + 0.036], [AR + AP - 0.02, ZD + 0.036], [AR, ZD - 0.2]], 192), mApplied, 0, MC, 0);   // moonphase aperture: slim 192-segment chamfered collar covering the dial cutout seam
 /* film frames live inside the date window itself. The window never changes; the camera goes right up to it. */
 function photoTex(n) {
   // On phones a film frame occupies one pixel until it is actually requested.
@@ -540,7 +540,9 @@ const wear = (m, p) => { Object.keys(p).forEach((k) => { m[k] = keep(p[k]); }); 
 function strip() { live.forEach((t) => t.dispose()); live.length = 0; }
 /* the furniture every built-up dial shares: a turned collar round the moon, the bevelled date frame, a sunk seconds dial inside its own ring */
 function furniture(g, o) { const mt = o.metal || mApplied, zl = o.low ?? 0, zt = o.top ?? 0.08, zs = o.subZ ?? -0.34, cw = o.cw ?? 0.18;
-  add(g, prof([[AR, -0.22], [AR + 0.15, zt], [AR + 0.15 + cw, zt], [AR + 0.25 + cw + (zt - zl) * 0.5, zl]]), mt, 0, MC, ZD);
+  /* slim, subdued moonphase collar matching Opaline Silver's 0.28 mm rim across all built-up dials (including Astronomic) */
+  const mzt = Math.min(zt, zl + 0.1), mcw = 0.07, mOut = Math.max(AR + 0.28, AR + 0.12 + mcw + (mzt - zl) * 0.35);
+  add(g, prof([[AR, -0.22], [AR + 0.12, mzt], [AR + 0.12 + mcw, mzt], [mOut, zl]]), mt, 0, MC, ZD);
   add(g, prof([[SR, zs], [SR + 0.15, zt], [SR + 0.15 + cw, zt], [SR + 0.25 + cw + (zt - zl) * 0.5, zl]]), mt, SX, 0, ZD);
   const df = add(g, dateFrame, mt, 0, 0, ZD + 0.02 + (o.dateZ ?? 0)); df.scale.z = o.dateS ?? 1;
   if (o.dateZ) { const q = new THREE.Shape(); q.moveTo(DX - 1.42, -1.42); q.lineTo(DX + 1.42, -1.42); q.lineTo(DX + 1.42, 1.42); q.lineTo(DX - 1.42, 1.42); q.closePath(); const h = new THREE.Path(); h.moveTo(DX - 1.3, -1.3); h.lineTo(DX - 1.3, 1.3); h.lineTo(DX + 1.3, 1.3); h.lineTo(DX + 1.3, -1.3); h.closePath(); q.holes.push(h); add(g, ext(q, o.dateZ + 0.4), mt, 0, 0, ZD - 0.38); }   // a thick plate gives the date a well: line it
@@ -2801,9 +2803,9 @@ document.querySelectorAll('#focus .stops [data-stop]').forEach((b) => { const k 
    aperture a GPU shader frames the video rock-steady at 58% Max Fit, softly feathering top/bottom into a live color-matched
    ambient wash (zero black borders). Clicking the circle pauses/resumes; 7:30 brass pusher toggles sound (default ON);
    4:30 brass pusher floats a 16:9 rectangle over the left half on desktop (keeping copy readable on the right) or fullscreen on mobile. */
-const FILM = { it: null, src: '', a: 0, ready: false, held: false, open: false, sound: true, asp: 16 / 9, dur: 0, poster: null, zoom: 0.58, ambAt: 0, capKey: '' };
+const FILM = { it: null, src: '', a: 0, ready: false, held: false, open: false, sound: true, asp: 16 / 9, dur: 0, poster: null, zoom: 0.58, ambAt: 0, capKey: '', scrub: false, scrubFrac: 0, hoverFrac: -1, circle: { cx: 0, cy: 0, rx: 1, ry: 1 } };
 const filmV = $('th-v'), thEl = $('theater'), thBox = $('th-box');
-const loupeEl = $('loupe-ui'), loupeSweep = $('loupe-sweep'), loupeCap = $('loupe-cap'), loupeMute = $('loupe-mute'), loupeExp = $('loupe-exp');
+const loupeEl = $('loupe-ui'), loupeSweep = $('loupe-sweep'), loupeCap = $('loupe-cap'), loupeMute = $('loupe-mute'), loupeExp = $('loupe-exp'), loupeScrub = $('loupe-scrub'), loupeKnob = $('loupe-knob'), loupeGhost = $('loupe-ghost');
 const LOUPE_CIRC = 305.36;
 const filmTex = new THREE.VideoTexture(filmV); filmTex.minFilter = THREE.LinearFilter; filmTex.magFilter = THREE.LinearFilter; filmTex.generateMipmaps = false;
 const filmPosterCv = document.createElement('canvas'); filmPosterCv.width = filmPosterCv.height = 2;
@@ -2915,10 +2917,10 @@ function filmTogglePause() {
 }
 /* the film for the project in the window (or none). Its file is only asked for now, never when the page loads */
 function filmFor(it) { if (it) fEl.dataset.film = '1'; else delete fEl.dataset.film;
-  if (!it) { if (FILM.it) { FILM.it = null; FILM.held = false; filmV.muted = true; if (FILM.open) theaterClose(true); filmV.pause(); filmPausePaint(); wakeMobileFrames(); } if (loupeEl) { loupeEl.style.opacity = '0'; loupeEl.classList.remove('on', 'paused'); loupeEl.setAttribute('aria-hidden', 'true'); } return; }
+  if (!it) { if (FILM.it) { FILM.it = null; FILM.held = false; FILM.scrub = false; FILM.hoverFrac = -1; filmV.muted = true; if (FILM.open) theaterClose(true); filmV.pause(); filmPausePaint(); wakeMobileFrames(); } if (loupeEl) { loupeEl.style.opacity = '0'; loupeEl.classList.remove('on', 'paused', 'scrubbing', 'scrub-hover'); loupeEl.setAttribute('aria-hidden', 'true'); } return; }
   if (FILM.it === it) return;
   if (FILM.open) theaterClose(true);
-  FILM.it = it; FILM.held = false; FILM.sound = true; FILM.capKey = ''; filmSoundPaint(); filmPausePaint();
+  FILM.it = it; FILM.held = false; FILM.sound = true; FILM.scrub = false; FILM.hoverFrac = -1; FILM.capKey = ''; filmSoundPaint(); filmPausePaint();
   const src = !mobileViewport.matches && it.videoHD ? it.videoHD : it.video;
   if (FILM.src !== src) { FILM.src = src; FILM.ready = false; FILM.dur = 0; FILM.poster = null; filmV.pause(); filmV.muted = false; filmV.loop = true; filmV.controls = false; filmV.preload = 'auto'; if (it.poster) filmV.poster = it.poster; else filmV.removeAttribute('poster'); filmV.src = src; filmV.load();
     if (it.poster) { const im = new Image(); im.onload = () => { if (FILM.src === src) { FILM.poster = im; if (!FILM.dur) FILM.asp = im.naturalWidth / im.naturalHeight; filmPosterDraw(im); } }; im.src = it.poster; } }
@@ -2934,6 +2936,76 @@ if (loupeMute) loupeMute.addEventListener('click', (e) => {
   filmSoundPaint(); filmPausePaint(); wakeMobileFrames();
 });
 if (loupeExp) loupeExp.addEventListener('click', (e) => { e.stopPropagation(); theaterOpen(); });
+/* circular progress-ring scrubbing: clockwise from 12 o'clock; hover reveals the brass handle + preview mark, drag seeks smoothly */
+function loupeAngleFrac(e) {
+  const c = FILM.circle;
+  const dx = (e.clientX - c.cx) / Math.max(1, c.rx), dy = (e.clientY - c.cy) / Math.max(1, c.ry);
+  let f = Math.atan2(dx, -dy) / TAU;
+  if (f < 0) f += 1;
+  return clamp(f, 0, 1);
+}
+function loupePlaceDot(el, frac) {
+  if (!el) return;
+  const th = frac * TAU;
+  el.setAttribute('cx', (50 + 48.6 * Math.sin(th)).toFixed(2));
+  el.setAttribute('cy', (50 - 48.6 * Math.cos(th)).toFixed(2));
+}
+function loupeSeek(frac) {
+  FILM.scrubFrac = frac;
+  if (FILM.dur > 0) { try { filmV.currentTime = clamp(frac * FILM.dur, 0, Math.max(0, FILM.dur - 0.05)); } catch (e) {} }
+  if (loupeSweep) loupeSweep.style.strokeDashoffset = (LOUPE_CIRC * (1 - frac)).toFixed(2);
+  loupePlaceDot(loupeKnob, frac);
+  FILM.capKey = '';
+  wakeMobileFrames();
+}
+if (loupeScrub) {
+  loupeScrub.addEventListener('pointerenter', (e) => {
+    if (!FILM.it || FILM.open || !FILM.dur) return;
+    FILM.hoverFrac = loupeAngleFrac(e);
+    loupePlaceDot(loupeGhost, FILM.hoverFrac);
+    if (loupeEl) loupeEl.classList.add('scrub-hover');
+    FILM.capKey = '';
+  });
+  loupeScrub.addEventListener('pointerleave', () => {
+    if (FILM.scrub) return;
+    FILM.hoverFrac = -1;
+    if (loupeEl) loupeEl.classList.remove('scrub-hover');
+    FILM.capKey = '';
+  });
+  loupeScrub.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    if (!FILM.it || FILM.open || !FILM.dur) return;
+    audioOn(); FILM.scrub = true;
+    const f = loupeAngleFrac(e); FILM.hoverFrac = f;
+    try { loupeScrub.setPointerCapture(e.pointerId); } catch (err) {}
+    if (loupeEl) loupeEl.classList.add('scrubbing', 'scrub-hover');
+    loupeSeek(f);
+  });
+  loupeScrub.addEventListener('pointermove', (e) => {
+    if (!FILM.it || FILM.open || !FILM.dur) return;
+    let f = loupeAngleFrac(e);
+    if (FILM.scrub) {
+      e.stopPropagation();
+      if (f - FILM.scrubFrac > 0.5) f = 0;
+      else if (FILM.scrubFrac - f > 0.5) f = 1;
+      loupeSeek(f);
+    } else {
+      FILM.hoverFrac = f;
+      loupePlaceDot(loupeGhost, f);
+      if (loupeEl) loupeEl.classList.add('scrub-hover');
+    }
+  });
+  const endScrub = (e) => {
+    if (!FILM.scrub) return;
+    e.stopPropagation(); FILM.scrub = false;
+    if (loupeEl) loupeEl.classList.remove('scrubbing');
+    if (e.type === 'pointercancel') { FILM.hoverFrac = -1; if (loupeEl) loupeEl.classList.remove('scrub-hover'); }
+    FILM.capKey = ''; wakeMobileFrames();
+  };
+  loupeScrub.addEventListener('pointerup', endScrub);
+  loupeScrub.addEventListener('pointercancel', endScrub);
+  loupeScrub.addEventListener('click', (e) => e.stopPropagation());
+}
 /* projected screen ellipse of the moonphase aperture: drives the smooth vector bezel ring, brass pushers & left-side expand origin */
 function filmCircle() {
   const P = (x, y) => { vS.set(x, y, 0); filmBg.localToWorld(vS); vS.project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (vS.x * 0.5 + 0.5) * r.width, r.top + (0.5 - vS.y * 0.5) * r.height]; };
@@ -2949,7 +3021,7 @@ const filmHit = (e) => { if (focus !== 'moon' || !FILM.it || FILM.a < 0.5 || FIL
 /* expanded view: on desktop floats a clean 16:9 rectangle over the left watch half while the description stays readable on the right; on phones opens native fullscreen */
 function theaterOpen() { if (!FILM.it || FILM.open) return; audioOn();
   const keepTime = filmV.currentTime > 0.25 && (!FILM.dur || filmV.currentTime < FILM.dur - 1);
-  FILM.held = false; FILM.sound = true; filmSoundPaint(); filmPausePaint();
+  FILM.held = false; FILM.sound = true; FILM.scrub = false; FILM.hoverFrac = -1; if (loupeEl) loupeEl.classList.remove('scrubbing', 'scrub-hover'); filmSoundPaint(); filmPausePaint();
   if (mobileViewport.matches) { filmV.muted = false; filmV.loop = false; filmV.controls = true; if (!keepTime) { try { filmV.currentTime = 0; } catch (e) {} } const q = filmV.play(); if (q && q.catch) q.catch(() => {});
     try { if (filmV.webkitEnterFullscreen && !filmV.requestFullscreen) filmV.webkitEnterFullscreen(); else if (filmV.requestFullscreen) { const f = filmV.requestFullscreen(); if (f && f.then) f.then(() => { try { const l = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (l && l.catch) l.catch(() => {}); } catch (e) {} }).catch(() => { if (filmV.webkitEnterFullscreen) filmV.webkitEnterFullscreen(); }); } else filmBack(); } catch (e) { filmBack(); }
     return; }
@@ -2971,7 +3043,7 @@ filmV.addEventListener('ended', () => { if (FILM.open) theaterClose(); });
 /* each frame: the Loupe fades in once its project has come to rest in the window, tracks live ambient colors, progress ring & brass pushers */
 function filmTick() {
   const rest = Math.abs(moonTarget - moonRot) < 0.03, want = focus === 'moon' && FILM.it && rest ? 1 : 0;
-  FILM.a += (want - FILM.a) * (snap ? 1 : 0.22); const a = FILM.a * wMoon;
+  FILM.a += (want - FILM.a) * (snap ? 1 : 0.12); const a = FILM.a * wMoon;
   const vis = a > 0.01;
   filmBg.visible = vis;
   if (vis) {
@@ -2985,10 +3057,11 @@ function filmTick() {
   }
   if (!loupeEl) return;
   if (!vis || FILM.open) {
-    if (loupeEl.style.opacity !== '0') { loupeEl.style.opacity = '0'; loupeEl.classList.remove('on'); loupeEl.setAttribute('aria-hidden', 'true'); }
+    if (loupeEl.style.opacity !== '0') { loupeEl.style.opacity = '0'; loupeEl.classList.remove('on', 'scrubbing', 'scrub-hover'); loupeEl.setAttribute('aria-hidden', 'true'); }
     return;
   }
   const c = filmCircle(), showUi = c.rx > 24;
+  FILM.circle = c;
   loupeEl.style.left = c.cx.toFixed(1) + 'px';
   loupeEl.style.top = c.cy.toFixed(1) + 'px';
   loupeEl.style.setProperty('--lrx', c.rx.toFixed(1) + 'px');
@@ -2997,17 +3070,26 @@ function filmTick() {
   const interactive = showUi && a > 0.65;
   loupeEl.classList.toggle('on', interactive);
   loupeEl.setAttribute('aria-hidden', String(!interactive));
-  if (loupeSweep) {
-    const prog = FILM.dur > 0 ? clamp(filmV.currentTime / FILM.dur, 0, 1) : 0;
-    loupeSweep.style.strokeDashoffset = (LOUPE_CIRC * (1 - prog)).toFixed(2);
-  }
+  const prog = FILM.scrub ? FILM.scrubFrac : (FILM.dur > 0 ? clamp(filmV.currentTime / FILM.dur, 0, 1) : 0);
+  if (loupeSweep) loupeSweep.style.strokeDashoffset = (LOUPE_CIRC * (1 - prog)).toFixed(2);
+  loupePlaceDot(loupeKnob, prog);
   if (loupeCap && FILM.it) {
-    const sec = Math.floor(filmV.currentTime || 0), durTxt = FILM.dur ? filmClock(FILM.dur) : '';
-    const key = FILM.sound && !FILM.held ? 's:' + sec + ':' + durTxt : 'm:' + FILM.it.t + ':' + durTxt;
+    const durTxt = FILM.dur ? filmClock(FILM.dur) : '';
+    let key, htmlCap = '';
+    if (FILM.scrub && FILM.dur > 0) {
+      const s = Math.floor(FILM.scrubFrac * FILM.dur); key = 'sc:' + s + ':' + durTxt; htmlCap = filmClock(s) + ' / ' + durTxt;
+    } else if (FILM.hoverFrac >= 0 && FILM.dur > 0) {
+      const s = Math.floor(FILM.hoverFrac * FILM.dur); key = 'hv:' + s + ':' + durTxt; htmlCap = filmClock(s) + ' / ' + durTxt;
+    } else if (FILM.sound && !FILM.held) {
+      const s = Math.floor(filmV.currentTime || 0); key = 's:' + s + ':' + durTxt;
+      htmlCap = '<span class="eq"><b></b><b></b><b></b></span><span>' + filmClock(s) + (durTxt ? ' / ' + durTxt : '') + '</span>';
+    } else {
+      key = 'm:' + FILM.it.t + ':' + durTxt; htmlCap = FILM.it.t + (durTxt ? ' · ' + durTxt : '');
+    }
     if (key !== FILM.capKey) {
       FILM.capKey = key;
-      if (FILM.sound && !FILM.held) loupeCap.innerHTML = '<span class="eq"><b></b><b></b><b></b></span><span>' + filmClock(sec) + (durTxt ? ' / ' + durTxt : '') + '</span>';
-      else loupeCap.textContent = FILM.it.t + (durTxt ? ' · ' + durTxt : '');
+      if (key.startsWith('s:')) loupeCap.innerHTML = htmlCap;
+      else loupeCap.textContent = htmlCap;
     }
   }
 }
@@ -3053,8 +3135,8 @@ const phoneFocusScale = { date: FSC.date * 1.57, moon: 7.8 * 1.65, sec: FSC.sec 
 function focusPath(cv) { const u = clamp(cv - S0, 0, 2), i0 = Math.min(1, Math.floor(u)), t = ease(u - i0), A = STOP[i0], B = STOP[i0 + 1], dip = 1 - 0.38 * Math.sin(Math.PI * t);   // pulls back a little while it travels across the dial
   const scale = mobileViewport.matches ? phoneFocusScale : FSC;
   FZ.c = [lerp(FOCUS[A][0], FOCUS[B][0], t), lerp(FOCUS[A][1], FOCUS[B][1], t)]; FZ.s = lerp(scale[A], scale[B], t) * dip; FZ.r = lerp(RADS[A], RADS[B], t); }
-const zin = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
-const focusAmount = (cv) => cv < S0 ? zin((cv - CD - 0.15) / 0.6) : cv <= S0 + 2 ? 1 : 1 - zin((cv - S0 - 2 - 0.05) / 0.5);
+const zin = (x) => { x = clamp(x, 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); };
+const focusAmount = (cv) => cv < S0 ? zin((cv - CD - 0.04) / 0.92) : cv <= S0 + 2 ? 1 : 1 - zin((cv - S0 - 2 - 0.05) / 0.5);
 
 
 /* ---------- drag: free spin on the first screen, a nudge elsewhere ---------- */
@@ -4052,7 +4134,7 @@ async function frame(now) {
     if (zoomK && Math.abs(cur - AB) < 0.05 && Math.abs(u - stopOf(AB)) > 0.02) { zoomOut(); WG.to = -1; window.scrollTo({ top: stopOf(AB) * PITCH, behavior: 'instant' }); target = AB; }
     else target = settle(u); }
   if (!jump) { if (intro.on) cur = 0; else if (reduce) cur = target; else if (!SNAP) cur += (target - cur) * 0.12;
-    else { const d = target - cur, cap = motionDt * Math.max(1 / 0.6, Math.abs(d) / 0.9); cur += clamp(d * (1 - Math.exp(-motionDt * 6)), -cap, cap); if (Math.abs(target - cur) < 0.0005) cur = target; } }   /* the camera follows the scroll at its own pace: never faster than a chapter in about 0.6 s, so a quick snap still reads as a flight */
+    else { const d = target - cur, moonZoom = (cur >= CD - 0.05 && cur <= S0 + 0.05) && (target >= CD - 0.05 && target <= S0 + 0.05), cap = motionDt * Math.max(moonZoom ? 1 / 1.15 : 1 / 0.6, Math.abs(d) / 0.9); cur += clamp(d * (1 - Math.exp(-motionDt * (moonZoom ? 3.2 : 6))), -cap, cap); if (Math.abs(target - cur) < 0.0005) cur = target; } }   /* the camera follows the scroll at its own pace: gently gliding into Coding projects, crisp elsewhere */
   if (!jump && !intro.on && cur <= S0 - 0.9 && STOP.join() !== WORK0.join()) workOrder(WORK0);   // back at the dial or before it: the three works return to their usual order
   let P = poseAt(cur), cv = cur, je = 1;
   if (jump) { if (jump.hold != null) jump.t = jump.hold; else jump.t += motionDt / (jump.duration || lerp(0.9, 1.5, clamp(jump.far / 5, 0, 1))); const x = clamp(jump.t, 0, 1); je = x * x * x * (x * (x * 6 - 15) + 10); const A = jump.from, B = jump.to;
@@ -4103,7 +4185,7 @@ async function frame(now) {
     const bandLimit = (mH - 16) * visH / (H * subject);
     focusScale = Math.min(focusScale * 0.66, bandLimit);
   }
-  sc = lerp(sc, focusScale, fe);
+  sc = sc > 0 && focusScale > 0 ? sc * Math.pow(focusScale / sc, fe) : lerp(sc, focusScale, fe);
   const pan = snap || mob ? 0 : cz;   // in close, the camera never quite sits still: a slow pan round the part
   e.set(rad(lerp(P.rx, -6, fe) + dragY + hp * freeW + Math.sin(s * 0.5) * 1.5 * sway + ZSIGN * zTilt[0] + Math.sin(s * 0.31) * 2.5 * pan), rad(P.ry + dragX + hy * freeW + Math.sin(s * 0.33) * 4 * sway + zTilt[1] + Math.sin(s * 0.23 + 1) * 6 * pan), rad(P.rz + zTilt[2]), 'XYZ');
   root.quaternion.setFromEuler(e); root.scale.setScalar(sc);
@@ -4138,7 +4220,7 @@ async function frame(now) {
     if (T >= (STRAPS[strapNow].under ? 2.2 : 1.2)) { swapT = strapNext ? 0 : -1; gTool.visible = false; } }
   if (RAIL) railTick(dt, pe, je, P.sy, mob, visW, visH);
   strapPhysics(snap ? 0.05 : dt, P.sy + so * 12, -so * 0.9);
-  wDate += ((focus === 'date' ? 1 : 0) - wDate) * (snap ? 1 : 0.14); wMoon += ((focus === 'moon' ? 1 : 0) - wMoon) * (snap ? 1 : 0.14);
+  wDate += ((focus === 'date' ? 1 : 0) - wDate) * (snap ? 1 : 0.14); wMoon += ((focus === 'moon' ? 1 : 0) - wMoon) * (snap ? 1 : 0.09);
   filmTick(); mCover.opacity = 1 - wMoon; moonCover.visible = wMoon < 0.99; photoA.material.opacity = photoB.material.opacity = wDate; photoA.visible = wDate > 0.01;
   if (slide) { slide.t += dt / 0.22; const x = clamp(slide.t, 0, 1), se = x * x * (3 - 2 * x); photoA.position.y = slide.dir * 2.75 * se; photoB.position.y = -slide.dir * 2.75 * (1 - se); if (x >= 1) { photoA.material.map = photoB.material.map; photoA.position.y = 0; photoB.visible = false; slide = null; } }
   const half = clamp(30 * scU, 14, 64); const sh = key.shadow.camera; sh.left = -half; sh.right = half; sh.top = half; sh.bottom = -half; sh.updateProjectionMatrix();

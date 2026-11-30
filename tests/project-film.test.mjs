@@ -33,18 +33,25 @@ test('every film in content.js names files that exist, with a poster, and Whispe
   }
 });
 
-test('moonphase Watchmaker Loupe is steady, smooth-bordered, sound-on by default, click-to-pause, and expands on the left', () => {
+test('moonphase Watchmaker Loupe is steady, smooth-bordered, sound-on by default, click-to-pause, circular-scrubbable, and expands on the left with icon collapse', () => {
   assert.match(html, /id="loupe-ui"/);
   assert.match(html, /id="loupe-ring"[^>]*preserveAspectRatio="none"/);
+  assert.match(html, /id="loupe-scrub"/);
+  assert.match(html, /id="loupe-knob"/);
   assert.match(html, /id="loupe-play"/);
   assert.match(html, /id="loupe-mute"[^>]*class="loupe-pusher left"/);
   assert.match(html, /id="loupe-exp"[^>]*class="loupe-pusher right"/);
+  assert.match(html, /<button id="th-x"[^>]*><svg/);
   assert.match(html, /#th-wrap\{position:fixed;left:30vw;top:46%/);
   assert.match(source, /zoom:\s*0\.58/);
   assert.match(source, /sound:\s*true/);
   assert.doesNotMatch(source, /uPan/);
   assert.match(source, /new THREE\.CircleGeometry\(AR \+ 0\.03, 192\)/);
   assert.match(source, /inMoon = \(x, y\) => Math\.hypot\(x, y - MC\) < AR \+ AP \* 0\.72/);
+  assert.match(source, /const mzt = Math\.min\(zt, zl \+ 0\.1\)/);
+  assert.match(source, /function loupeAngleFrac\(e\)/);
+  assert.match(source, /function loupeSeek\(frac\)/);
+  assert.match(source, /Math\.pow\(focusScale \/ sc, fe\)/);
   assert.match(source, /function filmTogglePause\(\)/);
   assert.match(source, /filmHit\(e\)\) filmTogglePause\(\)/);
   assert.match(source, /smoothstep\(0\.0,\s*0\.11,\s*vidUv\.y\)/);

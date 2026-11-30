@@ -2682,7 +2682,10 @@ const WG = { t: 0, t0: 0, sign: 0, v: 0, acc: 0, done: false, to: -1, at: 0, loc
 let menuBack = () => false;   // set further down: a flick inside an About Me interest takes you back to its menu instead of moving the page
 function wheelStep(dir) { const now = performance.now();
   const base = now - WG.at < 900 && WG.to >= 0 ? WG.to : Math.round(scrollY / PITCH), k = clamp(base + dir, 0, SLAST);
-  WG.at = now; WG.lock = now + 650; if (k === base) return; WG.to = k; window.scrollTo({ top: k * PITCH, behavior: reduce ? 'instant' : 'smooth' }); }
+  WG.at = now; WG.lock = now + 650; if (k === base) return;
+  /* Film <-> About Me <-> Contact turn the watch a long way: a scroll there takes the same eased flight as clicking the chapter, not the quick scroll-follow */
+  if (!reduce && Math.min(base, k) >= N - 3) { jumpTo(k); WG.to = k; WG.at = now; return; }
+  WG.to = k; window.scrollTo({ top: k * PITCH, behavior: reduce ? 'instant' : 'smooth' }); }
 const canScrollBox = (el, dir) => !!el && el.scrollHeight > el.clientHeight + 2 && (dir > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0);
 if (SNAP) addEventListener('wheel', (e) => {
   if (mobileViewport.matches || intro.on || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
@@ -2803,9 +2806,9 @@ document.querySelectorAll('#focus .stops [data-stop]').forEach((b) => { const k 
    aperture a GPU shader frames the video rock-steady at 58% Max Fit, softly feathering top/bottom into a live color-matched
    ambient wash (zero black borders). Clicking the circle pauses/resumes; 7:30 brass pusher toggles sound (default ON);
    4:30 brass pusher floats a 16:9 rectangle over the left half on desktop (keeping copy readable on the right) or fullscreen on mobile. */
-const FILM = { it: null, src: '', a: 0, ready: false, held: false, open: false, sound: true, asp: 16 / 9, dur: 0, poster: null, zoom: 0.58, ambAt: 0, capKey: '', scrub: false, scrubFrac: 0, hoverFrac: -1, circle: { cx: 0, cy: 0, rx: 1, ry: 1 } };
+const FILM = { it: null, src: '', a: 0, ready: false, held: false, open: false, sound: true, asp: 16 / 9, dur: 0, poster: null, zoom: 0.58, ambAt: 0, capKey: '', scrub: false, scrubFrac: 0, hoverFrac: -1, pending: false, wait: 0, circle: { cx: 0, cy: 0, rx: 1, ry: 1 } };
 const filmV = $('th-v'), thEl = $('theater'), thBox = $('th-box');
-const loupeEl = $('loupe-ui'), loupeSweep = $('loupe-sweep'), loupeCap = $('loupe-cap'), loupeMute = $('loupe-mute'), loupeExp = $('loupe-exp'), loupeScrub = $('loupe-scrub'), loupeKnob = $('loupe-knob'), loupeGhost = $('loupe-ghost');
+const loupeEl = $('loupe-ui'), loupeSweep = $('loupe-sweep'), loupeCap = $('loupe-cap'), loupeMute = $('loupe-mute'), loupeExp = $('loupe-exp'), loupeScrub = $('loupe-scrub'), loupeKnob = $('loupe-knob');
 const LOUPE_CIRC = 305.36;
 const filmTex = new THREE.VideoTexture(filmV); filmTex.minFilter = THREE.LinearFilter; filmTex.magFilter = THREE.LinearFilter; filmTex.generateMipmaps = false;
 const filmPosterCv = document.createElement('canvas'); filmPosterCv.width = filmPosterCv.height = 2;
@@ -2888,9 +2891,19 @@ function filmSoundPaint() {
   FILM.capKey = '';
 }
 function filmPausePaint() {
-  if (loupeEl) loupeEl.classList.toggle('paused', !!FILM.it && !FILM.open && (FILM.held || (FILM.ready && filmV.paused)));
+  if (loupeEl) loupeEl.classList.toggle('paused', !!FILM.it && !FILM.open && !FILM.pending && (FILM.held || (FILM.ready && filmV.paused)));
 }
-const filmWant = () => !!FILM.it && !FILM.held && !reduce && !document.hidden;
+const filmWant = () => !!FILM.it && !FILM.held && !FILM.pending && !reduce && !document.hidden;
+/* a project's film waits a beat (2 s after its Loupe has settled in the window) before it starts, so arriving or turning to the next project feels calm */
+const FILM_DELAY = 2000;
+function filmDisarm() { FILM.pending = false; if (FILM.wait) { clearTimeout(FILM.wait); FILM.wait = 0; } }
+function filmArm() { filmDisarm(); FILM.pending = true; const it = FILM.it, t0 = performance.now(); let restAt = 0;
+  const check = () => { FILM.wait = 0; if (!FILM.pending || FILM.it !== it) return; const now = performance.now();
+    const settled = focus === 'moon' && !jump && Math.abs(cur - stopCh('moon')) < 0.02 && Math.abs(moonTarget - moonRot) < 0.03 && FILM.a > 0.85;
+    restAt = settled ? restAt || now : 0;
+    if ((restAt && now - restAt >= FILM_DELAY) || now - t0 >= FILM_DELAY + 2500) { FILM.pending = false; FILM.capKey = ''; filmPlay(); filmPausePaint(); wakeMobileFrames(); return; }
+    FILM.wait = setTimeout(check, 100); };
+  FILM.wait = setTimeout(check, 100); filmPausePaint(); }
 /* Default to sound ON; if a browser blocks unmuted autoplay before first click, fall back to muted playback instead of freezing */
 function filmPlay() {
   if (!filmWant() && !FILM.open) return;
@@ -2905,7 +2918,7 @@ function filmPlay() {
 }
 function filmTogglePause() {
   if (!FILM.it || FILM.open) return;
-  audioOn();
+  audioOn(); filmDisarm();
   if (FILM.held || filmV.paused) {
     FILM.held = false; filmV.muted = !FILM.sound;
     const q = filmV.play();
@@ -2917,14 +2930,14 @@ function filmTogglePause() {
 }
 /* the film for the project in the window (or none). Its file is only asked for now, never when the page loads */
 function filmFor(it) { if (it) fEl.dataset.film = '1'; else delete fEl.dataset.film;
-  if (!it) { if (FILM.it) { FILM.it = null; FILM.held = false; FILM.scrub = false; FILM.hoverFrac = -1; filmV.muted = true; if (FILM.open) theaterClose(true); filmV.pause(); filmPausePaint(); wakeMobileFrames(); } if (loupeEl) { loupeEl.style.opacity = '0'; loupeEl.classList.remove('on', 'paused', 'scrubbing', 'scrub-hover'); loupeEl.setAttribute('aria-hidden', 'true'); } return; }
+  if (!it) { filmDisarm(); if (FILM.it) { FILM.it = null; FILM.held = false; FILM.scrub = false; FILM.hoverFrac = -1; filmV.muted = true; if (FILM.open) theaterClose(true); filmV.pause(); filmPausePaint(); wakeMobileFrames(); } if (loupeEl) { loupeEl.style.opacity = '0'; loupeEl.classList.remove('on', 'paused', 'scrubbing', 'scrub-hover'); loupeEl.setAttribute('aria-hidden', 'true'); } return; }
   if (FILM.it === it) return;
   if (FILM.open) theaterClose(true);
   FILM.it = it; FILM.held = false; FILM.sound = true; FILM.scrub = false; FILM.hoverFrac = -1; FILM.capKey = ''; filmSoundPaint(); filmPausePaint();
   const src = !mobileViewport.matches && it.videoHD ? it.videoHD : it.video;
   if (FILM.src !== src) { FILM.src = src; FILM.ready = false; FILM.dur = 0; FILM.poster = null; filmV.pause(); filmV.muted = false; filmV.loop = true; filmV.controls = false; filmV.preload = 'auto'; if (it.poster) filmV.poster = it.poster; else filmV.removeAttribute('poster'); filmV.src = src; filmV.load();
     if (it.poster) { const im = new Image(); im.onload = () => { if (FILM.src === src) { FILM.poster = im; if (!FILM.dur) FILM.asp = im.naturalWidth / im.naturalHeight; filmPosterDraw(im); } }; im.src = it.poster; } }
-  wakeMobileFrames(); filmPlay(); }
+  wakeMobileFrames(); if (reduce) filmDisarm(); else filmArm(); }
 filmV.addEventListener('loadedmetadata', () => { if (filmV.videoWidth) FILM.asp = filmV.videoWidth / filmV.videoHeight; FILM.dur = isFinite(filmV.duration) ? filmV.duration : 0; thBox.style.setProperty('--asp', FILM.asp); FILM.capKey = ''; wakeMobileFrames(); });
 filmV.addEventListener('playing', () => { if (!FILM.ready) { FILM.ready = true; filmAmbDraw(filmV); FILM.ambAt = performance.now(); } filmPausePaint(); wakeMobileFrames(); });
 filmV.addEventListener('pause', () => { filmPausePaint(); wakeMobileFrames(); });
@@ -2932,11 +2945,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { if 
 if (loupeMute) loupeMute.addEventListener('click', (e) => {
   e.stopPropagation(); if (!FILM.it || FILM.open) return;
   audioOn(); FILM.sound = !FILM.sound; filmV.muted = !FILM.sound;
-  if (FILM.sound && (FILM.held || filmV.paused)) { FILM.held = false; const q = filmV.play(); if (q && q.catch) q.catch(() => {}); }
+  if (FILM.sound && (FILM.held || filmV.paused)) { FILM.held = false; filmDisarm(); const q = filmV.play(); if (q && q.catch) q.catch(() => {}); }
   filmSoundPaint(); filmPausePaint(); wakeMobileFrames();
 });
 if (loupeExp) loupeExp.addEventListener('click', (e) => { e.stopPropagation(); theaterOpen(); });
-/* circular progress-ring scrubbing: clockwise from 12 o'clock; hover reveals the brass handle + preview mark, drag seeks smoothly */
+/* circular progress-ring scrubbing: clockwise from 12 o'clock; one brass handle rides the playhead, hover previews the time, drag seeks smoothly */
 function loupeAngleFrac(e) {
   const c = FILM.circle;
   const dx = (e.clientX - c.cx) / Math.max(1, c.rx), dy = (e.clientY - c.cy) / Math.max(1, c.ry);
@@ -2962,7 +2975,6 @@ if (loupeScrub) {
   loupeScrub.addEventListener('pointerenter', (e) => {
     if (!FILM.it || FILM.open || !FILM.dur) return;
     FILM.hoverFrac = loupeAngleFrac(e);
-    loupePlaceDot(loupeGhost, FILM.hoverFrac);
     if (loupeEl) loupeEl.classList.add('scrub-hover');
     FILM.capKey = '';
   });
@@ -2991,7 +3003,6 @@ if (loupeScrub) {
       loupeSeek(f);
     } else {
       FILM.hoverFrac = f;
-      loupePlaceDot(loupeGhost, f);
       if (loupeEl) loupeEl.classList.add('scrub-hover');
     }
   });
@@ -3019,7 +3030,7 @@ const filmHit = (e) => { if (focus !== 'moon' || !FILM.it || FILM.a < 0.5 || FIL
   canvas.addEventListener('click', (e) => { if (Math.hypot(e.clientX - px, e.clientY - py) < 10 && filmHit(e)) filmTogglePause(); });
   canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || intro.on) return; const now = performance.now(); if (now - at < 80) return; at = now; const on = filmHit(e); if (on !== FILM.hover) { FILM.hover = on; canvas.style.cursor = on ? 'pointer' : ''; } }); }
 /* expanded view: on desktop floats a clean 16:9 rectangle over the left watch half while the description stays readable on the right; on phones opens native fullscreen */
-function theaterOpen() { if (!FILM.it || FILM.open) return; audioOn();
+function theaterOpen() { if (!FILM.it || FILM.open) return; audioOn(); filmDisarm();
   const keepTime = filmV.currentTime > 0.25 && (!FILM.dur || filmV.currentTime < FILM.dur - 1);
   FILM.held = false; FILM.sound = true; FILM.scrub = false; FILM.hoverFrac = -1; if (loupeEl) loupeEl.classList.remove('scrubbing', 'scrub-hover'); filmSoundPaint(); filmPausePaint();
   if (mobileViewport.matches) { filmV.muted = false; filmV.loop = false; filmV.controls = true; if (!keepTime) { try { filmV.currentTime = 0; } catch (e) {} } const q = filmV.play(); if (q && q.catch) q.catch(() => {});
@@ -3080,7 +3091,7 @@ function filmTick() {
       const s = Math.floor(FILM.scrubFrac * FILM.dur); key = 'sc:' + s + ':' + durTxt; htmlCap = filmClock(s) + ' / ' + durTxt;
     } else if (FILM.hoverFrac >= 0 && FILM.dur > 0) {
       const s = Math.floor(FILM.hoverFrac * FILM.dur); key = 'hv:' + s + ':' + durTxt; htmlCap = filmClock(s) + ' / ' + durTxt;
-    } else if (FILM.sound && !FILM.held) {
+    } else if (FILM.sound && !FILM.held && !FILM.pending) {
       const s = Math.floor(filmV.currentTime || 0); key = 's:' + s + ':' + durTxt;
       htmlCap = '<span class="eq"><b></b><b></b><b></b></span><span>' + filmClock(s) + (durTxt ? ' / ' + durTxt : '') + '</span>';
     } else {

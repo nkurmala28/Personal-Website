@@ -13,7 +13,7 @@ test('the one film element lives in the page, silent and inline, and never start
   assert.match(tag[0], /playsinline/); assert.match(tag[0], /muted/); assert.match(tag[0], /preload="none"/);
   assert.doesNotMatch(tag[0], /autoplay/);
   assert.match(html, /<div id="theater" aria-hidden="true" inert role="dialog"/);
-  assert.match(html, /id="f-watch"/); assert.match(html, /id="f-hold"/);
+  assert.doesNotMatch(html, /id="f-watch"/); assert.doesNotMatch(html, /id="f-hold"/);
 });
 
 test('a project film is only fetched when its project is opened, and phones take the light file', () => {
@@ -23,8 +23,9 @@ test('a project film is only fetched when its project is opened, and phones take
   assert.match(source, /live: [^\n]*\(!!FILM\.it && !filmV\.paused\)/);       // a playing film keeps phone frames coming
 });
 
-test('every film in content.js names files that exist, with a poster', () => {
+test('every film in content.js names files that exist, with a poster, and Whisper is listed first', () => {
   const ctx = { window: {} }; vm.runInNewContext(content, ctx);
+  assert.equal(ctx.window.CONTENT.projects[0].title, 'Whisper');
   for (const p of ctx.window.CONTENT.projects) {
     if (!p.video) continue;
     assert.ok(p.poster, p.title + ' has a poster');
@@ -32,16 +33,19 @@ test('every film in content.js names files that exist, with a poster', () => {
   }
 });
 
-test('moonphase Watchmaker Loupe renders 58% Max Fit Soft Feather Melt with circular mute and expand pushers', () => {
+test('moonphase Watchmaker Loupe is steady, smooth-bordered, sound-on by default, click-to-pause, and expands on the left', () => {
   assert.match(html, /id="loupe-ui"/);
-  assert.match(html, /id="loupe-ring"/);
-  assert.match(html, /id="loupe-sweep"/);
+  assert.match(html, /id="loupe-ring"[^>]*preserveAspectRatio="none"/);
+  assert.match(html, /id="loupe-play"/);
   assert.match(html, /id="loupe-mute"[^>]*class="loupe-pusher left"/);
   assert.match(html, /id="loupe-exp"[^>]*class="loupe-pusher right"/);
+  assert.match(html, /#th-wrap\{position:fixed;left:30vw;top:46%/);
   assert.match(source, /zoom:\s*0\.58/);
-  assert.match(source, /new THREE\.ShaderMaterial\(/);
+  assert.match(source, /sound:\s*true/);
+  assert.doesNotMatch(source, /uPan/);
+  assert.match(source, /new THREE\.CircleGeometry\(AR \+ 0\.03, 192\)/);
+  assert.match(source, /inMoon = \(x, y\) => Math\.hypot\(x, y - MC\) < AR \+ AP \* 0\.72/);
+  assert.match(source, /function filmTogglePause\(\)/);
+  assert.match(source, /filmHit\(e\)\) filmTogglePause\(\)/);
   assert.match(source, /smoothstep\(0\.0,\s*0\.11,\s*vidUv\.y\)/);
-  assert.match(source, /function filmAmbDraw\(src\)/);
-  assert.match(source, /loupeMute\.addEventListener\('click'/);
-  assert.match(source, /loupeExp\.addEventListener\('click'/);
 });

@@ -117,12 +117,6 @@ window.CONTENT = {
           Until a project has one, its screen on the dial says "Work in progress". */
   projects: [
     {
-      title: "Notch-y",
-      text: "Notch-y turns the MacBook notch into a native macOS workspace, with a clipboard history, calendar and meeting alerts, a focus timer, scenic live weather, and music controls that live in the notch itself. Behind it works a staff of AI agents, led by a Planner that shapes your day, with a Reader that summarises whatever you’re looking at and more specialists for the rest of your work.",
-      linkText: "See it",
-      link: "",
-    },
-    {
       title: "Whisper",
       text: "Whisper is a native macOS dictation app I built in Swift. It uses Deepgram’s Nova-3 for real-time speech recognition, cleans the transcript with Claude Sonnet, and reads on-screen context through the Accessibility API to spell names correctly. It learns from my corrections, runs fully offline with WhisperKit.\n\nMainly also built this since I didn't want to pay for another subscription.",
       linkText: "See it",
@@ -130,6 +124,12 @@ window.CONTENT = {
       video: "photos/whisper.mp4",
       videoHD: "photos/whisper-hd.mp4",
       poster: "photos/whisper-poster.jpg",
+    },
+    {
+      title: "Notch-y",
+      text: "Notch-y turns the MacBook notch into a native macOS workspace, with a clipboard history, calendar and meeting alerts, a focus timer, scenic live weather, and music controls that live in the notch itself. Behind it works a staff of AI agents, led by a Planner that shapes your day, with a Reader that summarises whatever you’re looking at and more specialists for the rest of your work.",
+      linkText: "See it",
+      link: "",
     },
     {
       title: "The Council",

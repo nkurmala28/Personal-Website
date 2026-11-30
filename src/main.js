@@ -158,7 +158,7 @@ const NPROJ = DATA.moon.items.length;
 const DR = 15.5, SUN = 12.4, DX = 10.4, MC = -7.0, AR = 2.6, DM = 2.8, MDR = 5.75, SX = -8.0, SR = 3.4, AP = 0.16;
 const ZD = 1.6, ZB = -3.7, ZTOP = ZB + 8.0, ZBACK = ZB - 2.6, MZ = 0.1;
 const inDate = (x, y) => Math.abs(x - DX) < 1.3 && Math.abs(y) < 1.3;
-const inMoon = (x, y) => Math.hypot(x, y - MC) < AR + AP;
+const inMoon = (x, y) => Math.hypot(x, y - MC) < AR + AP * 0.72;
 const inSub = (x, y) => Math.hypot(x - SX, y) < SR + AP;
 const hex3 = (h) => { const c = new THREE.Color(h); return [c.r * 255, c.g * 255, c.b * 255]; };
 /* polar texture: u runs around the dial, v runs centre to edge, so brushing can be truly radial */
@@ -437,7 +437,7 @@ const gIdx = new THREE.Group(); gClassic.add(gIdx); const IDX = { facet: [] };
 for (let h = 1; h <= 12; h++) { const a = rad(h * 30); Object.keys(IDX).forEach((t) => { (h === 12 ? [-0.5, 0.5] : [0]).forEach((off) => { const rr = 13.9, b = add(gIdx, idxGeo, mIdx, rr * Math.sin(a) + off * Math.cos(a), rr * Math.cos(a) - off * Math.sin(a), ZD - 0.15); b.rotation.z = -a; IDX[t].push(b); }); }); }
 const dateFrame = (() => { const f = new THREE.Shape(); f.moveTo(DX - 1.55, -1.55); f.lineTo(DX + 1.55, -1.55); f.lineTo(DX + 1.55, 1.55); f.lineTo(DX - 1.55, 1.55); f.closePath(); const h = new THREE.Path(); h.moveTo(DX - 1.3, -1.3); h.lineTo(DX - 1.3, 1.3); h.lineTo(DX + 1.3, 1.3); h.lineTo(DX + 1.3, -1.3); h.closePath(); f.holes.push(h); return ext(f, 0.2, 0.08); })();
 add(gClassic, dateFrame, mApplied, 0, 0, ZD + 0.02);
-add(gClassic, lathe([[AR + AP, ZD + 0.004], [AR, ZD - 0.2]], 96), mApplied, 0, MC, 0);   // moonphase aperture: polished chamfer down to the disc
+add(gClassic, lathe([[AR + AP + 0.14, ZD + 0.004], [AR + AP + 0.05, ZD + 0.036], [AR + AP - 0.01, ZD + 0.036], [AR, ZD - 0.2]], 192), mApplied, 0, MC, 0);   // moonphase aperture: precision-turned 192-segment chamfered collar covering the dial cutout seam
 /* film frames live inside the date window itself. The window never changes; the camera goes right up to it. */
 function photoTex(n) {
   // On phones a film frame occupies one pixel until it is actually requested.
@@ -2796,11 +2796,12 @@ const wCount = (k) => DATA[k].items.length;   // the same number the Back and Ne
 function stopsPaint() { menuNudge(); const box = document.querySelector('#focus .stops'); if (!box) return; STOP.forEach((k) => { const b = box.querySelector('[data-stop="' + k + '"]'); if (!b) return; box.appendChild(b); b.classList.toggle('cur', k === focus); b.classList.toggle('seen', seenW.has(k) && k !== focus); b.classList.toggle('new', !seenW.has(k)); }); }   /* a work not yet visited glows softly until it is */
 { const wd = $('w-date'), n = DATA.date.items.length, W = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve']; if (wd && typeof CT.filmCaption === 'string') wd.textContent = CT.filmCaption; else if (wd && n) wd.textContent = (W[n] || n) + (n === 1 ? ' frame' : ' frames') + '. Shot on 35 mm.'; }
 document.querySelectorAll('#focus .stops [data-stop]').forEach((b) => { const k = b.dataset.stop; b.textContent = WNAME[k]; b.setAttribute('aria-label', WNAME[k]); });
-/* ---------- the project film: Watchmaker's Loupe (Style A Soft Feather Melt @ 58% Max Fit) + cinema theater ----------
+/* ---------- the project film: Watchmaker's Loupe (Style A Soft Feather Melt @ 58% Max Fit) + left-side floating expand ----------
    One <video> for the whole site (in #theater, kept in the page so phones can take it full screen). Inside the moonphase
-   aperture a GPU shader frames the video at 58% Max Fit, softly feathering its top and bottom edges into a live color-matched
-   ambient wash of the video itself (zero black borders). Brass circular bezel pushers toggle in-watch sound or expand to theater. */
-const FILM = { it: null, src: '', a: 0, ready: false, held: false, open: false, sound: false, asp: 16 / 9, dur: 0, poster: null, zoom: 0.58, pan: 0, panT: 0, ambAt: 0, capKey: '' };
+   aperture a GPU shader frames the video rock-steady at 58% Max Fit, softly feathering top/bottom into a live color-matched
+   ambient wash (zero black borders). Clicking the circle pauses/resumes; 7:30 brass pusher toggles sound (default ON);
+   4:30 brass pusher floats a 16:9 rectangle over the left half on desktop (keeping copy readable on the right) or fullscreen on mobile. */
+const FILM = { it: null, src: '', a: 0, ready: false, held: false, open: false, sound: true, asp: 16 / 9, dur: 0, poster: null, zoom: 0.58, ambAt: 0, capKey: '' };
 const filmV = $('th-v'), thEl = $('theater'), thBox = $('th-box');
 const loupeEl = $('loupe-ui'), loupeSweep = $('loupe-sweep'), loupeCap = $('loupe-cap'), loupeMute = $('loupe-mute'), loupeExp = $('loupe-exp');
 const LOUPE_CIRC = 305.36;
@@ -2815,13 +2816,13 @@ const filmLoupeMat = new THREE.ShaderMaterial({
   uniforms: {
     uVideo: { value: filmTex }, uPoster: { value: filmPosterTex }, uAmb: { value: filmAmbTex },
     uHasVideo: { value: 0 }, uHasPoster: { value: 0 },
-    uZoom: { value: FILM.zoom }, uAsp: { value: FILM.asp }, uPan: { value: 0 }, uOpacity: { value: 0 }
+    uZoom: { value: FILM.zoom }, uAsp: { value: FILM.asp }, uOpacity: { value: 0 }
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: [
     'varying vec2 vUv;',
     'uniform sampler2D uVideo, uPoster, uAmb;',
-    'uniform float uHasVideo, uHasPoster, uZoom, uAsp, uPan, uOpacity;',
+    'uniform float uHasVideo, uHasPoster, uZoom, uAsp, uOpacity;',
     'vec3 sat(vec3 c, float s){ float l = dot(c, vec3(0.2126, 0.7152, 0.0722)); return mix(vec3(l), c, s); }',
     'void main(){',
     '  vec2 p = vUv * 2.0 - 1.0; float r = length(p); if (r > 1.0) discard;',
@@ -2837,7 +2838,7 @@ const filmLoupeMat = new THREE.ShaderMaterial({
     '    amb *= mix(1.0, 0.84, smoothstep(0.55, 1.0, r));',
     '  }',
     '  float halfW = uZoom * uAsp;',
-    '  vec2 vidUv = vec2((p.x - uPan) / (2.0 * halfW) + 0.5, p.y / (2.0 * uZoom) + 0.5);',
+    '  vec2 vidUv = vec2(p.x / (2.0 * halfW) + 0.5, p.y / (2.0 * uZoom) + 0.5);',
     '  vec3 fg = amb;',
     '  if (vidUv.x >= 0.0 && vidUv.x <= 1.0 && vidUv.y >= 0.0 && vidUv.y <= 1.0){',
     '    if (uHasVideo > 0.5) fg = texture2D(uVideo, vidUv).rgb;',
@@ -2849,12 +2850,12 @@ const filmLoupeMat = new THREE.ShaderMaterial({
     '  float sheen = smoothstep(0.35, -0.85, p.x * 0.72 - p.y * 0.70) * 0.105 * (1.0 - smoothstep(0.0, 0.55, r - 0.35));',
     '  col += vec3(0.92, 0.96, 1.0) * max(sheen, 0.0);',
     '  col = mix(col, col * 0.54, smoothstep(0.76, 1.02, r));',
-    '  float edge = 1.0 - smoothstep(0.985, 1.0, r);',
+    '  float edge = 1.0 - smoothstep(0.988, 1.0, r);',
     '  gl_FragColor = vec4(col, uOpacity * edge);',
     '}'
   ].join('\n')
 });
-const filmBg = new THREE.Mesh(new THREE.CircleGeometry(AR + 0.03, 96), filmLoupeMat);
+const filmBg = new THREE.Mesh(new THREE.CircleGeometry(AR + 0.03, 192), filmLoupeMat);
 filmBg.position.set(0, MC, ZD - 0.212); filmBg.renderOrder = 3; filmBg.visible = false; gDial.add(filmBg);
 const filmClock = (t) => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 /* Soft ambient backdrop sampled from either the poster or the live video frame so top/bottom crescents always match the video */
@@ -2884,80 +2885,93 @@ function filmSoundPaint() {
   }
   FILM.capKey = '';
 }
+function filmPausePaint() {
+  if (loupeEl) loupeEl.classList.toggle('paused', !!FILM.it && !FILM.open && (FILM.held || (FILM.ready && filmV.paused)));
+}
 const filmWant = () => !!FILM.it && !FILM.held && !reduce && !document.hidden;
-function filmPlay() { if (!filmWant() && !FILM.open) return; const q = filmV.play(); if (q && q.catch) q.catch(() => {}); }   // a phone saving power may refuse: the still stays, and a tap still opens it
+/* Default to sound ON; if a browser blocks unmuted autoplay before first click, fall back to muted playback instead of freezing */
+function filmPlay() {
+  if (!filmWant() && !FILM.open) return;
+  filmV.muted = !FILM.sound && !FILM.open;
+  const q = filmV.play();
+  if (q && q.catch) q.catch(() => {
+    if (!filmV.muted && FILM.it && !FILM.open) {
+      FILM.sound = false; filmV.muted = true; filmSoundPaint();
+      const q2 = filmV.play(); if (q2 && q2.catch) q2.catch(() => {});
+    }
+  });
+}
+function filmTogglePause() {
+  if (!FILM.it || FILM.open) return;
+  audioOn();
+  if (FILM.held || filmV.paused) {
+    FILM.held = false; filmV.muted = !FILM.sound;
+    const q = filmV.play();
+    if (q && q.catch) q.catch(() => { FILM.sound = false; filmV.muted = true; filmSoundPaint(); const q2 = filmV.play(); if (q2 && q2.catch) q2.catch(() => {}); });
+  } else {
+    FILM.held = true; filmV.pause();
+  }
+  filmPausePaint(); wakeMobileFrames();
+}
 /* the film for the project in the window (or none). Its file is only asked for now, never when the page loads */
-function filmFor(it) { const box = $('f-film'); if (it) fEl.dataset.film = '1'; else delete fEl.dataset.film;
-  if (!it) { if (FILM.it) { FILM.it = null; FILM.sound = false; FILM.pan = FILM.panT = 0; filmV.muted = true; filmSoundPaint(); if (FILM.open) theaterClose(true); filmV.pause(); wakeMobileFrames(); } if (loupeEl) { loupeEl.style.opacity = '0'; loupeEl.classList.remove('on'); loupeEl.setAttribute('aria-hidden', 'true'); } if (box) box.hidden = true; return; }
-  if (box) box.hidden = false; if (FILM.it === it) return; FILM.it = it; FILM.held = false; FILM.sound = false; FILM.pan = FILM.panT = 0; FILM.capKey = ''; filmV.muted = true; filmHeldPaint(); filmSoundPaint();
+function filmFor(it) { if (it) fEl.dataset.film = '1'; else delete fEl.dataset.film;
+  if (!it) { if (FILM.it) { FILM.it = null; FILM.held = false; filmV.muted = true; if (FILM.open) theaterClose(true); filmV.pause(); filmPausePaint(); wakeMobileFrames(); } if (loupeEl) { loupeEl.style.opacity = '0'; loupeEl.classList.remove('on', 'paused'); loupeEl.setAttribute('aria-hidden', 'true'); } return; }
+  if (FILM.it === it) return;
+  if (FILM.open) theaterClose(true);
+  FILM.it = it; FILM.held = false; FILM.sound = true; FILM.capKey = ''; filmSoundPaint(); filmPausePaint();
   const src = !mobileViewport.matches && it.videoHD ? it.videoHD : it.video;
-  if (FILM.src !== src) { FILM.src = src; FILM.ready = false; FILM.dur = 0; FILM.poster = null; filmV.pause(); filmV.muted = true; filmV.loop = true; filmV.controls = false; filmV.preload = 'auto'; if (it.poster) filmV.poster = it.poster; else filmV.removeAttribute('poster'); filmV.src = src; filmV.load();
+  if (FILM.src !== src) { FILM.src = src; FILM.ready = false; FILM.dur = 0; FILM.poster = null; filmV.pause(); filmV.muted = false; filmV.loop = true; filmV.controls = false; filmV.preload = 'auto'; if (it.poster) filmV.poster = it.poster; else filmV.removeAttribute('poster'); filmV.src = src; filmV.load();
     if (it.poster) { const im = new Image(); im.onload = () => { if (FILM.src === src) { FILM.poster = im; if (!FILM.dur) FILM.asp = im.naturalWidth / im.naturalHeight; filmPosterDraw(im); } }; im.src = it.poster; } }
-  $('f-watch').textContent = 'Watch full demo' + (FILM.dur ? ' · ' + filmClock(FILM.dur) : '');
   wakeMobileFrames(); filmPlay(); }
-filmV.addEventListener('loadedmetadata', () => { if (filmV.videoWidth) FILM.asp = filmV.videoWidth / filmV.videoHeight; FILM.dur = isFinite(filmV.duration) ? filmV.duration : 0; thBox.style.setProperty('--asp', FILM.asp); $('f-watch').textContent = 'Watch full demo' + (FILM.dur ? ' · ' + filmClock(FILM.dur) : ''); FILM.capKey = ''; wakeMobileFrames(); });
-filmV.addEventListener('playing', () => { if (!FILM.ready) { FILM.ready = true; filmAmbDraw(filmV); FILM.ambAt = performance.now(); } wakeMobileFrames(); });
+filmV.addEventListener('loadedmetadata', () => { if (filmV.videoWidth) FILM.asp = filmV.videoWidth / filmV.videoHeight; FILM.dur = isFinite(filmV.duration) ? filmV.duration : 0; thBox.style.setProperty('--asp', FILM.asp); FILM.capKey = ''; wakeMobileFrames(); });
+filmV.addEventListener('playing', () => { if (!FILM.ready) { FILM.ready = true; filmAmbDraw(filmV); FILM.ambAt = performance.now(); } filmPausePaint(); wakeMobileFrames(); });
+filmV.addEventListener('pause', () => { filmPausePaint(); wakeMobileFrames(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!FILM.open) filmV.pause(); } else filmPlay(); });
-/* a moving picture that starts by itself needs a way to stop it: the button in the notes */
-function filmHeldPaint() { const b = $('f-hold'); if (!b) return; b.textContent = FILM.held ? 'Play preview' : 'Pause preview'; b.setAttribute('aria-pressed', String(FILM.held)); b.hidden = reduce; }
-$('f-hold').addEventListener('click', () => { FILM.held = !FILM.held; if (FILM.held) filmV.pause(); else filmPlay(); filmHeldPaint(); });
-$('f-watch').addEventListener('click', () => theaterOpen());
 if (loupeMute) loupeMute.addEventListener('click', (e) => {
   e.stopPropagation(); if (!FILM.it || FILM.open) return;
   audioOn(); FILM.sound = !FILM.sound; filmV.muted = !FILM.sound;
-  if (FILM.sound && (FILM.held || filmV.paused)) { FILM.held = false; filmHeldPaint(); const q = filmV.play(); if (q && q.catch) q.catch(() => {}); }
-  filmSoundPaint(); wakeMobileFrames();
+  if (FILM.sound && (FILM.held || filmV.paused)) { FILM.held = false; const q = filmV.play(); if (q && q.catch) q.catch(() => {}); }
+  filmSoundPaint(); filmPausePaint(); wakeMobileFrames();
 });
 if (loupeExp) loupeExp.addEventListener('click', (e) => { e.stopPropagation(); theaterOpen(); });
-/* projected screen circle & video frame of the moonphase aperture: drives the brass Loupe pushers and theater zoom origin */
+/* projected screen ellipse of the moonphase aperture: drives the smooth vector bezel ring, brass pushers & left-side expand origin */
 function filmCircle() {
   const P = (x, y) => { vS.set(x, y, 0); filmBg.localToWorld(vS); vS.project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (vS.x * 0.5 + 0.5) * r.width, r.top + (0.5 - vS.y * 0.5) * r.height]; };
   gDial.updateWorldMatrix(true, true);
   const c = P(0, 0), ex = P(AR + 0.03, 0), ey = P(0, AR + 0.03);
-  return { cx: c[0], cy: c[1], r: Math.max(Math.hypot(ex[0] - c[0], ex[1] - c[1]), Math.hypot(ey[0] - c[0], ey[1] - c[1])) };
+  return { cx: c[0], cy: c[1], rx: Math.hypot(ex[0] - c[0], ex[1] - c[1]), ry: Math.hypot(ey[0] - c[0], ey[1] - c[1]) };
 }
-function filmRect() { const c = filmCircle(); return { cx: c.cx, cy: c.cy, w: c.r * 2 * Math.min(1, FILM.zoom * FILM.asp) }; }
-const filmHit = (e) => { if (focus !== 'moon' || !FILM.it || FILM.a < 0.5 || FILM.open) return null; const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); ray.setFromCamera(ndc, camera); gDial.updateWorldMatrix(true, true); const hits = ray.intersectObject(filmBg, false); return hits.length ? hits[0] : null; };
+function filmRect() { const c = filmCircle(); return { cx: c.cx, cy: c.cy, w: c.rx * 2 * Math.min(1, FILM.zoom * FILM.asp) }; }
+const filmHit = (e) => { if (focus !== 'moon' || !FILM.it || FILM.a < 0.5 || FILM.open) return false; const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); ray.setFromCamera(ndc, camera); gDial.updateWorldMatrix(true, true); return ray.intersectObject(filmBg, false).length > 0; };
 { let px = 0, py = 0, at = 0; canvas.addEventListener('pointerdown', (e) => { px = e.clientX; py = e.clientY; });
-  canvas.addEventListener('click', (e) => { if (Math.hypot(e.clientX - px, e.clientY - py) < 10 && filmHit(e)) theaterOpen(); });
-  canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerType !== 'mouse' || intro.on) return;
-    const active = focus === 'moon' && !!FILM.it && FILM.a >= 0.5 && !FILM.open;
-    const now = performance.now(); if (now - at < (active ? 16 : 80)) return; at = now;
-    const hit = active ? filmHit(e) : null;
-    const on = !!hit;
-    if (on && hit.uv) { const maxShift = Math.max(0, FILM.zoom * FILM.asp - 1); FILM.panT = (0.5 - hit.uv.x) * 2 * maxShift; }
-    else FILM.panT = 0;
-    if (on !== FILM.hover) { FILM.hover = on; canvas.style.cursor = on ? 'pointer' : ''; }
-  });
-  canvas.addEventListener('pointerleave', () => { FILM.panT = 0; if (FILM.hover) { FILM.hover = false; canvas.style.cursor = ''; } }); }
-/* the theater. On a phone the film goes to the phone's own full screen player, which turns with the phone; on a desk it grows out of the window */
+  canvas.addEventListener('click', (e) => { if (Math.hypot(e.clientX - px, e.clientY - py) < 10 && filmHit(e)) filmTogglePause(); });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || intro.on) return; const now = performance.now(); if (now - at < 80) return; at = now; const on = filmHit(e); if (on !== FILM.hover) { FILM.hover = on; canvas.style.cursor = on ? 'pointer' : ''; } }); }
+/* expanded view: on desktop floats a clean 16:9 rectangle over the left watch half while the description stays readable on the right; on phones opens native fullscreen */
 function theaterOpen() { if (!FILM.it || FILM.open) return; audioOn();
-  const keepTime = FILM.sound && !filmV.paused && filmV.currentTime > 0.25 && (!FILM.dur || filmV.currentTime < FILM.dur - 1);
+  const keepTime = filmV.currentTime > 0.25 && (!FILM.dur || filmV.currentTime < FILM.dur - 1);
+  FILM.held = false; FILM.sound = true; filmSoundPaint(); filmPausePaint();
   if (mobileViewport.matches) { filmV.muted = false; filmV.loop = false; filmV.controls = true; if (!keepTime) { try { filmV.currentTime = 0; } catch (e) {} } const q = filmV.play(); if (q && q.catch) q.catch(() => {});
     try { if (filmV.webkitEnterFullscreen && !filmV.requestFullscreen) filmV.webkitEnterFullscreen(); else if (filmV.requestFullscreen) { const f = filmV.requestFullscreen(); if (f && f.then) f.then(() => { try { const l = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (l && l.catch) l.catch(() => {}); } catch (e) {} }).catch(() => { if (filmV.webkitEnterFullscreen) filmV.webkitEnterFullscreen(); }); } else filmBack(); } catch (e) { filmBack(); }
     return; }
   FILM.open = true; FILM.last = document.activeElement; const from = FILM.a > 0.5 ? filmRect() : null;
   filmV.muted = false; filmV.loop = false; filmV.controls = true; if (!keepTime) { try { filmV.currentTime = 0; } catch (e) {} } const q = filmV.play(); if (q && q.catch) q.catch(() => {});
-  thEl.classList.add('open'); thEl.removeAttribute('aria-hidden'); thEl.inert = false; canvas.style.cursor = ''; FILM.hover = false; FILM.panT = 0;
-  if (from && !reduce && thBox.animate) { const r = thBox.getBoundingClientRect(), k = from.w / r.width; thBox.animate([{ transform: 'translate(' + (from.cx - r.left - r.width / 2) + 'px,' + (from.cy - r.top - r.height / 2) + 'px) scale(' + k + ')', borderRadius: '50%' }, { transform: 'none', borderRadius: '14px' }], { duration: 420, easing: 'cubic-bezier(.2,0,0,1)' }); }
+  thEl.classList.add('open'); thEl.removeAttribute('aria-hidden'); thEl.inert = false; canvas.style.cursor = ''; FILM.hover = false;
+  if (from && !reduce && thBox.animate) { const r = thBox.getBoundingClientRect(), k = from.w / r.width; thBox.animate([{ transform: 'translate(' + (from.cx - r.left - r.width / 2) + 'px,' + (from.cy - r.top - r.height / 2) + 'px) scale(' + k + ')', borderRadius: '50%' }, { transform: 'none', borderRadius: '14px' }], { duration: 400, easing: 'cubic-bezier(.2,0,0,1)' }); }
   $('th-x').focus({ preventScroll: true }); }
-/* back to the silent loop in the window */
-function filmBack() { FILM.sound = false; filmV.controls = false; filmV.muted = true; filmV.loop = true; filmSoundPaint(); if (filmV.ended) { try { filmV.currentTime = 0; } catch (e) {} } if (filmWant()) filmPlay(); else filmV.pause(); }
+/* return cleanly to the circular Loupe, preserving the visitor's mute choice */
+function filmBack() { FILM.sound = !filmV.muted; filmV.controls = false; filmV.loop = true; filmSoundPaint(); if (filmV.ended) { try { filmV.currentTime = 0; } catch (e) {} } if (filmWant()) filmPlay(); else filmV.pause(); filmPausePaint(); }
 function theaterClose(now) { if (!FILM.open) return; const done = () => { FILM.open = false; thEl.classList.remove('open', 'closing'); thEl.setAttribute('aria-hidden', 'true'); thEl.inert = true; filmBack(); if (FILM.last && FILM.last.focus && document.contains(FILM.last)) FILM.last.focus({ preventScroll: true }); };
-  const to = !now && FILM.it && focus === 'moon' && !reduce && thBox.animate ? filmRect() : null; filmV.controls = false; filmV.muted = true;
+  const to = !now && FILM.it && focus === 'moon' && !reduce && thBox.animate ? filmRect() : null; filmV.controls = false;
   if (!to) { done(); return; } thEl.classList.add('closing'); const r = thBox.getBoundingClientRect(), k = to.w / r.width;
-  const an = thBox.animate([{ transform: 'none', borderRadius: '14px' }, { transform: 'translate(' + (to.cx - r.left - r.width / 2) + 'px,' + (to.cy - r.top - r.height / 2) + 'px) scale(' + k + ')', borderRadius: '50%' }], { duration: 300, easing: 'cubic-bezier(.3,0,.2,1)', fill: 'forwards' }); an.onfinish = () => { done(); an.cancel(); }; }
+  const an = thBox.animate([{ transform: 'none', borderRadius: '14px' }, { transform: 'translate(' + (to.cx - r.left - r.width / 2) + 'px,' + (to.cy - r.top - r.height / 2) + 'px) scale(' + k + ')', borderRadius: '50%' }], { duration: 290, easing: 'cubic-bezier(.3,0,.2,1)', fill: 'forwards' }); an.onfinish = () => { done(); an.cancel(); }; }
 $('th-x').addEventListener('click', () => theaterClose()); $('th-back').addEventListener('click', () => theaterClose());
-addEventListener('keydown', (e) => { if (!FILM.open) return; if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); theaterClose(); } else if (e.key === 'Tab') { const f = [$('th-x'), filmV], i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); } else if (/^(Arrow|Page|Home|End)/.test(e.key) && document.activeElement !== filmV) e.stopImmediatePropagation(); }, true);
-addEventListener('wheel', (e) => { if (FILM.open) { e.preventDefault(); e.stopImmediatePropagation(); } }, { passive: false, capture: true });
+addEventListener('keydown', (e) => { if (!FILM.open) return; if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); theaterClose(); } }, true);
 filmV.addEventListener('webkitendfullscreen', filmBack); document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !FILM.open) filmBack(); });
 filmV.addEventListener('ended', () => { if (FILM.open) theaterClose(); });
-/* each frame: the Loupe fades in once its project has come to rest in the window, tracks live ambient colors, pan, progress ring & brass pushers */
+/* each frame: the Loupe fades in once its project has come to rest in the window, tracks live ambient colors, progress ring & brass pushers */
 function filmTick() {
   const rest = Math.abs(moonTarget - moonRot) < 0.03, want = focus === 'moon' && FILM.it && rest ? 1 : 0;
   FILM.a += (want - FILM.a) * (snap ? 1 : 0.22); const a = FILM.a * wMoon;
-  FILM.pan += (FILM.panT - FILM.pan) * (snap ? 1 : 0.16);
   const vis = a > 0.01;
   filmBg.visible = vis;
   if (vis) {
@@ -2966,7 +2980,6 @@ function filmTick() {
     u.uHasVideo.value = FILM.ready && !FILM.open ? 1 : 0;
     u.uHasPoster.value = FILM.poster ? 1 : 0;
     u.uAsp.value = FILM.asp;
-    u.uPan.value = FILM.pan;
     const now = performance.now();
     if (FILM.ready && !filmV.paused && !FILM.open && filmV.readyState >= 2 && now - FILM.ambAt > 140) { FILM.ambAt = now; filmAmbDraw(filmV); }
   }
@@ -2975,10 +2988,11 @@ function filmTick() {
     if (loupeEl.style.opacity !== '0') { loupeEl.style.opacity = '0'; loupeEl.classList.remove('on'); loupeEl.setAttribute('aria-hidden', 'true'); }
     return;
   }
-  const c = filmCircle(), showUi = c.r > 24;
+  const c = filmCircle(), showUi = c.rx > 24;
   loupeEl.style.left = c.cx.toFixed(1) + 'px';
   loupeEl.style.top = c.cy.toFixed(1) + 'px';
-  loupeEl.style.setProperty('--lr', c.r.toFixed(1) + 'px');
+  loupeEl.style.setProperty('--lrx', c.rx.toFixed(1) + 'px');
+  loupeEl.style.setProperty('--lry', c.ry.toFixed(1) + 'px');
   loupeEl.style.opacity = showUi ? a.toFixed(3) : '0';
   const interactive = showUi && a > 0.65;
   loupeEl.classList.toggle('on', interactive);
@@ -2989,10 +3003,10 @@ function filmTick() {
   }
   if (loupeCap && FILM.it) {
     const sec = Math.floor(filmV.currentTime || 0), durTxt = FILM.dur ? filmClock(FILM.dur) : '';
-    const key = FILM.sound ? 's:' + sec + ':' + durTxt : 'm:' + FILM.it.t + ':' + durTxt;
+    const key = FILM.sound && !FILM.held ? 's:' + sec + ':' + durTxt : 'm:' + FILM.it.t + ':' + durTxt;
     if (key !== FILM.capKey) {
       FILM.capKey = key;
-      if (FILM.sound) loupeCap.innerHTML = '<span class="eq"><b></b><b></b><b></b></span><span>' + filmClock(sec) + (durTxt ? ' / ' + durTxt : '') + '</span>';
+      if (FILM.sound && !FILM.held) loupeCap.innerHTML = '<span class="eq"><b></b><b></b><b></b></span><span>' + filmClock(sec) + (durTxt ? ' / ' + durTxt : '') + '</span>';
       else loupeCap.textContent = FILM.it.t + (durTxt ? ' · ' + durTxt : '');
     }
   }

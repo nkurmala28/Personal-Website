@@ -338,7 +338,31 @@ body.focused #focus>*{pointer-events:auto}
 #cue{position:absolute;z-index:6;left:76%;bottom:22px;width:44px;height:56px;border:0;background:none;color:var(--brass);cursor:pointer;display:grid;place-items:center;transition:opacity .4s}
 #cue svg{width:22px;height:36px}
 body.intro #cue,body.focused #cue,body.zoomed #cue,#cue.off{opacity:0;pointer-events:none}
-#f-media[hidden]{display:none}#focus #f-media{width:min(100%,26em);aspect-ratio:16/10;padding:0;overflow:hidden}#f-media video,#f-media img{width:100%;height:100%;object-fit:cover;display:block}#f-film{display:flex;flex-wrap:wrap;gap:10px;margin:2px 0 4px}#f-film[hidden]{display:none}#f-film .btn{padding:9px 16px;color:inherit;font:inherit}#f-film #f-watch{background:var(--ink);color:var(--bg,#0b0e14)}#f-film .quiet{border-color:var(--line);opacity:.85}#f-film .btn[hidden]{display:none}
+#f-media[hidden]{display:none}#focus #f-media{width:min(100%,26em);aspect-ratio:16/10;padding:0;overflow:hidden}#f-media video,#f-media img{width:100%;height:100%;object-fit:cover;display:block}#f-film{display:flex;flex-wrap:wrap;gap:10px;margin:2px 0 4px}#f-film[hidden]{display:none}#f-film .btn{padding:8px 14px;color:inherit;font:inherit}#f-film #f-watch{border-color:rgba(220,184,114,.55);color:var(--ink)}#f-film #f-watch:hover{border-color:var(--brass);color:var(--brass)}#f-film .quiet{border-color:var(--line);opacity:.82}#f-film .btn[hidden]{display:none}
+#loupe-ui{position:fixed;left:0;top:0;width:calc(var(--lr,120px) * 2);height:calc(var(--lr,120px) * 2);transform:translate(-50%,-50%);z-index:5;pointer-events:none;opacity:0;will-change:opacity}
+#loupe-ring{position:absolute;inset:-4.5%;width:109%;height:109%;overflow:visible;pointer-events:none}
+#loupe-ring .track{fill:none;stroke:rgba(255,255,255,.15);stroke-width:.95}
+#loupe-ring .sweep{fill:none;stroke:var(--brass);stroke-width:1.25;stroke-linecap:round;stroke-dasharray:305.36;stroke-dashoffset:305.36;transform:rotate(-90deg);transform-origin:50% 50%}
+#loupe-cap{position:absolute;top:5.4%;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font:500 clamp(8px,calc(var(--lr,120px) * .066),11px)/1 'JetBrains Mono',monospace;letter-spacing:.15em;text-transform:uppercase;color:rgba(238,241,244,.8);text-shadow:0 1px 6px rgba(0,0,0,.8);pointer-events:none}
+#loupe-cap .eq{display:inline-flex;align-items:flex-end;gap:1.5px;height:9px}
+#loupe-cap .eq b{width:2px;background:var(--brass);border-radius:1px;animation:loupeEq .7s ease-in-out infinite alternate}
+#loupe-cap .eq b:nth-child(1){height:4px;animation-delay:0s}
+#loupe-cap .eq b:nth-child(2){height:9px;animation-delay:.18s}
+#loupe-cap .eq b:nth-child(3){height:6px;animation-delay:.35s}
+@keyframes loupeEq{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
+.loupe-pusher{position:absolute;width:clamp(32px,calc(var(--lr,120px) * .25),42px);height:clamp(32px,calc(var(--lr,120px) * .25),42px);border-radius:50%;border:1.5px solid rgba(220,184,114,.84);background:rgba(13,17,23,.9);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:var(--ink);display:grid;place-items:center;cursor:pointer;padding:0;pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,255,255,.16);transition:transform .16s ease,border-color .16s ease,color .16s ease,background .16s ease,box-shadow .16s ease}
+.loupe-pusher::after{content:"";position:absolute;inset:-8px;border-radius:50%}
+.loupe-pusher svg{width:42%;height:42%;display:block}
+.loupe-pusher.left{left:14.65%;top:85.35%;transform:translate(-50%,-50%)}
+.loupe-pusher.right{left:85.35%;top:85.35%;transform:translate(-50%,-50%)}
+#loupe-ui.on .loupe-pusher{pointer-events:auto}
+.loupe-pusher:hover,.loupe-pusher:focus-visible{transform:translate(-50%,-50%) scale(1.09);border-color:#f0cf8c;color:var(--brass);outline:none}
+.loupe-pusher:focus-visible{box-shadow:0 0 0 3px rgba(220,184,114,.28),0 6px 18px rgba(0,0,0,.62)}
+#loupe-mute .ic-on{display:none}
+#loupe-mute[aria-pressed="true"]{background:rgba(220,184,114,.24);border-color:#f0cf8c;color:#f6ddb0;box-shadow:0 0 0 3px rgba(220,184,114,.2),0 6px 18px rgba(0,0,0,.62)}
+#loupe-mute[aria-pressed="true"] .ic-off{display:none}
+#loupe-mute[aria-pressed="true"] .ic-on{display:block}
+@media (prefers-reduced-motion:reduce){#loupe-cap .eq b{animation:none}.loupe-pusher{transition:none}}
 #theater{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;pointer-events:none}#theater.open{pointer-events:auto}
 #th-back{position:absolute;inset:0;background:rgba(4,6,10,.8);opacity:0;transition:opacity .35s ease}#theater.open #th-back{opacity:1}#theater.closing #th-back{opacity:0;transition-duration:.28s}
 #th-wrap{position:relative}#th-box{--asp:1.7778;position:relative;width:min(90vw,calc(80vh * var(--asp)));aspect-ratio:var(--asp);border-radius:14px;overflow:hidden;background:#000;opacity:0;box-shadow:0 30px 90px rgba(0,0,0,.6);will-change:transform}#theater.open #th-box{opacity:1}
@@ -742,6 +766,7 @@ try { history.scrollRestoration = 'manual'; } catch (e) {} try { scrollTo(0, 0);
   <div id="scrim"></div>
   <button id="zback" aria-label="Zoom back out"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="7" cy="7" r="4.6"/><path d="M10.4 10.4 14 14M5 7h4"/></svg><span>Zoom out</span></button>
   <div id="load" role="status" aria-live="polite" aria-atomic="true" aria-busy="true" data-state="loading"><div class="load-watch" aria-hidden="true"><svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="52" fill="none" stroke="rgba(255,255,255,.14)"/><g id="ld-ticks"></g><circle cx="66" cy="66" r="56" fill="none" stroke="rgba(255,255,255,.08)" stroke-width="1.5"/><line id="ld-h" x1="66" y1="66" x2="66" y2="40" stroke="#eef1f4" stroke-width="2.4" stroke-linecap="round"/><line id="ld-m" x1="66" y1="66" x2="66" y2="24" stroke="#eef1f4" stroke-width="1.6" stroke-linecap="round"/><circle cx="66" cy="66" r="2.4" fill="#dcb872"/></svg><div class="load-orbit"><svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="56" fill="none" stroke="#dcb872" stroke-width="1.5" stroke-linecap="round" stroke-dasharray="88 264" transform="rotate(-90 66 66)"/></svg></div><div class="load-complete"><svg viewBox="0 0 132 132"><circle cx="66" cy="66" r="56" fill="none" stroke="#dcb872" stroke-width="1.5"/></svg></div><div class="load-second"></div></div><p class="msg">Winding up…</p><button id="load-retry" class="btn sm" type="button" hidden>Try again</button></div>
+  <div id="loupe-ui" aria-hidden="true"><svg id="loupe-ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="track" cx="50" cy="50" r="48.6"/><circle class="sweep" id="loupe-sweep" cx="50" cy="50" r="48.6"/></svg><div id="loupe-cap" aria-hidden="true"></div><button id="loupe-mute" class="loupe-pusher left" type="button" aria-pressed="false" aria-label="Unmute demo video" title="Listen with sound"><svg class="ic-off" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 3.5L5 6.3H2.5v3.4H5l3.5 2.8V3.5z"/><path d="M11.5 6.2l3 3.6M14.5 6.2l-3 3.6"/></svg><svg class="ic-on" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 3.5L5 6.3H2.5v3.4H5l3.5 2.8V3.5z"/><path d="M11.2 5.6a3.5 3.5 0 010 4.8M13.2 3.8a6 6 0 010 8.4"/></svg></button><button id="loupe-exp" class="loupe-pusher right" type="button" aria-label="Expand demo video" title="Expand to full screen"><svg viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9.8 2.8h3.4v3.4M6.2 13.2H2.8V9.8M13.2 2.8L9.2 6.8M2.8 13.2l4-4"/></svg></button></div>
   <div id="theater" aria-hidden="true" inert role="dialog" aria-modal="true" aria-label="Project film"><div id="th-back"></div><div id="th-wrap"><button id="th-x" type="button" aria-label="Close the film">Close</button><div id="th-box"><video id="th-v" playsinline muted loop preload="none"></video></div></div></div>
   <div id="intro"><button id="i-open" aria-label="Open the box"></button></div>
   <div id="wash" aria-hidden="true"></div>
@@ -867,7 +892,7 @@ try { history.scrollRestoration = 'manual'; } catch (e) {} try { scrollTo(0, 0);
 })();
 </script>
 <script defer src="./content.js"></script>
-<script defer src="./bundle.20261123-hints.js?v=11"></script>
+<script defer src="./bundle.20261123-hints.js?v=12"></script>
 
 <script>
 /* A native disclosure keeps keyboard and touch behavior independent of WebGL. */

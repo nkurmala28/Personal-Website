@@ -31,3 +31,17 @@ test('every film in content.js names files that exist, with a poster', () => {
     for (const f of [p.video, p.poster, p.videoHD].filter(Boolean)) assert.ok(readFileSync(new URL('../' + f, import.meta.url)).length > 1000, f + ' exists');
   }
 });
+
+test('moonphase Watchmaker Loupe renders 58% Max Fit Soft Feather Melt with circular mute and expand pushers', () => {
+  assert.match(html, /id="loupe-ui"/);
+  assert.match(html, /id="loupe-ring"/);
+  assert.match(html, /id="loupe-sweep"/);
+  assert.match(html, /id="loupe-mute"[^>]*class="loupe-pusher left"/);
+  assert.match(html, /id="loupe-exp"[^>]*class="loupe-pusher right"/);
+  assert.match(source, /zoom:\s*0\.58/);
+  assert.match(source, /new THREE\.ShaderMaterial\(/);
+  assert.match(source, /smoothstep\(0\.0,\s*0\.11,\s*vidUv\.y\)/);
+  assert.match(source, /function filmAmbDraw\(src\)/);
+  assert.match(source, /loupeMute\.addEventListener\('click'/);
+  assert.match(source, /loupeExp\.addEventListener\('click'/);
+});

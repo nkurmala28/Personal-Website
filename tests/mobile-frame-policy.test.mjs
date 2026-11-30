@@ -73,7 +73,7 @@ function sceneContext(overrides = {}) {
     document:{hidden:false}, last:0, queued:0, updated:0,
     mobileViewport:{matches:true}, mobileFrames:createMobileFramePolicy(),
     first:false, mobileChapter:0, scrollY:0, innerWidth:390, innerHeight:844,
-    focus:null, zoomK:null, strapNow:'consulting', way:'silver', muted:true,
+    focus:null, zoomK:null, strapNow:'consulting', way:'silver', muted:true, FILM:{ it:null }, filmV:{ paused:true },
     cur:0, CD:2, CB:6, cz:0, intro:{on:false}, jump:null, down:null,
     swapT:-1, armDrag:null, PAN:{tgt:null}, slide:null, PIT:{mode:'ready'}, QR:[],
     tx:0, ty:0, dragX:0, dragY:0, hy:0, heroYaw:0, hp:0, heroPitch:0,

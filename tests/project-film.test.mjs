@@ -1,0 +1,33 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+
+const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const content = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+
+test('the one film element lives in the page, silent and inline, and never starts from an attribute', () => {
+  const tag = html.match(/<video id="th-v"[^>]*>/);
+  assert.ok(tag, 'theater video exists');
+  assert.match(tag[0], /playsinline/); assert.match(tag[0], /muted/); assert.match(tag[0], /preload="none"/);
+  assert.doesNotMatch(tag[0], /autoplay/);
+  assert.match(html, /<div id="theater" aria-hidden="true" inert role="dialog"/);
+  assert.match(html, /id="f-watch"/); assert.match(html, /id="f-hold"/);
+});
+
+test('a project film is only fetched when its project is opened, and phones take the light file', () => {
+  assert.doesNotMatch(source, /v\.preload = 'auto'; v\.src = it\.video/);   // the dial no longer pulls whole films at startup
+  assert.match(source, /const src = it\.poster \|\| it\.video \|\| it\.image/);
+  assert.match(source, /const src = !mobileViewport\.matches && it\.videoHD \? it\.videoHD : it\.video;/);
+  assert.match(source, /live: [^\n]*\(!!FILM\.it && !filmV\.paused\)/);       // a playing film keeps phone frames coming
+});
+
+test('every film in content.js names files that exist, with a poster', () => {
+  const ctx = { window: {} }; vm.runInNewContext(content, ctx);
+  for (const p of ctx.window.CONTENT.projects) {
+    if (!p.video) continue;
+    assert.ok(p.poster, p.title + ' has a poster');
+    for (const f of [p.video, p.poster, p.videoHD].filter(Boolean)) assert.ok(readFileSync(new URL('../' + f, import.meta.url)).length > 1000, f + ' exists');
+  }
+});

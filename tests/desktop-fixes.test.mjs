@@ -117,39 +117,66 @@ test('dial picker does not hijack Experience strap, uses consistent labels, and 
   assert.match(html, /button\[data-way="upcycle"\]::after\{content:attr\(data-label\)\}/);
 });
 
-test('desktop wheel-up from Focus exits cleanly without skipping Experience on the next scroll', () => {
+test('desktop scroll steps through Projects -> Coding projects -> Writing -> Film -> About Me -> Contact', () => {
   const wheelSrc = functionSource('wheelStep');
   const jumpSrc = functionSource('jumpTo');
   const scrolls = [];
   let now = 1000;
   const state = {
     WG: { t: 0, t0: 0, sign: 0, v: 0, acc: 0, done: false, to: -1, at: 0, lock: 0 },
-    SNAP: true, PITCH: 900, SLAST: 4, N: 8, CD: 2, scrollY: 1800,
-    cur: 3, workHold: 3, focus: 'moon', reduce: true, mobileViewport: { matches: false },
-    caught: [], sPrev: 3, lockOff: false,
-    stopOf: (c) => c <= 2 ? c : c < 6 ? 2 : c - 6 + 3,
+    SNAP: true, PITCH: 900, SLAST: 7, N: 8, CD: 2, scrollY: 1800,
+    cur: 2, workHold: null, focus: null, reduce: true, mobileViewport: { matches: false },
+    caught: [], sPrev: 2, lockOff: false,
+    stopOf: (c) => c,
     total: () => 900 * 7,
     clamp: (x, a, b) => Math.min(b, Math.max(a, x)),
     performance: { now: () => now },
     window: { scrollTo(...args) { const top = typeof args[0] === 'object' ? args[0].top : args[1]; scrolls.push(top); state.scrollY = top; } },
-    closeFocus() { state.focus = null; state.jumpTo(state.CD); },
     Math
   };
   vm.createContext(state);
   vm.runInContext(wheelSrc + '\n' + jumpSrc, state);
 
-  // First scroll up inside Projects (workHold=3): exits Focus back to Work hub (stop 2), WG.to reset.
-  state.wheelStep(-1);
-  assert.equal(state.workHold, null);
-  assert.equal(state.WG.to, -1);
-  assert.equal(state.cur, 2);
-  assert.equal(state.scrollY, 1800);
+  // From Projects hub (stop 2), scrolling down steps sequentially into Coding projects (3), Writing (4), Film (5), About Me (6), Contact (7).
+  for (const expectedStop of [3, 4, 5, 6, 7]) {
+    now += 1000;
+    state.wheelStep(1);
+    assert.equal(state.WG.to, expectedStop);
+    assert.equal(state.scrollY, expectedStop * 900);
+  }
 
-  // Second scroll up 700ms later (inside the old 900ms window): lands on Experience (stop 1), NOT Home (0).
+  // Scrolling back up from Coding projects (stop 3) returns to Projects hub (2), then Experience (1).
+  state.jumpTo(3);
+  assert.equal(state.WG.to, -1);
+  assert.equal(state.scrollY, 2700);
+  now += 1000;
+  state.wheelStep(-1);
+  assert.equal(state.scrollY, 1800);
   now += 700;
   state.wheelStep(-1);
-  assert.equal(state.WG.to, 1);
   assert.equal(state.scrollY, 900);
+});
+
+test('timeline expands sub-items for Coding projects / Writing / Film, hot-pink dots, box/bin off, and top-right LinkedIn link', () => {
+  assert.match(source, /const SCH = \[0, 1, 2, 3, 4, 5, 6, 7\]/);
+  assert.match(source, /WNAME = \{ moon: 'Coding projects', sec: 'Writing', date: 'Film' \}/);
+  assert.match(source, /const BOX_ENABLED = false;/);
+  assert.match(source, /railSub\.className = 'rail-sub'/);
+  assert.match(source, /const subOpen = act >= S0 && act < CB/);
+  assert.match(source, /const topLi = \$\('top-li'\)/);
+
+  // Pulsating circles are hot pink across desktop and mobile
+  assert.match(html, /\.hot::before\{[^}]*background:#ff3d9a/);
+  assert.match(html, /#arm::before,#pan::before,#kick::before\{[^}]*border:2px solid #ff3d9a/);
+  assert.match(html, /@keyframes pulsepk\{0%\{box-shadow:0 0 0 0 rgba\(255,61,154/);
+
+  // Timeline expansion styles exist for both desktop and mobile
+  assert.match(html, /#rail\.sub-open \.rail-sub\{grid-template-rows:1fr/);
+  assert.match(html, /html\.mobile-tabs #rail\.sub-open \.rail-sub\{max-height:42px/);
+
+  // Unboxing intro disabled in boot script, LinkedIn logo present in top right
+  assert.doesNotMatch(html, /b\.classList\.add\('intro'\)/);
+  assert.match(html, /<a id="top-li" href="https:\/\/www\.linkedin\.com\/in\/nikhilk28\/"/);
 });
 
 test('desktop keyboard Escape exits Focus, Arrow keys step chapters, and scrollable plate scrolls first', () => {

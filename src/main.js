@@ -148,7 +148,7 @@ const DATA = {
 };
 /* content.js, loaded before this script, holds everything the owner edits. Whatever it sets replaces the built-in text above; whatever it leaves out, or a file that fails to load, falls back to it */
 const CT = (typeof window !== 'undefined' && window.CONTENT) || {};
-if (Array.isArray(CT.projects) && CT.projects.length) DATA.moon.items = CT.projects.map((p) => ({ t: p.title || '', d: p.text || '', link: p.linkText || 'See it', url: p.link || '', video: typeof p.video === 'string' && p.video.trim() ? p.video.trim() : '', image: typeof p.image === 'string' && p.image.trim() ? p.image.trim() : '', poster: typeof p.poster === 'string' && p.poster.trim() ? p.poster.trim() : '' }));
+if (Array.isArray(CT.projects) && CT.projects.length) DATA.moon.items = CT.projects.map((p) => ({ t: p.title || '', d: p.text || '', link: p.linkText || 'See it', url: p.link || '', video: typeof p.video === 'string' && p.video.trim() ? p.video.trim() : '', image: typeof p.image === 'string' && p.image.trim() ? p.image.trim() : '', poster: typeof p.poster === 'string' && p.poster.trim() ? p.poster.trim() : '', videoHD: typeof p.videoHD === 'string' && p.videoHD.trim() ? p.videoHD.trim() : '' }));
 if (Array.isArray(CT.articles) && CT.articles.length) DATA.sec.items = CT.articles.map((p) => ({ t: p.title || '', d: p.text || '', link: p.linkText || 'Read it', url: p.link || '' }));
 if (typeof CT.articlesNote === 'string') DATA.sec.note = CT.articlesNote;
 if (Array.isArray(CT.film) && CT.film.length) DATA.date.items = CT.film.map((p) => ({ t: p.title || '', d: p.caption || '', r: p.landscape ? 1.418 : 0.705, file: p.file || '' }));
@@ -2532,7 +2532,7 @@ if (typeof CB_PINS !== 'undefined') { Object.entries(CB_PINS).forEach(([k, v]) =
 if (typeof CB_PINS !== 'undefined') void 0;   // under the hood: four parts that are not quite standard
 else { anchor('i-soccer', mov, PBAL[0] - CKU[1] * RBS * 0.9, PBAL[1] + CKU[0] * RBS * 0.9, BTOP); anchor('i-cooking', gBr, PBAL[0], PBAL[1], ZCT + 0.6); anchor('i-snow', gBr, PE[0], PE[1], BTOP + 0.8); anchor('i-music', gBr, PB[0], PB[1], BTOP + 0.8); }
 
-const FOCUS = { date: [DX, 0], moon: [0, MC], sec: [SX, 0] }, FSC = { date: 16.5, moon: 6.2, sec: 4.6 };
+const FOCUS = { date: [DX, 0], moon: [0, MC], sec: [SX, 0] }, FSC = { date: 16.5, moon: 8.8, sec: 4.6 };
 
 
 /* ---------- time and mechanism ---------- */
@@ -2636,7 +2636,7 @@ const NAMES = ['Start', 'Experience', 'Side projects', 'Projects', 'Articles / b
 const STOP = ['moon', 'sec', 'date'], S0 = 3, stopCh = (k) => S0 + STOP.indexOf(k);
 /* the three works can change places for one visit: whichever one a visitor jumps to from outside comes first, and the other two follow in their
    usual order, so scrolling on from it still passes through all three before the caseback. Back at the dial, the usual order returns */
-const WORK0 = ['moon', 'sec', 'date'], WNAME = { moon: 'Projects', sec: 'Articles', date: 'Film' }, RNAME = { moon: 'Projects', sec: 'Articles / blogs', date: 'Film' }, seenW = new Set();
+const WORK0 = ['moon', 'sec', 'date'], WNAME = { moon: 'Coding projects', sec: 'Writing', date: 'Film' }, RNAME = { moon: 'Coding projects', sec: 'Writing', date: 'Film' }, seenW = new Set();
 // z: [crystal, hands, dial, movement, back]   o: ORDER   sy: how far the straps have come off
 const KD = { rx: -10, ry: 0, rz: 0, sc: 1.08, sy: 16, f: [0, 0, 6], z: [22, 11, 11, 0, 0], o: [0, 1, 1, 1, 1, 1, 1, 1, 0] };
 const K = [
@@ -2653,10 +2653,9 @@ const track = $('track'), rail = $('rail'), panels = [...document.querySelectorA
    false brings back free scrolling with the old detents. The stops sit one pitch apart; the pitch is set once from the screen height and only
    changes when the width does (or a desktop window's height), so a phone's toolbar sliding in and out never moves them */
 const SNAP = true; let PITCH = 0, pitchW = 0, mobileChapter = 0, navigationReady = false;
-/* the scroll rests only on the main chapters: Home, Experience, Work, About Me, Contact. The three pieces of work (projects, articles, film)
-   are opened by choice, from the Work chapter, and scrolling never passes through them. SCH lists the chapter at each scroll stop */
-const SCH = [0, 1, 2, N - 2, N - 1], SLAST = SCH.length - 1, stopOf = (c) => c <= 2 ? c : c < N - 2 ? 2 : c - (N - 2) + 3;
-let workHold = null;   // the piece of work being looked at while the scroll waits on the Work stop
+/* the scroll steps through Home, Experience, Projects, then Coding projects -> Writing -> Film, then About Me (interactive only) and Contact */
+const SCH = [0, 1, 2, 3, 4, 5, 6, 7], SLAST = SCH.length - 1, stopOf = (c) => c;
+let workHold = null;
 const marks = SNAP ? SCH.map((n, k) => { const m = document.createElement('div'); m.className = 'snapm'; m.setAttribute('aria-hidden', 'true'); track.appendChild(m); return m; }) : [];
 function pitchSet() { const w = innerWidth, h = innerHeight, phone = mobileViewport.matches, wasPhone = document.documentElement.classList.contains('mobile-tabs');
   if (PITCH && w === pitchW && phone === wasPhone && (phone || Math.abs(h * 1.05 - PITCH) < 2)) return;
@@ -2678,9 +2677,8 @@ mobileViewport.addEventListener('change', pitchSet);
    gliding tail belongs to the flick that started it, but a fresh, harder flick during that tail counts as new. Panels that scroll on their own
    (the sheet on a phone) keep the wheel until they reach their end */
 const WG = { t: 0, t0: 0, sign: 0, v: 0, acc: 0, done: false, to: -1, at: 0, lock: 0 };
-let menuBack = () => false;   // set further down: a flick inside a piece of work or an interest takes you back to its menu instead of moving the page
+let menuBack = () => false;   // set further down: a flick inside an About Me interest takes you back to its menu instead of moving the page
 function wheelStep(dir) { const now = performance.now();
-  if (workHold != null) { WG.at = now; WG.lock = now + 650; WG.to = -1; if (dir < 0) closeFocus(); else jumpTo(N - 2); return; }
   const base = now - WG.at < 900 && WG.to >= 0 ? WG.to : Math.round(scrollY / PITCH), k = clamp(base + dir, 0, SLAST);
   WG.at = now; WG.lock = now + 650; if (k === base) return; WG.to = k; window.scrollTo({ top: k * PITCH, behavior: reduce ? 'instant' : 'smooth' }); }
 const canScrollBox = (el, dir) => !!el && el.scrollHeight > el.clientHeight + 2 && (dir > 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0);
@@ -2705,7 +2703,7 @@ if (SNAP) addEventListener('keydown', (e) => {
   if (dir) {
     const activeSc = focus ? fEl : document.querySelector('.panel.railed.live .plate') || document.querySelector('.panel.live');
     if (canScrollBox(activeSc, dir)) { e.preventDefault(); activeSc.scrollBy({ top: dir * (e.key.startsWith('Page') ? activeSc.clientHeight * 0.8 : 72), behavior: reduce ? 'instant' : 'smooth' }); return; }
-    e.preventDefault(); wheelStep(dir); return;
+    e.preventDefault(); if (!menuBack()) wheelStep(dir); return;
   }
   if (e.key === 'Home') { e.preventDefault(); jumpTo(0); }
   else if (e.key === 'End') { e.preventDefault(); jumpTo(N - 1); }
@@ -2738,7 +2736,7 @@ function poseAt(c) { const i = Math.min(N - 2, Math.floor(c)), t = ease(c - i), 
    That includes the zoom: a jump that crosses the three complications does not dive into them on the way past */
 let cur = 0, jump = null, lastPose = poseAt(0), zNow = { fe: 0, c: [0, MC], s: 6.2, r: 3.1, k: null };
 function zsnap(c) { focusPath(c); return { fe: focusAmount(c), c: FZ.c.slice(), s: FZ.s, r: FZ.r, k: stopKey(c) }; }
-function jumpTo(i, then) { caught[i] = true; sPrev = i; workHold = i > 2 && i < N - 2 ? i : null; if (typeof WG !== 'undefined') WG.to = -1; if (i > 1) lockOff = true;   // a jump is not a skim: the catch leaves it alone
+function jumpTo(i, then) { caught[i] = true; sPrev = i; workHold = null; if (typeof WG !== 'undefined') WG.to = -1; if (i > 1) lockOff = true;   // a jump is not a skim: the catch leaves it alone
   // Phone sections are explicit destinations. Reading within a section never changes the scene.
   const phone = mobileViewport.matches;
   if (phone) {
@@ -2757,12 +2755,26 @@ const SKIP = !!window.STRAPSKIP;
 if (SKIP) { caught[1] = true; sPrev = 1; cur = 1; mobileChapter = 1; if (!mobileViewport.matches) window.scrollTo(0, SNAP ? PITCH : total() / (N - 1)); }
 const NAV = [['Home', 0], ['Experience', 1], ['Projects', 2], ['About Me', CB], ['Contact', N - 1]], navOf = (c) => c >= 2 && c < CB ? 2 : c >= CB && c < N - 1 ? 3 : c >= N - 1 ? 4 : c;   // which of the five a chapter belongs to
 const MOBILE_LABELS = ['Home', 'Experience', 'Projects', 'Interests', 'Contact'];
-NAV.forEach(([n, i], k) => { const b = document.createElement('button'); b.textContent = n; b.setAttribute('aria-label', 'Go to ' + n); b.onclick = () => jumpTo(i); rail.appendChild(b); });
-function syncSectionLabels() { [...rail.children].forEach((b, k) => { const label = mobileViewport.matches ? MOBILE_LABELS[k] : NAV[k][0]; b.textContent = label; b.setAttribute('aria-label', 'Go to ' + label); });
+const railMainBtns = [], railSub = document.createElement('div'), railSubInner = document.createElement('div'), railSubBtns = [];
+railSub.className = 'rail-sub'; railSub.setAttribute('aria-hidden', 'true');
+railSubInner.className = 'rail-sub-inner'; railSub.appendChild(railSubInner);
+WORK0.forEach((k, idxSub) => {
+  const sb = document.createElement('button');
+  sb.className = 'sub'; sb.dataset.sub = String(S0 + idxSub); sb.tabIndex = -1;
+  sb.textContent = WNAME[k]; sb.setAttribute('aria-label', 'Go to ' + WNAME[k]);
+  sb.onclick = () => goWork(k);
+  railSubInner.appendChild(sb); railSubBtns.push(sb);
+});
+NAV.forEach(([n, i], k) => {
+  const b = document.createElement('button'); b.textContent = n; b.setAttribute('aria-label', 'Go to ' + n); b.onclick = () => jumpTo(i);
+  rail.appendChild(b); railMainBtns.push(b);
+  if (i === CD) rail.appendChild(railSub);
+});
+function syncSectionLabels() { railMainBtns.forEach((b, k) => { const label = mobileViewport.matches ? MOBILE_LABELS[k] : NAV[k][0]; b.textContent = label; b.setAttribute('aria-label', 'Go to ' + label); });
   canvas.setAttribute('aria-label', mobileViewport.matches ? 'Interactive mechanical watch. Use the section buttons below to explore.' : 'A 3D mechanical watch that comes apart as you scroll'); }
 navigationReady = true; syncSectionLabels();
-/* the arrow at the foot: on to the next chapter, as a key press would be (into the three works through goWork, so their order holds) */
-let cueY0 = null, cueGone = false; const cueEl = $('cue'); cueEl.addEventListener('click', () => { audioOn(); const c = Math.round(cur), n = Math.min(N - 1, c + 1); if (n >= S0 && n < S0 + 3) jumpTo(CB); else jumpTo(n); });   // from the Work menu, on to About Me, as a scroll does
+/* the arrow at the foot: on to the next chapter, stepping into Coding projects -> Writing -> Film from Projects */
+let cueY0 = null, cueGone = false; const cueEl = $('cue'); cueEl.addEventListener('click', () => { audioOn(); jumpTo(Math.min(N - 1, Math.round(cur) + 1)); });
 const inWork = () => { const c = jump ? jump.i : Math.round(cur); return c >= S0 && c < S0 + 3; };
 /* back on a menu after opening one of its items, the items not yet opened glow softly and the opened ones go quiet. Before anything is opened nothing glows */
 const seenI = new Set();
@@ -2784,21 +2796,92 @@ const wCount = (k) => DATA[k].items.length;   // the same number the Back and Ne
 function stopsPaint() { menuNudge(); const box = document.querySelector('#focus .stops'); if (!box) return; STOP.forEach((k) => { const b = box.querySelector('[data-stop="' + k + '"]'); if (!b) return; box.appendChild(b); b.classList.toggle('cur', k === focus); b.classList.toggle('seen', seenW.has(k) && k !== focus); b.classList.toggle('new', !seenW.has(k)); }); }   /* a work not yet visited glows softly until it is */
 { const wd = $('w-date'), n = DATA.date.items.length, W = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve']; if (wd && typeof CT.filmCaption === 'string') wd.textContent = CT.filmCaption; else if (wd && n) wd.textContent = (W[n] || n) + (n === 1 ? ' frame' : ' frames') + '. Shot on 35 mm.'; }
 document.querySelectorAll('#focus .stops [data-stop]').forEach((b) => { const k = b.dataset.stop; b.textContent = WNAME[k]; b.setAttribute('aria-label', WNAME[k]); });
-/* a project film starts as soon as its notes open: with sound when the site's sound is on (opening it was a click, so the browser allows it), otherwise muted with a "Tap for sound" button over it */
-/* leaving a project or the notes stops its film (and its sound) and drops it, so it starts fresh next time */
-function stopFilm() { const fm = $('f-media'); if (!fm) return; const v = fm.querySelector('video'); if (v) { v.pause(); fm.replaceChildren(); delete fm.dataset.src; } }
-function filmSound(fm, v) {
-  const b = document.createElement('button'); b.type = 'button'; b.className = 'film-sound'; b.textContent = 'Tap for sound'; b.setAttribute('aria-label', 'Play the film with sound');
-  const sync = () => { b.hidden = !v.muted; }; v.addEventListener('volumechange', sync); sync();
-  b.onclick = (e) => { e.stopPropagation(); v.muted = false; v.currentTime = 0; v.play().catch(() => {}); };
-  fm.appendChild(b);
-  if (!muted) { v.muted = false; v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); } else v.play().catch(() => {});
-}
+/* ---------- the project film: it plays in the moonphase window, and opens out into a theater ----------
+   One <video> for the whole site (in #theater, kept in the page so phones can take it full screen). In the window the whole
+   frame is shown, set inside the circle, silent and looping; the caps above and below it carry the project's name and the way in.
+   A click on the window lifts that same picture out into the theater, from the start and with sound. */
+const FILM = { it: null, src: '', a: 0, ready: false, held: false, open: false, asp: 16 / 9, dur: 0, poster: null, fit: 0.975 };
+const filmV = $('th-v'), thEl = $('theater'), thBox = $('th-box');
+const filmCv = document.createElement('canvas'); filmCv.width = filmCv.height = 768;
+const filmBgTex = new THREE.CanvasTexture(filmCv); filmBgTex.colorSpace = THREE.SRGBColorSpace; filmBgTex.anisotropy = 8;
+const filmTex = new THREE.VideoTexture(filmV); filmTex.colorSpace = THREE.SRGBColorSpace; filmTex.generateMipmaps = true; filmTex.minFilter = THREE.LinearMipmapLinearFilter; filmTex.anisotropy = 4;
+const filmMat = (map) => new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false, depthWrite: false, opacity: 0 });
+const filmBg = new THREE.Mesh(new THREE.CircleGeometry(AR + 0.03, 96), filmMat(filmBgTex)), filmPl = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), filmMat(filmTex));
+filmBg.position.set(0, MC, ZD - 0.215); filmPl.position.set(0, MC, ZD - 0.21); filmBg.renderOrder = 3; filmPl.renderOrder = 4; filmBg.visible = filmPl.visible = false; gDial.add(filmBg, filmPl);
+/* the frame's size inside the circle: its corners just inside the edge, whatever its shape */
+function filmSize() { const d = 2 * (AR + 0.03) * FILM.fit, a = FILM.asp, w = d * a / Math.hypot(a, 1); filmPl.scale.set(w, w / a, 1); return [w / (2 * (AR + 0.03)), w / a / (2 * (AR + 0.03))]; }
+const filmClock = (t) => Math.floor(t / 60) + ':' + String(Math.round(t % 60)).padStart(2, '0');
+/* what sits behind the moving picture: the still, soft and dark, filling the circle; the still itself where the film will play; and the two labels */
+function filmBgDraw() { const g = filmCv.getContext('2d'), S = filmCv.width, it = FILM.it, im = FILM.poster, [fw, fh] = filmSize(), w = fw * S, h = fh * S, x = (S - w) / 2, y = (S - h) / 2;
+  g.fillStyle = '#0b0e14'; g.fillRect(0, 0, S, S);
+  if (im) { const t = filmBgDraw.t || (filmBgDraw.t = document.createElement('canvas')), k = Math.max(32 / im.naturalWidth, 32 / im.naturalHeight); t.width = t.height = 32; t.getContext('2d').drawImage(im, (32 - im.naturalWidth * k) / 2, (32 - im.naturalHeight * k) / 2, im.naturalWidth * k, im.naturalHeight * k);
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(t, 2, 2, 28, 28, 0, 0, S, S); }   // a 32 pixel copy blown up is a blur every browser can do
+  g.fillStyle = 'rgba(7,9,14,.5)'; g.fillRect(0, 0, S, S);
+  g.fillStyle = '#000'; g.fillRect(x, y, w, h); if (im) g.drawImage(im, x, y, w, h);
+  if (!FILM.ready) { g.fillStyle = 'rgba(0,0,0,.45)'; g.beginPath(); g.arc(S / 2, S / 2, S * 0.07, 0, TAU); g.fill(); g.fillStyle = 'rgba(255,255,255,.94)'; g.beginPath(); g.moveTo(S * 0.48, S * 0.465); g.lineTo(S * 0.535, S * 0.5); g.lineTo(S * 0.48, S * 0.535); g.closePath(); g.fill(); }
+  if (!it) return; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const cap = y / 2 + S * 0.035, mono = "'JetBrains Mono', Menlo, monospace";
+  g.font = '500 ' + Math.round(S * 0.027) + 'px ' + mono; try { g.letterSpacing = Math.round(S * 0.006) + 'px'; } catch (e) {}
+  g.fillStyle = 'rgba(255,255,255,.62)'; g.fillText((it.t + ' / demo').toUpperCase(), S / 2, cap);
+  const say = 'WATCH WITH SOUND' + (FILM.dur ? '  ' + filmClock(FILM.dur) : ''), by = S - cap, tw = g.measureText(say).width, pw = tw + S * 0.105, ph = S * 0.062;
+  g.fillStyle = 'rgba(255,255,255,.13)'; g.beginPath(); g.roundRect(S / 2 - pw / 2, by - ph / 2, pw, ph, ph / 2); g.fill(); g.strokeStyle = 'rgba(255,255,255,.3)'; g.lineWidth = 1.5; g.stroke();
+  g.fillStyle = '#fff'; g.fillText(say, S / 2 + S * 0.016, by + 1); const px = S / 2 - tw / 2 - S * 0.016; g.beginPath(); g.moveTo(px - S * 0.008, by - S * 0.011); g.lineTo(px + S * 0.01, by); g.lineTo(px - S * 0.008, by + S * 0.011); g.closePath(); g.fill();
+  filmBgTex.needsUpdate = true; wakeMobileFrames(); }
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (FILM.it) filmBgDraw(); });
+const filmWant = () => !!FILM.it && !FILM.held && !reduce && !document.hidden;
+function filmPlay() { if (!filmWant() && !FILM.open) return; const q = filmV.play(); if (q && q.catch) q.catch(() => {}); }   // a phone saving power may refuse: the still and its play mark stay, and a tap still opens it
+/* the film for the project in the window (or none). Its file is only asked for now, never when the page loads */
+function filmFor(it) { const box = $('f-film'); if (it) fEl.dataset.film = '1'; else delete fEl.dataset.film;
+  if (!it) { if (FILM.it) { FILM.it = null; if (FILM.open) theaterClose(true); filmV.pause(); } if (box) box.hidden = true; return; }
+  if (box) box.hidden = false; if (FILM.it === it) return; FILM.it = it; FILM.held = false; filmHeldPaint();
+  const src = !mobileViewport.matches && it.videoHD ? it.videoHD : it.video;
+  if (FILM.src !== src) { FILM.src = src; FILM.ready = false; FILM.dur = 0; FILM.poster = null; filmV.pause(); filmV.muted = true; filmV.loop = true; filmV.controls = false; filmV.preload = 'auto'; if (it.poster) filmV.poster = it.poster; else filmV.removeAttribute('poster'); filmV.src = src; filmV.load();
+    if (it.poster) { const im = new Image(); im.onload = () => { if (FILM.src === src) { FILM.poster = im; if (!FILM.dur) FILM.asp = im.naturalWidth / im.naturalHeight; filmBgDraw(); } }; im.src = it.poster; } }
+  $('f-watch').textContent = 'Watch with sound' + (FILM.dur ? ' · ' + filmClock(FILM.dur) : '');
+  filmBgDraw(); filmPlay(); }
+filmV.addEventListener('loadedmetadata', () => { if (filmV.videoWidth) FILM.asp = filmV.videoWidth / filmV.videoHeight; FILM.dur = isFinite(filmV.duration) ? filmV.duration : 0; thBox.style.setProperty('--asp', FILM.asp); $('f-watch').textContent = 'Watch with sound' + (FILM.dur ? ' · ' + filmClock(FILM.dur) : ''); filmBgDraw(); });
+filmV.addEventListener('playing', () => { if (!FILM.ready) { FILM.ready = true; filmBgDraw(); } wakeMobileFrames(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!FILM.open) filmV.pause(); } else filmPlay(); });
+/* a moving picture that starts by itself needs a way to stop it: the button in the notes */
+function filmHeldPaint() { const b = $('f-hold'); if (!b) return; b.textContent = FILM.held ? 'Play preview' : 'Pause preview'; b.setAttribute('aria-pressed', String(FILM.held)); b.hidden = reduce; }
+$('f-hold').addEventListener('click', () => { FILM.held = !FILM.held; if (FILM.held) filmV.pause(); else filmPlay(); filmHeldPaint(); });
+$('f-watch').addEventListener('click', () => theaterOpen());
+/* where the frame sits on the page right now: the theater's picture starts from exactly there */
+function filmRect() { const P = (x) => { vS.set(x, 0, 0); filmPl.localToWorld(vS); vS.project(camera); const r = canvas.getBoundingClientRect(); return [r.left + (vS.x * 0.5 + 0.5) * r.width, r.top + (0.5 - vS.y * 0.5) * r.height]; }; gDial.updateWorldMatrix(true, true); const a = P(-0.5), b = P(0.5); return { cx: (a[0] + b[0]) / 2, cy: (a[1] + b[1]) / 2, w: Math.hypot(b[0] - a[0], b[1] - a[1]) }; }
+const filmHit = (e) => { if (focus !== 'moon' || !FILM.it || FILM.a < 0.5 || FILM.open) return false; const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); ray.setFromCamera(ndc, camera); gDial.updateWorldMatrix(true, true); return ray.intersectObject(filmBg, false).length > 0; };
+{ let px = 0, py = 0, at = 0; canvas.addEventListener('pointerdown', (e) => { px = e.clientX; py = e.clientY; });
+  canvas.addEventListener('click', (e) => { if (Math.hypot(e.clientX - px, e.clientY - py) < 10 && filmHit(e)) theaterOpen(); });
+  canvas.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse' || intro.on) return; const now = performance.now(); if (now - at < 80) return; at = now; const on = filmHit(e); if (on !== FILM.hover) { FILM.hover = on; canvas.style.cursor = on ? 'pointer' : ''; } }); }
+/* the theater. On a phone the film goes to the phone's own full screen player, which turns with the phone; on a desk it grows out of the window */
+function theaterOpen() { if (!FILM.it || FILM.open) return; audioOn();
+  if (mobileViewport.matches) { filmV.muted = false; filmV.loop = false; filmV.controls = true; try { filmV.currentTime = 0; } catch (e) {} const q = filmV.play(); if (q && q.catch) q.catch(() => {});
+    try { if (filmV.webkitEnterFullscreen && !filmV.requestFullscreen) filmV.webkitEnterFullscreen(); else if (filmV.requestFullscreen) { const f = filmV.requestFullscreen(); if (f && f.then) f.then(() => { try { const l = screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape'); if (l && l.catch) l.catch(() => {}); } catch (e) {} }).catch(() => { if (filmV.webkitEnterFullscreen) filmV.webkitEnterFullscreen(); }); } else filmBack(); } catch (e) { filmBack(); }
+    return; }
+  FILM.open = true; FILM.last = document.activeElement; const from = FILM.a > 0.5 ? filmRect() : null;
+  filmV.muted = false; filmV.loop = false; filmV.controls = true; try { filmV.currentTime = 0; } catch (e) {} const q = filmV.play(); if (q && q.catch) q.catch(() => {});
+  thEl.classList.add('open'); thEl.removeAttribute('aria-hidden'); thEl.inert = false; canvas.style.cursor = ''; FILM.hover = false;
+  if (from && !reduce && thBox.animate) { const r = thBox.getBoundingClientRect(), k = from.w / r.width; thBox.animate([{ transform: 'translate(' + (from.cx - r.left - r.width / 2) + 'px,' + (from.cy - r.top - r.height / 2) + 'px) scale(' + k + ')', borderRadius: '2px' }, { transform: 'none', borderRadius: '14px' }], { duration: 420, easing: 'cubic-bezier(.2,0,0,1)' }); }
+  $('th-x').focus({ preventScroll: true }); }
+/* back to the silent loop in the window */
+function filmBack() { filmV.controls = false; filmV.muted = true; filmV.loop = true; if (filmV.ended) { try { filmV.currentTime = 0; } catch (e) {} } if (filmWant()) filmPlay(); else filmV.pause(); }
+function theaterClose(now) { if (!FILM.open) return; const done = () => { FILM.open = false; thEl.classList.remove('open', 'closing'); thEl.setAttribute('aria-hidden', 'true'); thEl.inert = true; filmBack(); if (FILM.last && FILM.last.focus && document.contains(FILM.last)) FILM.last.focus({ preventScroll: true }); };
+  const to = !now && FILM.it && focus === 'moon' && !reduce && thBox.animate ? filmRect() : null; filmV.controls = false; filmV.muted = true;
+  if (!to) { done(); return; } thEl.classList.add('closing'); const r = thBox.getBoundingClientRect(), k = to.w / r.width;
+  const an = thBox.animate([{ transform: 'none', borderRadius: '14px' }, { transform: 'translate(' + (to.cx - r.left - r.width / 2) + 'px,' + (to.cy - r.top - r.height / 2) + 'px) scale(' + k + ')', borderRadius: '2px' }], { duration: 300, easing: 'cubic-bezier(.3,0,.2,1)', fill: 'forwards' }); an.onfinish = () => { done(); an.cancel(); }; }
+$('th-x').addEventListener('click', () => theaterClose()); $('th-back').addEventListener('click', () => theaterClose());
+addEventListener('keydown', (e) => { if (!FILM.open) return; if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); theaterClose(); } else if (e.key === 'Tab') { const f = [$('th-x'), filmV], i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? f.length - 1 : 1)) % f.length].focus(); } else if (/^(Arrow|Page|Home|End)/.test(e.key) && document.activeElement !== filmV) e.stopImmediatePropagation(); }, true);
+addEventListener('wheel', (e) => { if (FILM.open) { e.preventDefault(); e.stopImmediatePropagation(); } }, { passive: false, capture: true });
+filmV.addEventListener('webkitendfullscreen', filmBack); document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && !FILM.open) filmBack(); });
+filmV.addEventListener('ended', () => { if (FILM.open) theaterClose(); });
+/* each frame: the film fades in once its project has come to rest in the window, and out while the disc turns */
+function filmTick() { const rest = Math.abs(moonTarget - moonRot) < 0.03, want = focus === 'moon' && FILM.it && rest ? 1 : 0; FILM.a += (want - FILM.a) * (snap ? 1 : 0.22); const a = FILM.a * wMoon;
+  filmBg.visible = a > 0.01; filmBg.material.opacity = a; filmPl.visible = a > 0.01 && FILM.ready && !FILM.open; filmPl.material.opacity = a; }
 function paint() {
   const D = DATA[focus], n = D.items.length, it = D.items[idx[focus]];
   fEl.dataset.work = focus;
   $('f-kicker').textContent = '02 / Selected work / ' + WNAME[focus]; $('f-title').textContent = it.t; $('f-body').textContent = it.d;
-  { const fm = $('f-media'), src = focus === 'moon' && (it.video || it.image); if (fm.dataset.src !== src) stopFilm(); fm.hidden = !src; if (src && fm.dataset.src !== src) { fm.dataset.src = src; fm.replaceChildren(); const m = document.createElement(it.video ? 'video' : 'img'); fm.classList.toggle('film', !!it.video); if (it.video) { m.muted = true; m.loop = true; m.playsInline = true; m.controls = true; m.preload = 'auto'; if (it.poster) m.poster = it.poster; m.src = src; fm.appendChild(m); filmSound(fm, m); } else { m.src = src; m.alt = it.t; fm.appendChild(m); } } }
+  { const fm = $('f-media'), src = focus === 'moon' && !it.video && it.image; fm.hidden = !src; if (src && fm.dataset.src !== src) { fm.dataset.src = src; fm.replaceChildren(); const m = document.createElement('img'); m.src = src; m.alt = it.t; fm.appendChild(m); } }
+  filmFor(focus === 'moon' && it.video ? it : null);
   const l = $('f-link'); l.style.display = it.link && it.url ? 'inline-block' : 'none'; if (it.url) { l.textContent = it.link; l.href = it.url; l.target = '_blank'; l.rel = 'noopener'; }   // no button until there is somewhere to go
   $('f-note').textContent = D.note || ''; $('f-count').textContent = (idx[focus] + 1) + ' of ' + n; $('f-hint').textContent = '';
   stopsPaint();
@@ -2817,7 +2900,7 @@ function enterStop(k) {
   paint();
   if (!fEl.contains(document.activeElement)) fEl.focus({ preventScroll: true });
 }
-function leaveStop() { if (!focus) return; focus = null; document.body.classList.remove('focused'); stopFilm(); }
+function leaveStop() { if (!focus) return; focus = null; document.body.classList.remove('focused'); filmFor(null); }
 function openFocus(k) { goWork(k); }
 function closeFocus() { if (focus) jumpTo(CD); }
 $('f-prev').onclick = () => { audioOn(); stepFocus(-1); }; $('f-next').onclick = () => { audioOn(); stepFocus(1); };
@@ -2831,7 +2914,7 @@ addEventListener('keydown', (e) => {
 });
 /* where the camera looks and how close, between and at the three stops */
 const RADS = { date: 2.2, moon: AR + 0.5, sec: SR + 0.45 }, FZ = { c: [0, MC], s: FSC.moon, r: RADS.moon };
-const phoneFocusScale = { date: FSC.date * 1.57, moon: FSC.moon * 1.65, sec: FSC.sec * 1.14 };
+const phoneFocusScale = { date: FSC.date * 1.57, moon: 7.8 * 1.65, sec: FSC.sec * 1.14 };
 function focusPath(cv) { const u = clamp(cv - S0, 0, 2), i0 = Math.min(1, Math.floor(u)), t = ease(u - i0), A = STOP[i0], B = STOP[i0 + 1], dip = 1 - 0.38 * Math.sin(Math.PI * t);   // pulls back a little while it travels across the dial
   const scale = mobileViewport.matches ? phoneFocusScale : FSC;
   FZ.c = [lerp(FOCUS[A][0], FOCUS[B][0], t), lerp(FOCUS[A][1], FOCUS[B][1], t)]; FZ.s = lerp(scale[A], scale[B], t) * dip; FZ.r = lerp(RADS[A], RADS[B], t); }
@@ -2922,6 +3005,7 @@ if (CT.interests) Object.keys(INTS).forEach((k) => { const c = CT.interests[k], 
   if (Array.isArray(CT.signedOnTheBack)) document.querySelectorAll('.rows.sign > div').forEach((d, i) => { const s = CT.signedOnTheBack[i]; if (!s) return; d.querySelector('b').textContent = s.title || ''; d.querySelector('span').textContent = s.text || ''; });
   const F = CT.fullSet, C = CT.contact || {}, rows = [...document.querySelectorAll('dl.spec > div')].reduce((o, d) => { o[d.querySelector('dt').textContent.trim()] = d.querySelector('dd'); return o; }, {});
   if (rows.Contact) rows.Contact.innerHTML = [C.email ? '<a href="mailto:' + esc(C.email) + '">' + esc(C.email) + '</a>' : '', C.linkedin ? ext(C.linkedin, 'LinkedIn') : '', C.resume ? ext(C.resume, 'Resume (PDF)') : ''].filter(Boolean).join(' · ');
+  { const topLi = $('top-li'); if (topLi) { if (C.linkedin) { topLi.href = C.linkedin; topLi.hidden = false; } else topLi.hidden = true; } }
   if (F) { if (rows.Name) rows.Name.textContent = CT.name || 'Nikhil Kurmala';
     if (rows.Location && F.city) rows.Location.textContent = F.city;
     if (rows['Tools Included'] && F.includedInBox) rows['Tools Included'].textContent = F.includedInBox; if (rows.Origin && F.origin) rows.Origin.textContent = F.origin; if (rows['Import Duties'] && F.importDuties) rows['Import Duties'].textContent = F.importDuties; }
@@ -3240,7 +3324,7 @@ function setNeedle(on) { const was = needle; needle = on && (selInt === 'music' 
   else stopCrackle(); }
 function zoomOut() { if (!selInt) return; if (!musicAcrossSite) setNeedle(false); document.body.classList.remove('deck', 'cook', 'pitch'); selInt = zoomK = null; cbPanel.classList.remove('zoomed'); document.body.classList.remove('zoomed'); $('int-d').hidden = true; intPins.forEach((p) => p.classList.remove('sel')); }
 $('int-music-global').addEventListener('change', (e) => { musicAcrossSite = e.target.checked; if (musicAcrossSite && !needle) setNeedle(true); else if (!musicAcrossSite && selInt !== 'music') setNeedle(false); });
-menuBack = () => { if (jump || mobileViewport.matches) return false; if (workHold != null) { jumpTo(CD); return true; } if (zoomK && Math.abs(cur - CB) < 0.05) { zoomOut(); return true; } return false; };
+menuBack = () => { if (jump || mobileViewport.matches) return false; if (zoomK && Math.abs(cur - CB) < 0.05) { zoomOut(); return true; } return false; };
 intPins.forEach((p) => p.addEventListener('click', () => pickInt(p.dataset.int))); document.querySelectorAll('[data-interest]').forEach((b) => b.addEventListener('click', () => { audioOn(); pickInt(b.dataset.interest); })); $('int-back').addEventListener('click', zoomOut); { const nb = $('int-next'); if (nb) nb.addEventListener('click', () => { audioOn(); if (!musicAcrossSite) setNeedle(false); pickInt(nb.dataset.next); }); } $('int-needle').addEventListener('click', () => setNeedle(!needle)); addEventListener('keydown', (e) => { if (e.key === 'Escape') zoomOut(); });
 const ZOOMS = { soccer: 2.8, cooking: 2.7, snow: 4.2, music: 3.8 }, ZTILT = { soccer: [50, -20, -12], cooking: [48, 14, 160], snow: [50, 24, 15], music: [32, -10, 0] }, zTilt = [0, 0, 0], zoomP = new THREE.Vector3(), zw = new THREE.Vector3(), zl = new THREE.Vector3(); let cz = 0, zsNow = 1, zoomInit = false;
 function zoomApply(dt, sc, cx, cy, act) {
@@ -3252,11 +3336,11 @@ function zoomApply(dt, sc, cx, cy, act) {
   zw.copy(zoomP).applyMatrix4(root.matrixWorld); root.position.x += (cx - zw.x) * e; root.position.y += (cy - zw.y) * e; root.position.z -= zw.z * e; }   // the part comes to the middle of the view, at the depth the view is set for
 
 
-/* ---------- unboxing: a plain box on an empty page. Its lid opens as a pair of butterfly doors, a sprung platform pops the watch up,
-   the watch flies to its place, and the empty box drifts back and drops beside a recycling bin at the back of the scene ---------- */
-const intro = { on: document.body.classList.contains('intro'), open: false, t: 0, hold: null, tries: 0, need: Math.random() < 0.5 ? 2 : 3, lastTry: -1e9, shake: null, idleT: 0, nextTw: 2.4 };
+/* ---------- unboxing & recycling Easter egg: switched off for now (BOX_ENABLED = false hides box, pillow and bin on both desktop and mobile) ---------- */
+const BOX_ENABLED = false;
+const intro = { on: BOX_ENABLED && document.body.classList.contains('intro'), open: false, t: 0, hold: null, tries: 0, need: Math.random() < 0.5 ? 2 : 3, lastTry: -1e9, shake: null, idleT: 0, nextTw: 2.4 };
 let upDone = false;   // every visit starts fresh: the recycled dial only appears once the box goes in the bin
-const gBox = new THREE.Group(); scene.add(gBox);
+const gBox = new THREE.Group(); gBox.visible = false; scene.add(gBox);
 const BW = 104, BH = 56, BL = 18, BWT = 4;   // footprint, base height, lid height, wall (mm, the watch's own scale)
 const boxGrain = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 14000; i++) { g.fillStyle = 'rgba(' + (Math.random() > 0.5 ? '255,255,255' : '0,0,0') + ',' + Math.random() * 0.22 + ')'; g.fillRect(Math.random() * 256, Math.random() * 256, 1.6, 1.6); }
@@ -3438,7 +3522,7 @@ function ensurePillow() {
   buildPillowMesh();
   pillowReady = true;
 }
-if (!mobileViewport.matches || intro.on) ensurePillow();
+if (typeof BOX_ENABLED !== 'undefined' && BOX_ENABLED && (!mobileViewport.matches || intro.on)) ensurePillow();
 /* the lid is two leaves, each on a piano hinge along its outer edge, like the doors of a fine watch box: they rise together on soft stays, the left a breath ahead, and stop just past upright */
 const doorAxis = new THREE.Vector3(0, 0, 1), DOOR = rad(106), mHinge = new THREE.MeshStandardMaterial({ color: 0xc9a45c, metalness: 1, roughness: 0.28 });
 const lidHalves = [];
@@ -3480,7 +3564,7 @@ function recycleMark(g, cx, cy, R, col) { g.save(); g.translate(cx, cy); g.fillS
 /* soft contact shadows, so both sit on the floor rather than float in front of it */
 const blobTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 4, 64, 64, 62); r.addColorStop(0, 'rgba(0,0,0,.55)'); r.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = r; g.fillRect(0, 0, 128, 128); return new THREE.CanvasTexture(c); })();
 const blob = (w) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w), new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; scene.add(m); return m; };
-const binShadow = blob(1), boxShadow = blob(1);
+const binShadow = blob(1), boxShadow = blob(1); binShadow.visible = boxShadow.visible = false;
 /* the box is small at the back, so it gets a generous invisible handle for picking up */
 const boxHandle = new THREE.Mesh(new THREE.SphereGeometry(BW * 0.95, 12, 8), new THREE.MeshBasicMaterial({ visible: false })); boxHandle.position.y = -BH / 2; gBox.add(boxHandle);
 
@@ -3495,8 +3579,8 @@ function restPoses(visW, visH, mob) { const z = RP.z, f = (camera.position.z - z
 const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rad(-32)), qZr = new THREE.Quaternion(), vZ = new THREE.Vector3(0, 0, 1), cOff = new THREE.Vector3();
 function boxPose(cx, cy, th, s, z, outP, outQ) { qZr.setFromAxisAngle(vZ, th); outQ.copy(qZr).multiply(qYaw); cOff.set(0, -19 * s, 0).applyQuaternion(outQ); outP.set(cx - cOff.x, cy - cOff.y, z - cOff.z); }
 const hTh = (th) => Math.abs(RP.a * Math.sin(th)) + Math.abs(RP.b * Math.cos(th)), wTh = (th) => Math.abs(RP.a * Math.cos(th)) + Math.abs(RP.b * Math.sin(th));
-const boxS = { mode: intro.on ? 'intro' : 'rest', t: 0, hold: null, C: new THREE.Vector2(), v: new THREE.Vector2(), th: 0, w: 0, s: 1, fx: null, rth: 0, tgt: new THREE.Vector2(), smp: [], from: null, wob: 0, sndAt: 0, land: 9, z: -120 };
-let binIn = intro.on ? 0 : 1;
+const boxS = { mode: BOX_ENABLED ? (intro.on ? 'intro' : 'rest') : 'gone', t: 0, hold: null, C: new THREE.Vector2(), v: new THREE.Vector2(), th: 0, w: 0, s: 1, fx: null, rth: 0, tgt: new THREE.Vector2(), smp: [], from: null, wob: 0, sndAt: 0, land: 9, z: -120 };
+let binIn = BOX_ENABLED && !intro.on ? 1 : 0;
 const qBox = new THREE.Quaternion(), qIn = new THREE.Quaternion(), qHero = new THREE.Quaternion(), qDown = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), qT = new THREE.Quaternion();
 const pIn = new THREE.Vector3(), pUp = new THREE.Vector3(), pHero = new THREE.Vector3(), eBox = new THREE.Euler(), vUp = new THREE.Vector3(), vT = new THREE.Vector3();
 const vX1 = new THREE.Vector3(1, 0, 0), vY1 = new THREE.Vector3(0, 1, 0), qPl = new THREE.Quaternion(), qYw = new THREE.Quaternion(), pBox = new THREE.Vector3(), vF = new THREE.Vector3();
@@ -3575,7 +3659,7 @@ if (intro.on) { document.documentElement.style.overflow = 'hidden'; scrollTo(0, 
   let pdx = 0, pdy = 0; canvas.addEventListener('pointerdown', (e) => { pdx = e.clientX; pdy = e.clientY; });
   const onBox = (e) => { const r = canvas.getBoundingClientRect(), rc = onBox.r || (onBox.r = new THREE.Raycaster()), v2 = onBox.v || (onBox.v = new THREE.Vector2()); v2.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); rc.setFromCamera(v2, camera); gBox.updateMatrixWorld(true); return rc.intersectObject(gBox, true).length > 0; };
   canvas.addEventListener('pointerup', (e) => { if (intro.on && !intro.open && Math.hypot(e.clientX - pdx, e.clientY - pdy) < 12 && onBox(e)) tryOpen(); });   // a tap on the box itself, not the end of a swipe and not the empty page
-  canvas.addEventListener('pointermove', (e) => { if (!intro.on || intro.open || e.pointerType !== 'mouse') { if (canvas.style.cursor === 'pointer' && !intro.on) canvas.style.cursor = ''; return; } const now = performance.now(); if (now - (onBox.t || 0) < 90) return; onBox.t = now; canvas.style.cursor = onBox(e) ? 'pointer' : ''; });   // a tap, not the end of a swipe
+  canvas.addEventListener('pointermove', (e) => { if (!intro.on || intro.open || e.pointerType !== 'mouse') { if (canvas.style.cursor === 'pointer' && !intro.on && !FILM.hover) canvas.style.cursor = ''; return; } const now = performance.now(); if (now - (onBox.t || 0) < 90) return; onBox.t = now; canvas.style.cursor = onBox(e) ? 'pointer' : ''; });   // a tap, not the end of a swipe
   let wheelAt = 0, touchNew = true;   // one go per gesture: a trackpad flick sends dozens of wheel events
   addEventListener('wheel', (e) => { const now = performance.now(); if (intro.on || now < introCool) { e.preventDefault(); const fresh = e.timeStamp - wheelAt > 320; wheelAt = e.timeStamp; } }, { passive: false });
   addEventListener('touchstart', () => { touchNew = true; }, { passive: true });
@@ -3586,7 +3670,7 @@ if (intro.on) { document.documentElement.style.overflow = 'hidden'; scrollTo(0, 
 /* ---------- the Easter egg: find the box, throw it about, get it in the bin. It unlocks a dial made of recycled plastic ---------- */
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), dragPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), hitP = new THREE.Vector3(), vS = new THREE.Vector3(), pBx = new THREE.Vector3(), qBx = new THREE.Quaternion();
 let grab = null, hoverAt = 0;
-const propsLive = () => !mobileViewport.matches && !intro.on && gBox.visible && (boxS.mode === 'rest' || boxS.mode === 'phys') && !jump;
+const propsLive = () => BOX_ENABLED && !mobileViewport.matches && !intro.on && gBox.visible && (boxS.mode === 'rest' || boxS.mode === 'phys') && !jump;
 function rayAt(e) { const r = canvas.getBoundingClientRect(); ndc.set((e.clientX - r.left) / r.width * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(ndc, camera); }
 function shown(o) { for (let p = o; p; p = p.parent) if (!p.visible) return false; const m = o.material; if (!m || Array.isArray(m)) return true; return m.visible !== false && (!m.transparent || m.opacity > 0.05); }
 /* only when nothing of the watch is in front of it: the box hides behind the strap, and grabbing the strap should still turn the watch */
@@ -3725,7 +3809,7 @@ function roomPoses(visW, visH, mob) { restPoses(visW, visH, mob); RP.kb = 1; if 
   RP.bs = bs; RP.yF = yF; RP.kb = kb; RP.a = 0.5 * BW * (Math.cos(rad(32)) + Math.sin(rad(32))) * bs; RP.b = 0.5 * (BH + BL) * bs; RP.R = BINR * bs * kb;
   RP.home.set(0.74 * hw, yF + RP.b); RP.bin.set(-0.76 * hw, yF, RP.z - 4); RP.mouth.copy(RP.bin).y += BINH * bs * kb; }
 function propsUpdate(dt, visW, visH, mob, cv) {
-  if (mob && !intro.on) { [gBox, gBin, boxShadow, binShadow, boxHaze, binHaze].forEach(o => o.visible = false); return; }
+  if (!BOX_ENABLED || (mob && !intro.on)) { [gBox, gBin, boxShadow, binShadow, boxHaze, binHaze].forEach(o => o.visible = false); return; }
   roomPoses(visW, visH, mob); const slide = 0, B = boxS;   // fixed in the room, whatever the chapter
   const binOut = B.mode === 'gone' && burst.done && !burst.on;   // once the flakes have flown, the bin has done its job: it swells a touch and shrinks away
   if (binOut) binIn = Math.max(0, binIn - dt / 0.5); else if (B.mode !== 'intro') binIn = Math.min(1, binIn + dt / 0.55);
@@ -3818,7 +3902,7 @@ async function frame(now) {
   if (mobileViewport.matches && !mobileFrames.shouldFrame(now, {
     mobile: true, first,
     signature: [mobileChapter, scrollY, innerWidth, innerHeight, focus, zoomK, strapNow, way, muted].join('|'),
-    live: (cur >= CD - 0.05 && cur <= CB + 0.05) || !!zoomK || cz > 0.002 || !muted,
+    live: (cur >= CD - 0.05 && cur <= CB + 0.05) || !!zoomK || cz > 0.002 || !muted || (!!FILM.it && !filmV.paused),
     interactive: intro.on || !!jump || !!down || swapT >= 0 || !!armDrag || !!PAN.tgt || !!slide ||
       (zoomK === 'soccer' && (PIT.mode === 'fly' || !!PIT.aim)) || QR.some((q) => q.t >= 0) ||
       Math.abs(cur - mobileChapter) > 0.002 ||
@@ -3828,14 +3912,10 @@ async function frame(now) {
   if (intro.on) { if (scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' }); cur = 0; sPrev = 0; }
   brakeCheck(); let target = mobileViewport.matches ? mobileChapter : cur;
   if (!mobileViewport.matches && !SNAP) target = settle(clamp(scrollY / total(), 0, 1) * (N - 1));
-  else if (!mobileViewport.matches && !jump && !intro.on) { const u = clamp(scrollY / PITCH, 0, SLAST), AB = N - 2, go = (c) => { jumpTo(c); target = cur; };
-    /* inside a piece of work, or close in on an interest, a scroll either way first takes you back to the menu you came from, where the ones not yet opened glow.
-       Only a scroll from the menu itself moves on to the next chapter */
-    if (workHold != null) { if (u > 2.02 || u < 1.98) { go(2); WG.to = -1; } else target = workHold; }
-    else if (zoomK && Math.abs(cur - AB) < 0.05 && Math.abs(u - 3) > 0.02) { zoomOut(); WG.to = -1; window.scrollTo({ top: 3 * PITCH, behavior: 'instant' }); target = AB; }
-    else if (u <= 2) { if (cur > 2.5) go(2); else target = settle(u); }
-    else if (u >= 3) { if (cur < AB - 0.5) go(AB); else target = AB + settle(u - 3); }
-    else if (u > 2.5 && cur < AB - 0.5) go(AB); else if (u <= 2.5 && cur > 2.5) go(2); else target = cur < 2.5 ? 2 : AB; }
+  else if (!mobileViewport.matches && !jump && !intro.on) { const u = clamp(scrollY / PITCH, 0, SLAST), AB = N - 2;
+    /* inside an About Me interest, a scroll first zooms back out to the About Me menu; everywhere else scroll steps continuously through Home -> Experience -> Projects -> Coding projects -> Writing -> Film -> About Me -> Contact */
+    if (zoomK && Math.abs(cur - AB) < 0.05 && Math.abs(u - stopOf(AB)) > 0.02) { zoomOut(); WG.to = -1; window.scrollTo({ top: stopOf(AB) * PITCH, behavior: 'instant' }); target = AB; }
+    else target = settle(u); }
   if (!jump) { if (intro.on) cur = 0; else if (reduce) cur = target; else if (!SNAP) cur += (target - cur) * 0.12;
     else { const d = target - cur, cap = motionDt * Math.max(1 / 0.6, Math.abs(d) / 0.9); cur += clamp(d * (1 - Math.exp(-motionDt * 6)), -cap, cap); if (Math.abs(target - cur) < 0.0005) cur = target; } }   /* the camera follows the scroll at its own pace: never faster than a chapter in about 0.6 s, so a quick snap still reads as a flight */
   if (!jump && !intro.on && cur <= S0 - 0.9 && STOP.join() !== WORK0.join()) workOrder(WORK0);   // back at the dial or before it: the three works return to their usual order
@@ -3866,7 +3946,7 @@ async function frame(now) {
   if (!down) { tx *= 0.93; ty *= 0.93; if (freeW < 0.02 && !jump) { heroYaw = ((heroYaw + 180) % 360 + 360) % 360 - 180; } }
   dragX += (tx - dragX) * 0.2; dragY += (ty - dragY) * 0.2; hy += (heroYaw - hy) * 0.18; hp += (heroPitch - hp) * 0.18;
   const s = now / 1000, sway = snap || mobileViewport.matches ? 0 : (act === 0 || act === N - 1) ? 1 : (act === CB || act === 1 ? 1 : 0.3) * (1 - fe) * (1 - 0.8 * cz);
-  if (W > 800 && !pillowReady) ensurePillow();
+  if (BOX_ENABLED && W > 800 && !pillowReady) ensurePillow();
   const mob = W <= 800, visH = 2 * camera.position.z * Math.tan(rad(camera.fov / 2)), visW = visH * camera.aspect;
   let mH = 0, mobileCenter = 0;
   if (mob) {
@@ -3924,7 +4004,7 @@ async function frame(now) {
   if (RAIL) railTick(dt, pe, je, P.sy, mob, visW, visH);
   strapPhysics(snap ? 0.05 : dt, P.sy + so * 12, -so * 0.9);
   wDate += ((focus === 'date' ? 1 : 0) - wDate) * (snap ? 1 : 0.14); wMoon += ((focus === 'moon' ? 1 : 0) - wMoon) * (snap ? 1 : 0.14);
-  mCover.opacity = 1 - wMoon; moonCover.visible = wMoon < 0.99; photoA.material.opacity = photoB.material.opacity = wDate; photoA.visible = wDate > 0.01;
+  filmTick(); mCover.opacity = 1 - wMoon; moonCover.visible = wMoon < 0.99; photoA.material.opacity = photoB.material.opacity = wDate; photoA.visible = wDate > 0.01;
   if (slide) { slide.t += dt / 0.22; const x = clamp(slide.t, 0, 1), se = x * x * (3 - 2 * x); photoA.position.y = slide.dir * 2.75 * se; photoB.position.y = -slide.dir * 2.75 * (1 - se); if (x >= 1) { photoA.material.map = photoB.material.map; photoA.position.y = 0; photoB.visible = false; slide = null; } }
   const half = clamp(30 * scU, 14, 64); const sh = key.shadow.camera; sh.left = -half; sh.right = half; sh.top = half; sh.bottom = -half; sh.updateProjectionMatrix();
   key.target.position.set(lc[0], lc[1], 0); key.position.set(lc[0] - 70, lc[1] + 110, 190); key.shadow.normalBias = 0.05 * scU;
@@ -3933,7 +4013,7 @@ async function frame(now) {
   if (first && !mob) {
     await bootYield('Winding the movement…');
     const hidden = [], textures = new Set();
-    [gMov, gBin, gBox, boxShadow, snow, gBuckle].forEach((object) => { if (object && !object.visible) { object.visible = true; hidden.push(object); } });
+    (BOX_ENABLED ? [gMov, gBin, gBox, boxShadow, snow, gBuckle] : [gMov, snow, gBuckle]).forEach((object) => { if (object && !object.visible) { object.visible = true; hidden.push(object); } });
     try {
       await renderer.compileAsync(scene, camera);
       scene.traverse((object) => { const materials = object.material ? (Array.isArray(object.material) ? object.material : [object.material]) : [];
@@ -3950,8 +4030,30 @@ async function frame(now) {
     o *= (k === CD ? 1 - fe : 1); p.style.opacity = o; p.style.transform = 'translateY(' + ty2 + 'px)'; p.classList.toggle('live', k === act && !jump && !(k === CD && focus)); p.style.visibility = o < 0.01 ? 'hidden' : 'visible'; });
   fixTick(dt);
   fEl.style.opacity = fe * tf; fEl.style.visibility = fe * tf < 0.01 ? 'hidden' : 'visible';
-  { const na = navOf(act); [...rail.children].forEach((bt, k) => { bt.classList.toggle('cur', k === na); bt.classList.toggle('past', k < na); if (k === na) { if (bt.getAttribute('aria-current') !== 'page') bt.setAttribute('aria-current', 'page'); } else if (bt.hasAttribute('aria-current')) bt.removeAttribute('aria-current'); }); }
-  if (!intro.on && cueY0 == null) cueY0 = scrollY; if (!cueGone && cueY0 != null && (Math.abs(scrollY - cueY0) > 8 || jump)) cueGone = true; cueEl.classList.toggle('off', cueGone || act >= N - 1);   /* the arrow is only an invitation: the first scroll or move puts it away for the visit */ { const PTS = [[0, 0], [1, 1], [2, 2], [CB - 1, 2], [CB, 3], [N - 1, 4]]; let q = 4; for (let k = 0; k < PTS.length - 1; k++) if (pe < PTS[k + 1][0]) { const a = PTS[k], b = PTS[k + 1]; q = a[1] + (b[1] - a[1]) * clamp((pe - a[0]) / (b[0] - a[0]), 0, 1); break; } rail.style.setProperty('--p', clamp(q / 4, 0, 1).toFixed(4)); }   /* the brass line runs dot to dot: the five dots are evenly spaced, so the fill follows them, and it rests on Side Projects while the three works are open */
+  { const subOpen = act >= S0 && act < CB, na = navOf(act);
+    if (rail.classList.contains('sub-open') !== subOpen) {
+      rail.classList.toggle('sub-open', subOpen);
+      railSub.setAttribute('aria-hidden', String(!subOpen));
+      railSubBtns.forEach((sb) => { sb.tabIndex = subOpen ? 0 : -1; });
+    }
+    railMainBtns.forEach((bt, k) => {
+      const isParent = subOpen && k === 2, isCur = !isParent && k === na;
+      bt.classList.toggle('cur', isCur); bt.classList.toggle('open', isParent); bt.classList.toggle('past', k < na);
+      if (isCur) { if (bt.getAttribute('aria-current') !== 'page') bt.setAttribute('aria-current', 'page'); }
+      else if (bt.hasAttribute('aria-current')) bt.removeAttribute('aria-current');
+    });
+    railSubBtns.forEach((sb, idxSub) => {
+      const ch = S0 + idxSub, isCur = subOpen && act === ch;
+      sb.classList.toggle('cur', isCur); sb.classList.toggle('past', subOpen && ch < act);
+      if (isCur) { if (sb.getAttribute('aria-current') !== 'page') sb.setAttribute('aria-current', 'page'); }
+      else if (sb.hasAttribute('aria-current')) sb.removeAttribute('aria-current');
+    });
+    const PTS = subOpen
+      ? [[0, 0], [1, 40 / 256], [2, 80 / 256], [3, 116 / 256], [4, 148 / 256], [5, 180 / 256], [6, 216 / 256], [7, 1]]
+      : [[0, 0], [1, 0.25], [2, 0.5], [CB - 1, 0.5], [CB, 0.75], [N - 1, 1]];
+    let q = 1; for (let k = 0; k < PTS.length - 1; k++) if (pe < PTS[k + 1][0]) { const a = PTS[k], b = PTS[k + 1]; q = a[1] + (b[1] - a[1]) * clamp((pe - a[0]) / (b[0] - a[0]), 0, 1); break; }
+    rail.style.setProperty('--p', clamp(q, 0, 1).toFixed(4)); }
+  if (!intro.on && cueY0 == null) cueY0 = scrollY; if (!cueGone && cueY0 != null && (Math.abs(scrollY - cueY0) > 8 || jump)) cueGone = true; cueEl.classList.toggle('off', cueGone || act >= N - 1);   /* the arrow is only an invitation: the first scroll or move puts it away for the visit */
   const near = !jump && Math.abs(pe - act) < 0.15 && !focus && fe < 0.2;
   hots.forEach((h) => { const on = near && +h.dataset.ch === act; h.classList.toggle('on', on); if (on) { anchors[h.dataset.k].getWorldPosition(v).project(camera); h.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * W) + 'px,' + ((-v.y * 0.5 + 0.5) * H) + 'px)'; } });
   pullTick(W, H);

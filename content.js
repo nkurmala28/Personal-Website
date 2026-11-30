@@ -111,6 +111,7 @@ window.CONTENT = {
           ideally under about 3 MB) and add a line to that project's block, for example
             video: "photos/notch.mp4",
           plus, ideally, a still of it: poster: "photos/notch-poster.jpg",
+          and, optionally, a sharper copy that only desktops load: videoHD: "photos/notch-hd.mp4",
           (the dial shows the poster, so the film itself only downloads when someone opens the project)
           or, for a still picture instead, image: "photos/notch.jpg",
           Until a project has one, its screen on the dial says "Work in progress". */
@@ -127,6 +128,7 @@ window.CONTENT = {
       linkText: "See it",
       link: "",
       video: "photos/whisper.mp4",
+      videoHD: "photos/whisper-hd.mp4",
       poster: "photos/whisper-poster.jpg",
     },
     {

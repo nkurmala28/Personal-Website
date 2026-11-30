@@ -27,10 +27,18 @@ test('normal mobile startup skips cushion work and can initialize it later exact
   assert.equal(state.mPillow.needsUpdate,true);
 });
 
-test('desktop and explicit intro previews retain the full cushion at startup',()=>{
+test('box disabled skips cushion work at startup everywhere, while explicit BOX_ENABLED builds it',()=>{
   for(const [mobile, intro] of [[false,false],[true,true]]){
     let builds=0;
-    const state={mobileViewport:{matches:mobile},intro:{on:intro},mPillow:{},
+    const state={BOX_ENABLED:false,mobileViewport:{matches:mobile},intro:{on:intro},mPillow:{},
+      makePillowTextures:()=>({tc:'color',tn:'normal'}),
+      preparePillowCase(){},preparePillowShape(){},buildPillowMesh(){builds++;}};
+    vm.createContext(state); vm.runInContext(initialization,state);
+    assert.equal(builds,0);
+  }
+  for(const [mobile, intro] of [[false,false],[true,true]]){
+    let builds=0;
+    const state={BOX_ENABLED:true,mobileViewport:{matches:mobile},intro:{on:intro},mPillow:{},
       makePillowTextures:()=>({tc:'color',tn:'normal'}),
       preparePillowCase(){},preparePillowShape(){},buildPillowMesh(){builds++;}};
     vm.createContext(state); vm.runInContext(initialization,state);

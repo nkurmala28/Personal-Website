@@ -2942,7 +2942,7 @@ function filmFor(it) { if (it) fEl.dataset.film = '1'; else delete fEl.dataset.f
   if (FILM.src !== src) { FILM.src = src; FILM.ready = false; FILM.dur = 0; FILM.poster = null; filmV.pause(); filmV.muted = false; filmV.loop = true; filmV.controls = false; filmV.preload = 'auto'; if (it.poster) filmV.poster = it.poster; else filmV.removeAttribute('poster'); filmV.src = src; filmV.load();
     if (it.poster) { const im = new Image(); im.onload = () => { if (FILM.src === src) { FILM.poster = im; if (!FILM.dur) FILM.asp = im.naturalWidth / im.naturalHeight; filmPosterDraw(im); } }; im.src = it.poster; } }
   wakeMobileFrames(); if (reduce) filmDisarm(); else filmArm(); }
-filmV.addEventListener('loadedmetadata', () => { if (filmV.videoWidth) FILM.asp = filmV.videoWidth / filmV.videoHeight; FILM.dur = isFinite(filmV.duration) ? filmV.duration : 0; thBox.style.setProperty('--asp', FILM.asp); FILM.capKey = ''; if (filmV.playbackRate !== filmV.defaultPlaybackRate) filmV.playbackRate = filmV.defaultPlaybackRate; wakeMobileFrames(); });
+filmV.addEventListener('loadedmetadata', () => { if (filmV.videoWidth) FILM.asp = filmV.videoWidth / filmV.videoHeight; FILM.dur = isFinite(filmV.duration) ? filmV.duration : 0; thBox.style.setProperty('--asp', FILM.asp); FILM.capKey = ''; filmRateApply(); wakeMobileFrames(); });
 filmV.addEventListener('playing', () => { if (!FILM.ready) { FILM.ready = true; filmAmbDraw(filmV); FILM.ambAt = performance.now(); } filmPausePaint(); wakeMobileFrames(); });
 filmV.addEventListener('pause', () => { filmPausePaint(); wakeMobileFrames(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!FILM.open) filmV.pause(); } else filmPlay(); });
@@ -2955,14 +2955,18 @@ if (loupeMute) loupeMute.addEventListener('click', (e) => {
 if (loupeExp) loupeExp.addEventListener('click', (e) => { e.stopPropagation(); theaterOpen(); });
 /* the speed pusher steps 1x -> 1.25x -> 1.5x -> 2x and back; the choice carries over to the next project and the expanded view */
 const FILM_RATES = [1, 1.25, 1.5, 2];
-function filmRatePaint() { if (!loupeSpeed) return; const r = filmV.defaultPlaybackRate || 1, txt = r + '×';
+let filmRateI = 0;   // the one source of truth for the speed; the video element only ever follows it
+const filmRate = () => FILM_RATES[filmRateI];
+function filmRateApply() { const r = filmRate(); if (filmV.defaultPlaybackRate !== r) filmV.defaultPlaybackRate = r; if (filmV.playbackRate !== r) filmV.playbackRate = r; filmRatePaint(); }
+function filmRatePaint() { if (!loupeSpeed) return; const r = filmRate(), txt = r + '×';
   loupeSpeed.textContent = txt; loupeSpeed.classList.toggle('fast', r !== 1); loupeSpeed.setAttribute('aria-label', 'Playback speed ' + txt + '. Change speed'); }
 if (loupeSpeed) loupeSpeed.addEventListener('click', (e) => {
   e.stopPropagation(); if (!FILM.it || FILM.open) return;
-  const r = FILM_RATES[(FILM_RATES.indexOf(filmV.defaultPlaybackRate) + 1) % FILM_RATES.length];
-  filmV.defaultPlaybackRate = r; filmV.playbackRate = r; filmRatePaint(); wakeMobileFrames();
+  filmRateI = (filmRateI + 1) % FILM_RATES.length;   // 1x -> 1.25x -> 1.5x -> 2x -> back to 1x
+  filmRateApply(); wakeMobileFrames();
 });
-filmV.addEventListener('ratechange', () => { if (filmV.playbackRate !== filmV.defaultPlaybackRate && FILM_RATES.includes(filmV.playbackRate)) filmV.defaultPlaybackRate = filmV.playbackRate; filmRatePaint(); });
+/* the expanded view's own controls may change the speed: adopt it when it is one of ours, otherwise leave the pusher as it was */
+filmV.addEventListener('ratechange', () => { if (FILM.open) { const i = FILM_RATES.indexOf(filmV.playbackRate); if (i >= 0) filmRateI = i; } filmRatePaint(); });
 /* circular progress-ring scrubbing: clockwise from 12 o'clock; one brass handle rides the playhead, hover previews the time, drag seeks smoothly */
 function loupeAngleFrac(e) {
   const c = FILM.circle;

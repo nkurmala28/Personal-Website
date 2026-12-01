@@ -71,4 +71,6 @@ test('project films wait 0.8 s before autoplaying, the ring has one scrub handle
   assert.match(html, /#loupe-ui\.speed-in \.loupe-pusher\.bottom\{top:83%\}/);
   assert.match(source, /classList\.toggle\('speed-in', c\.cy \+ c\.ry \* 1\.14 \+ 46 > innerHeight\)/);
   assert.match(source, /const FILM_RATES = \[1, 1\.25, 1\.5, 2\];/);
+  assert.match(source, /filmRateI = \(filmRateI \+ 1\) % FILM_RATES\.length;/);
+  assert.doesNotMatch(source, /defaultPlaybackRate = filmV\.playbackRate/);
 });

@@ -3107,7 +3107,7 @@ function filmTick() {
   loupeEl.style.top = c.cy.toFixed(1) + 'px';
   loupeEl.style.setProperty('--lrx', c.rx.toFixed(1) + 'px');
   loupeEl.style.setProperty('--lry', c.ry.toFixed(1) + 'px');
-  loupeEl.classList.toggle('speed-in', c.cy + c.ry * 1.14 + 46 > innerHeight);   // no room under the collar: the speed pusher moves inside the window
+  loupeEl.classList.toggle('speed-in', c.cy + c.ry * 1.14 + 37 > innerHeight);   // no room under the collar: the speed pusher moves inside the window
   loupeEl.style.opacity = showUi ? a.toFixed(3) : '0';
   const interactive = showUi && a > 0.65;
   loupeEl.classList.toggle('on', interactive);

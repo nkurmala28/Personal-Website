@@ -149,22 +149,22 @@ window.CONTENT = {
       link: "https://wristreview.com/a-rare-vintage-panerai-radiomir-type-a-ref-6152-watch-auctioned-for-226-000e/",
     },
     {
+      title: "SIHH 2019: Christophe Claret Angelico Watch",
+      text: "Wrist Review, January 2019. Christophe Claret pairs a tourbillon with a marine-chronometer detent escapement, and drives its fusee with a Dyneema cable instead of a chain.",
+      linkText: "Read it",
+      link: "https://wristreview.com/post-sihh-2019-christophe-claret-angelico-watch/",
+    },
+    {
+      title: "SIHH 2019: MB&F HM6 Final Edition Steel Watch (Live Pics)",
+      text: "Wrist Review, January 2019. The steel send-off for MB&F's HM6: hours and minutes on rotating spheres, a flying tourbillon under a retractable shield, and turbines that regulate the winding, in 8 pieces.",
+      linkText: "Read it",
+      link: "https://wristreview.com/sihh-2019-mbf-hm6-final-edition-steel-watch/",
+    },
+    {
       title: "Ulysse Nardin Freak X Silicium Marquetry Watch",
       text: "Wrist Review, February 2019. Dials set from about 120 hand-fitted silicon pieces, on a watch with no hands: the movement itself turns once an hour and points to the minutes.",
       linkText: "Read it",
       link: "https://wristreview.com/ulysse-nardin-freak-x-silicium-marquetry-watch/",
-    },
-    {
-      title: "SIHH 2019: Piaget Polo S Green Dial Limited Edition Watch (Live Pics)",
-      text: "Wrist Review, January 2019. The green dial Polo S from SIHH, limited to 500 pieces, on Piaget's thin in-house automatic.",
-      linkText: "Read it",
-      link: "https://wristreview.com/sihh-2019-piaget-polo-s-green-dial-limited-edition-watch-live-pics/",
-    },
-    {
-      title: "Introducing The Oris Aquis Date Relief Watch",
-      text: "Wrist Review, February 2019. A diver made to back a swimmer's planned 800 km crossing of Lake Baikal, for water conservation.",
-      linkText: "Read it",
-      link: "https://wristreview.com/introducing-the-oris-aquis-date-relief-watch/",
     },
   ],
 

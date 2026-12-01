@@ -142,9 +142,9 @@ const DATA = {
     { t: 'On device agents', d: 'Open source models running locally, on my own data.', link: 'See it' }] },
   sec: { kicker: 'Articles', hint: 'Next steps the hand to the next article.', note: 'These are the bylined ones. I have ghostwritten many more.', items: [
     { t: "A Rare Vintage Panerai Radiomir 'Type A' ref.6152 Watch Auctioned For 226.000€", d: "Wrist Review, February 2019. A 1953 Radiomir that belonged to an Italian rear admiral sold for nearly twice its top estimate, and its case and movement came from Rolex.", link: 'Read it', url: 'https://wristreview.com/a-rare-vintage-panerai-radiomir-type-a-ref-6152-watch-auctioned-for-226-000e/' },
-    { t: 'Ulysse Nardin Freak X Silicium Marquetry Watch', d: "Wrist Review, February 2019. Dials set from about 120 hand-fitted silicon pieces, on a watch with no hands: the movement itself turns once an hour and points to the minutes.", link: 'Read it', url: 'https://wristreview.com/ulysse-nardin-freak-x-silicium-marquetry-watch/' },
-    { t: 'SIHH 2019: Piaget Polo S Green Dial Limited Edition Watch (Live Pics)', d: "Wrist Review, January 2019. The green dial Polo S from SIHH, limited to 500 pieces, on Piaget's thin in-house automatic.", link: 'Read it', url: 'https://wristreview.com/sihh-2019-piaget-polo-s-green-dial-limited-edition-watch-live-pics/' },
-    { t: 'Introducing The Oris Aquis Date Relief Watch', d: "Wrist Review, February 2019. A diver made to back a swimmer's planned 800 km crossing of Lake Baikal, for water conservation.", link: 'Read it', url: 'https://wristreview.com/introducing-the-oris-aquis-date-relief-watch/' }] }
+    { t: 'SIHH 2019: Christophe Claret Angelico Watch', d: "Wrist Review, January 2019. Christophe Claret pairs a tourbillon with a marine-chronometer detent escapement, and drives its fusee with a Dyneema cable instead of a chain.", link: 'Read it', url: 'https://wristreview.com/post-sihh-2019-christophe-claret-angelico-watch/' },
+    { t: 'SIHH 2019: MB&F HM6 Final Edition Steel Watch (Live Pics)', d: "Wrist Review, January 2019. The steel send-off for MB&F's HM6: hours and minutes on rotating spheres, a flying tourbillon under a retractable shield, and turbines that regulate the winding, in 8 pieces.", link: 'Read it', url: 'https://wristreview.com/sihh-2019-mbf-hm6-final-edition-steel-watch/' },
+    { t: 'Ulysse Nardin Freak X Silicium Marquetry Watch', d: "Wrist Review, February 2019. Dials set from about 120 hand-fitted silicon pieces, on a watch with no hands: the movement itself turns once an hour and points to the minutes.", link: 'Read it', url: 'https://wristreview.com/ulysse-nardin-freak-x-silicium-marquetry-watch/' }] }
 };
 /* content.js, loaded before this script, holds everything the owner edits. Whatever it sets replaces the built-in text above; whatever it leaves out, or a file that fails to load, falls back to it */
 const CT = (typeof window !== 'undefined' && window.CONTENT) || {};
@@ -2708,7 +2708,7 @@ if (SNAP) addEventListener('keydown', (e) => {
   if (dir) {
     const activeSc = focus ? fEl : document.querySelector('.panel.railed.live .plate') || document.querySelector('.panel.live');
     if (canScrollBox(activeSc, dir)) { e.preventDefault(); activeSc.scrollBy({ top: dir * (e.key.startsWith('Page') ? activeSc.clientHeight * 0.8 : 72), behavior: reduce ? 'instant' : 'smooth' }); return; }
-    e.preventDefault(); if (!menuBack()) wheelStep(dir); return;
+    e.preventDefault(); if (jump) return; if (!menuBack()) wheelStep(dir); return;
   }
   if (e.key === 'Home') { e.preventDefault(); jumpTo(0); }
   else if (e.key === 'End') { e.preventDefault(); jumpTo(N - 1); }
@@ -2751,8 +2751,12 @@ function jumpTo(i, then) { caught[i] = true; sPrev = i; workHold = null; if (typ
   }
   const top = SNAP ? PITCH * stopOf(i) : total() * i / (N - 1);
   if (reduce) { window.scrollTo(0, top); cur = i; if (then) then(); return; }
-  const to = Object.assign({}, K[i], { bg: BG[i] }); to.ry = to.ry + 360 * Math.round((lastPose.ry - to.ry) / 360);
-  jump = { from: lastPose, to, i, c0: cur, t: 0, then, far: Math.abs(i - cur), duration: phone ? 0.65 : null, zA: { fe: zNow.fe, c: zNow.c.slice(), s: zNow.s, r: zNow.r, k: zNow.k }, zB: zsnap(i) };
+  /* the turn the visitor gave the watch becomes part of where the flight starts, so the watch always takes the shorter way round to the chapter's pose */
+  const from = Object.assign({}, lastPose);
+  if (!down && i > 1 && i < N - 1) { from.ry += hy * freeNow; if (hp) from.rx += hp * freeNow; heroYaw = hy = heroPitch = hp = 0; }
+  const to = Object.assign({}, K[i], { bg: BG[i] }); to.ry = to.ry + 360 * Math.round((from.ry - to.ry) / 360);
+  const c0 = jump && jump.cv != null ? jump.cv : cur;
+  jump = { from, to, i, c0, t: 0, then, far: Math.abs(i - c0), duration: phone ? 0.65 : null, zA: { fe: zNow.fe, c: zNow.c.slice(), s: zNow.s, r: zNow.r, k: zNow.k }, zB: zsnap(i) };
   if (!phone) window.scrollTo({ top, behavior: 'instant' }); cur = i;
 }
 /* the strap display's test pages (window.STRAPSKIP): no unboxing, and the page opens on the Strap chapter. Without the flag nothing here changes */
@@ -3138,6 +3142,7 @@ const focusAmount = (cv) => cv < S0 ? zin((cv - CD - 0.04) / 0.92) : cv <= S0 + 
 
 
 /* ---------- drag: free spin on the first screen, a nudge elsewhere ---------- */
+let freeNow = 1, swayS = 1;   // the drag's current weight on the pose, and the eased idle sway
 let heroYaw = 0, heroPitch = 0, hy = 0, hp = 0, tx = 0, ty = 0, dragX = 0, dragY = 0, down = null;
 const wv = new THREE.Vector3(); let touchHold = false;
 function onWatch(e) { const r = canvas.getBoundingClientRect(), px = (v) => { v.project(camera); return [r.left + (v.x * 0.5 + 0.5) * r.width, r.top + (0.5 - v.y * 0.5) * r.height]; }; root.getWorldPosition(wv); const z = wv.z, x0 = wv.x, y0 = wv.y, c = px(wv), ed = px(wv.set(x0 + 21 * root.scale.x, y0, z)); return Math.hypot(e.clientX - c[0], e.clientY - c[1]) < Math.abs(ed[0] - c[0]); }
@@ -4137,7 +4142,7 @@ async function frame(now) {
   let P = poseAt(cur), cv = cur, je = 1;
   if (jump) { if (jump.hold != null) jump.t = jump.hold; else jump.t += motionDt / (jump.duration || lerp(0.9, 1.5, clamp(jump.far / 5, 0, 1))); const x = clamp(jump.t, 0, 1); je = x * x * x * (x * (x * 6 - 15) + 10); const A = jump.from, B = jump.to;
     P = { rx: lerp(A.rx, B.rx, je), ry: lerp(A.ry, B.ry, je), rz: lerp(A.rz, B.rz, je), sc: lerp(A.sc, B.sc, je) * (1 - 0.1 * Math.sin(Math.PI * je) * clamp(jump.far / 3, 0, 1)), sy: lerp(A.sy, B.sy, je), f: mix(A.f, B.f, je), z: mix(A.z, B.z, je), o: mix(A.o, B.o, je), bg: mix(A.bg, B.bg, je), pe: jump.i };
-    cv = lerp(jump.c0, jump.i, je); if (x >= 1) { const th = jump.then; jump = null; cur = Math.round(cv); if (th) th(); } }
+    cv = lerp(jump.c0, jump.i, je); jump.cv = cv; if (x >= 1) { const th = jump.then; jump = null; cur = Math.round(cv); if (th) th(); } }
   lastPose = P; const pe = P.pe, act = Math.round(pe);
   if (act === CD) document.querySelectorAll('.wfilm img[data-src]').forEach(image => {
     image.src = image.dataset.src;
@@ -4157,10 +4162,14 @@ async function frame(now) {
   if (sk !== focus) { if (sk) enterStop(sk); else leaveStop(); }
   zNow.fe = fe; zNow.c = FZ.c.slice(); zNow.s = FZ.s; zNow.r = FZ.r; zNow.k = sk;
   const setW = clamp(cv * 1.4, 0, 1); mechanism(setW * setW * (3 - 2 * setW));
-  const fW = (c) => Math.max(1 - clamp((c - 1.25) * 2.4, 0, 1), clamp((c - (N - 1.42)) * 2.4, 0, 1)), heroW = 1 - clamp(cv * 2.4, 0, 1), freeW = jump ? lerp(fW(jump.c0), fW(jump.i), je) : fW(cv);   // the first and last screens both let go of the watch
-  if (!down) { tx *= 0.93; ty *= 0.93; if (freeW < 0.02 && !jump) { heroYaw = ((heroYaw + 180) % 360 + 360) % 360 - 180; } }
+  const fW = (c) => Math.max(1 - sSmooth((c - 1.2) / 0.55), sSmooth((c - (N - 1.5)) / 0.5)), heroW = 1 - clamp(cv * 2.4, 0, 1), freeW = jump ? lerp(fW(jump.c0), fW(jump.i), je) : fW(cv);   // the first and last screens both let go of the watch
+  freeNow = freeW;
+  /* whole turns the visitor spun in are dropped while they can't be seen (fully free or fully hidden), so leaving Home or Experience never unwinds several turns at once */
+  if (!down) { tx *= 0.93; ty *= 0.93; if (freeW > 0.999 || freeW < 0.001) { const k = 360 * Math.round(hy / 360); if (k) { hy -= k; heroYaw -= k; } } }
   dragX += (tx - dragX) * 0.2; dragY += (ty - dragY) * 0.2; hy += (heroYaw - hy) * 0.18; hp += (heroPitch - hp) * 0.18;
-  const s = now / 1000, sway = snap || mobileViewport.matches ? 0 : (act === 0 || act === N - 1) ? 1 : (act === CB || act === 1 ? 1 : 0.3) * (1 - fe) * (1 - 0.8 * cz);
+  const swayT = snap || mobileViewport.matches ? 0 : (act === 0 || act === N - 1) ? 1 : (act === CB || act === 1 ? 1 : 0.3) * (1 - fe) * (1 - 0.8 * cz);
+  swayS = snap || mobileViewport.matches ? 0 : swayS + (swayT - swayS) * (1 - Math.exp(-dt * 3));   // the idle sway eases between chapters instead of switching in one frame
+  const s = now / 1000, sway = swayS;
   if (BOX_ENABLED && W > 800 && !pillowReady) ensurePillow();
   const mob = W <= 800, visH = 2 * camera.position.z * Math.tan(rad(camera.fov / 2)), visW = visH * camera.aspect;
   let mH = 0, mobileCenter = 0;
@@ -4228,7 +4237,7 @@ async function frame(now) {
   if (first && !mob) {
     await bootYield('Winding the movement…');
     const hidden = [], textures = new Set();
-    (BOX_ENABLED ? [gMov, gBin, gBox, boxShadow, snow, gBuckle] : [gMov, snow, gBuckle]).forEach((object) => { if (object && !object.visible) { object.visible = true; hidden.push(object); } });
+    (BOX_ENABLED ? [gMov, gBin, gBox, boxShadow, snow, gBuckle, filmBg] : [gMov, snow, gBuckle, filmBg]).forEach((object) => { if (object && !object.visible) { object.visible = true; hidden.push(object); } });
     try {
       await renderer.compileAsync(scene, camera);
       scene.traverse((object) => { const materials = object.material ? (Array.isArray(object.material) ? object.material : [object.material]) : [];

@@ -29,6 +29,7 @@ function fixture() {
     SNAP: true, mobileViewport: { matches: true }, track: { style: {} },
     marks: Array.from({ length: 8 }, () => ({ style: {} })), N: 8,
     cur: 5, jump: null, caught: [], sPrev: 0, lockOff: false,
+    down: null, hy: 0, hp: 0, heroYaw: 0, heroPitch: 0, freeNow: 1,
     STOP: ['moon', 'sec', 'date'], WORK0: ['moon', 'sec', 'date'],
     focus: null, CD: 2, reduce: true, SLAST: 7, workHold: null,
     stopOf: c => c,
@@ -128,7 +129,7 @@ test('phone section changes animate from the current pose without scrolling the 
   s.jumpTo(2);
   assert.equal(s.mobileChapter,2);
   assert.equal(s.jump.duration,.65);
-  assert.equal(s.jump.from,s.lastPose);
+  assert.equal(s.jump.from.ry,s.lastPose.ry); assert.equal(s.jump.from.sy,s.lastPose.sy);
   assert.equal(s.jump.to.sy,16);
   assert.equal(sheets[2].scrollTop,0);
   assert.deepEqual(scrolls,[]);
@@ -138,5 +139,11 @@ test('phone section changes animate from the current pose without scrolling the 
   assert.equal(s.mobileChapter,6);
   assert.equal(s.jump.from.ry,40);
   assert.equal(s.jump.to.ry,180);
+  // A spun-in drag becomes part of the starting pose, and the flight takes the shorter way round.
+  s.jump = null; s.lastPose = {ry:0,sy:0}; s.hy = s.heroYaw = 1800 + 170; s.freeNow = 1;
+  s.jumpTo(2);
+  assert.equal(s.jump.from.ry,1970);
+  assert.equal(s.jump.to.ry - s.jump.from.ry,-170);
+  assert.equal(s.hy,0); assert.equal(s.heroYaw,0);
   assert.deepEqual(scrolls,[]);
 });

@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="script" href="./bundle.20261123-hints.js?v=18" fetchpriority="high" media="(max-width:800px)">
+<link rel="preload" as="script" href="./bundle.20261123-hints.js?v=19" fetchpriority="high" media="(max-width:800px)">
 <link rel="preload" as="fetch" href="./textures/straps/manifest.json" crossorigin media="(max-width:800px)">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@600&display=swap">
 <style>
@@ -360,9 +360,10 @@ body.intro #cue,body.focused #cue,body.zoomed #cue,#cue.off{opacity:0;pointer-ev
 .loupe-pusher svg{width:42%;height:42%;display:block}
 .loupe-pusher.left{left:14.65%;top:85.35%;transform:translate(-50%,-50%)}
 .loupe-pusher.right{left:85.35%;top:85.35%;transform:translate(-50%,-50%)}
-/* the speed pusher sits inside the window above 6 o'clock, clear of the scrub ring */
-.loupe-pusher.bottom{left:50%;top:83%;transform:translate(-50%,-50%);width:auto;min-width:clamp(40px,calc(var(--lrx,120px) * .3),52px);height:clamp(24px,calc(var(--lrx,120px) * .16),30px);padding:0 9px;border-radius:999px;font:600 clamp(9px,calc(var(--lrx,120px) * .062),11px)/1 'JetBrains Mono',monospace;letter-spacing:.04em;font-variant-numeric:tabular-nums}
+/* the speed pusher hangs just outside the metal collar at 6 o'clock, clear of the scrub ring; when the screen has no room below the circle it tucks inside the window instead */
+.loupe-pusher.bottom{left:50%;top:calc(50% + var(--lry,120px) * 1.14 + 18px);transform:translate(-50%,-50%);width:auto;min-width:clamp(40px,calc(var(--lrx,120px) * .3),52px);height:clamp(24px,calc(var(--lrx,120px) * .16),30px);padding:0 9px;border-radius:999px;font:600 clamp(9px,calc(var(--lrx,120px) * .062),11px)/1 'JetBrains Mono',monospace;letter-spacing:.04em;font-variant-numeric:tabular-nums}
 .loupe-pusher.bottom::after{inset:-6px}
+#loupe-ui.speed-in .loupe-pusher.bottom{top:83%}
 #loupe-speed.fast{background:rgba(220,184,114,.24);border-color:#f0cf8c;color:#f6ddb0}
 #loupe-ui.on .loupe-pusher{pointer-events:auto}
 .loupe-pusher:hover,.loupe-pusher:focus-visible{transform:translate(-50%,-50%) scale(1.09);border-color:#f0cf8c;color:var(--brass);outline:none}
@@ -902,7 +903,7 @@ try { history.scrollRestoration = 'manual'; } catch (e) {} try { scrollTo(0, 0);
 })();
 </script>
 <script defer src="./content.js"></script>
-<script defer src="./bundle.20261123-hints.js?v=18"></script>
+<script defer src="./bundle.20261123-hints.js?v=19"></script>
 
 <script>
 /* A native disclosure keeps keyboard and touch behavior independent of WebGL. */

@@ -4126,7 +4126,7 @@ function throwBox(vx, vy, w) { if (boxS.mode === 'gone' || boxS.mode === 'intro'
 /* ---------- frame ---------- */
 let W = 0, H = 0, last = performance.now(); const v = new THREE.Vector3(), e = new THREE.Euler();
 let prCap = 2, slowN = 0, fastN = 0;
-['wheel', 'pointerdown', 'pointermove', 'keydown', 'touchstart', 'scroll'].forEach((ev) => addEventListener(ev, () => { window.__act = performance.now(); }, { passive: true, capture: true }));
+['wheel', 'pointerdown', 'pointermove', 'keydown', 'touchstart', 'scroll'].forEach((ev) => addEventListener(ev, () => { window.__act = performance.now(); if (ev !== 'pointermove') window.__actK = window.__act; }, { passive: true, capture: true }));   // __actK leaves out a mouse merely passing over
 /* keep it smooth: if frames run long, render at a slightly lower resolution; nobody sees the difference in motion, everybody feels the stutter */
 function pace(raw) { if (mobileViewport.matches || snap || document.hidden || raw > 0.25) return; if (raw > 1 / 45) { slowN++; fastN = 0; } else { fastN++; if (fastN > 20) slowN = 0; } if (slowN > 24 && prCap > 1) { prCap = Math.max(1, prCap - 0.25); slowN = 0; W = -1; } }
 let sizeH = 0, sizeAt = 0;
@@ -4327,7 +4327,7 @@ async function frame(now) {
   $('hint').style.opacity = cv < 0.3 && !intro.on ? 1 : 0;
   scrim.style.opacity = fe; renderer.toneMappingExposure = 1 - 0.36 * fe;
   if (fe > 0.01) { const px = H / visH, rr = FZ.r * sc * px; spot.style.setProperty('--sx', ((cx / visW + 0.5) * W) + 'px'); spot.style.setProperty('--sy', ((0.5 - cy / visH) * H) + 'px'); spot.style.setProperty('--sr', rr + 'px'); } spot.style.opacity = fe;
-  if (!first && !intro.on) dressPump(clamp(dt, 0.004, 1 / 60) * 1000 * (jump || down || performance.now() - (window.__act || 0) < 250 ? 0.2 : 0.5));   // bake the straps not yet seen a little each frame: half a frame when all is still, a fifth while anything moves
+  if (!first && !intro.on) dressPump(clamp(dt, 0.004, 1 / 60) * 1000 * (jump || down || performance.now() - (window.__actK || 0) < 250 ? 0.2 : 0.5));   // bake the straps not yet seen a little each frame: half a frame when all is still or the mouse is only passing over, a fifth while scrolling, dragging or jumping
   if (first) {
     first = false;
     // A real rendered frame, followed by a paint opportunity, is the only success signal.

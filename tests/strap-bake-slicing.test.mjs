@@ -19,7 +19,7 @@ test('a strap is dressed all at once at the end, and on-demand dressing finishes
 });
 
 test('background baking runs from the frame loop on a per-frame budget, not as whole-strap stalls', () => {
-  assert.match(source, /if \(!first && !intro\.on\) dressPump\(clamp\(dt, 0\.004, 1 \/ 60\) \* 1000 \* \(jump \|\| down \|\| performance\.now\(\) - \(window\.__act \|\| 0\) < 250 \? 0\.2 : 0\.5\)\);/);
+  assert.match(source, /if \(!first && !intro\.on\) dressPump\(clamp\(dt, 0\.004, 1 \/ 60\) \* 1000 \* \(jump \|\| down \|\| performance\.now\(\) - \(window\.__actK \|\| 0\) < 250 \? 0\.2 : 0\.5\)\);/);
   assert.doesNotMatch(source, /vis <= 0\.3 && !intro\.on && !jump && railDressAt >= 0/);
   assert.doesNotMatch(source, /if \(st\) \{ dress\(st\); idle\(next\); \}/);
 });

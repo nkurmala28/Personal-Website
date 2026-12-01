@@ -2626,7 +2626,8 @@ addEventListener('pointerdown', audioOn, { passive: true });
 const sndBtn = $('snd'), volEl = $('vol'); let lastVol = 50;
 // Leave AudioContext unopened until a visitor explicitly enables phone audio.
 if (muted) { volEl.value = 0; sndBtn.dataset.lv = 0; sndBtn.setAttribute('aria-label', 'Sound off'); sndBtn.setAttribute('aria-pressed', 'false'); }
-const setVol = () => { vol = volEl.value / 100; muted = vol < 0.005; if (master) master.gain.value = vol * 0.7; sndBtn.dataset.lv = muted ? 0 : vol < 0.5 ? 1 : 2; sndBtn.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on'); sndBtn.setAttribute('aria-pressed', !muted); if (!muted) audioOn(); if (muted && typeof FILM !== 'undefined' && FILM.sound && !FILM.open) { FILM.sound = false; if (typeof filmV !== 'undefined') filmV.muted = true; if (typeof filmSoundPaint === 'function') filmSoundPaint(); } if (typeof syncDeckAudio === 'function') syncDeckAudio(); };
+const setVol = () => { const wasMuted = muted; vol = volEl.value / 100; muted = vol < 0.005; if (master) master.gain.value = vol * 0.7; if (typeof filmVolApply === 'function') filmVolApply(); sndBtn.dataset.lv = muted ? 0 : vol < 0.5 ? 1 : 2; sndBtn.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on'); sndBtn.setAttribute('aria-pressed', !muted); if (!muted) audioOn(); if (muted && typeof FILM !== 'undefined' && FILM.sound && !FILM.open) { FILM.sound = false; if (typeof filmV !== 'undefined') filmV.muted = true; if (typeof filmSoundPaint === 'function') filmSoundPaint(); } if (wasMuted && !muted && typeof FILM !== 'undefined' && FILM.it && !FILM.sound && !FILM.open && !mobileViewport.matches) { FILM.sound = true; filmV.muted = false; filmSoundPaint(); }   // turning the site back on brings the film's sound back too
+  if (typeof syncDeckAudio === 'function') syncDeckAudio(); };
 sndBtn.onclick = () => { if (muted) volEl.value = lastVol || 50; else { lastVol = +volEl.value; volEl.value = 0; } setVol(); };
 volEl.oninput = setVol;
 
@@ -2810,9 +2811,9 @@ document.querySelectorAll('#focus .stops [data-stop]').forEach((b) => { const k 
    aperture a GPU shader frames the video rock-steady at 58% Max Fit, softly feathering top/bottom into a live color-matched
    ambient wash (zero black borders). Clicking the circle pauses/resumes; 7:30 brass pusher toggles sound (default ON);
    4:30 brass pusher floats a 16:9 rectangle over the left half on desktop (keeping copy readable on the right) or fullscreen on mobile. */
-const FILM = { it: null, src: '', a: 0, ready: false, held: false, open: false, sound: true, asp: 16 / 9, dur: 0, poster: null, zoom: 0.58, ambAt: 0, capKey: '', scrub: false, scrubFrac: 0, hoverFrac: -1, pending: false, wait: 0, circle: { cx: 0, cy: 0, rx: 1, ry: 1 } };
+const FILM = { it: null, src: '', a: 0, ready: false, held: false, open: false, sound: true, asp: 16 / 9, dur: 0, poster: null, zoom: 0.58, ambAt: 0, capKey: '', scrub: false, scrubFrac: 0, hoverFrac: -1, pending: false, wait: 0, level: 0.5, circle: { cx: 0, cy: 0, rx: 1, ry: 1 } };
 const filmV = $('th-v'), thEl = $('theater'), thBox = $('th-box');
-const loupeEl = $('loupe-ui'), loupeSweep = $('loupe-sweep'), loupeCap = $('loupe-cap'), loupeMute = $('loupe-mute'), loupeExp = $('loupe-exp'), loupeSpeed = $('loupe-speed'), loupeScrub = $('loupe-scrub'), loupeKnob = $('loupe-knob');
+const loupeEl = $('loupe-ui'), loupeSweep = $('loupe-sweep'), loupeCap = $('loupe-cap'), loupeMute = $('loupe-mute'), loupeVol = $('loupe-vol'), loupeExp = $('loupe-exp'), loupeSpeed = $('loupe-speed'), loupeScrub = $('loupe-scrub'), loupeKnob = $('loupe-knob');
 const LOUPE_CIRC = 305.36;
 const filmTex = new THREE.VideoTexture(filmV); filmTex.minFilter = THREE.LinearFilter; filmTex.magFilter = THREE.LinearFilter; filmTex.generateMipmaps = false;
 const filmPosterCv = document.createElement('canvas'); filmPosterCv.width = filmPosterCv.height = 2;
@@ -2886,7 +2887,12 @@ function filmPosterDraw(im) {
   gp.drawImage(im, 0, 0, filmPosterCv.width, filmPosterCv.height);
   filmPosterTex.needsUpdate = true; filmAmbDraw(im); wakeMobileFrames();
 }
+/* the film's loudness: its own level (the Loupe slider, 50% to start) under the site volume up top. The site slider's default is unity for the film,
+   lower values turn it down too, and muting the site mutes it. Phones keep the hardware buttons (iOS ignores element volume) */
+function filmVolApply() { const g = mobileViewport.matches || muted ? 1 : Math.min(1, vol * 2); try { filmV.volume = clamp(FILM.level * g, 0, 1); } catch (e) {} }
 function filmSoundPaint() {
+  if (loupeVol) { const v = String(FILM.sound ? Math.round(FILM.level * 100) : 0); if (loupeVol.value !== v) loupeVol.value = v; }
+  filmVolApply();
   if (loupeMute) {
     loupeMute.setAttribute('aria-pressed', String(FILM.sound));
     loupeMute.setAttribute('aria-label', FILM.sound ? 'Mute demo video' : 'Unmute demo video');
@@ -2937,7 +2943,7 @@ function filmFor(it) { if (it) fEl.dataset.film = '1'; else delete fEl.dataset.f
   if (!it) { filmDisarm(); if (FILM.it) { FILM.it = null; FILM.held = false; FILM.scrub = false; FILM.hoverFrac = -1; filmV.muted = true; if (FILM.open) theaterClose(true); filmV.pause(); filmPausePaint(); wakeMobileFrames(); } if (loupeEl) { loupeEl.style.opacity = '0'; loupeEl.classList.remove('on', 'paused', 'scrubbing', 'scrub-hover'); loupeEl.setAttribute('aria-hidden', 'true'); } return; }
   if (FILM.it === it) return;
   if (FILM.open) theaterClose(true);
-  FILM.it = it; FILM.held = false; FILM.sound = true; FILM.scrub = false; FILM.hoverFrac = -1; FILM.capKey = ''; filmSoundPaint(); filmPausePaint();
+  FILM.it = it; FILM.held = false; FILM.sound = mobileViewport.matches || !muted; FILM.scrub = false; FILM.hoverFrac = -1; FILM.capKey = ''; filmSoundPaint(); filmPausePaint();
   const src = !mobileViewport.matches && it.videoHD ? it.videoHD : it.video;
   if (FILM.src !== src) { FILM.src = src; FILM.ready = false; FILM.dur = 0; FILM.poster = null; filmV.pause(); filmV.muted = false; filmV.loop = true; filmV.controls = false; filmV.preload = 'auto'; if (it.poster) filmV.poster = it.poster; else filmV.removeAttribute('poster'); filmV.src = src; filmV.load();
     if (it.poster) { const im = new Image(); im.onload = () => { if (FILM.src === src) { FILM.poster = im; if (!FILM.dur) FILM.asp = im.naturalWidth / im.naturalHeight; filmPosterDraw(im); } }; im.src = it.poster; } }
@@ -2948,11 +2954,17 @@ filmV.addEventListener('pause', () => { filmPausePaint(); wakeMobileFrames(); })
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!FILM.open) filmV.pause(); } else filmPlay(); });
 if (loupeMute) loupeMute.addEventListener('click', (e) => {
   e.stopPropagation(); if (!FILM.it || FILM.open) return;
-  audioOn(); FILM.sound = !FILM.sound; filmV.muted = !FILM.sound;
+  audioOn(); FILM.sound = !FILM.sound; filmV.muted = !FILM.sound; if (FILM.sound && FILM.level < 0.02) FILM.level = 0.5;
   if (FILM.sound && (FILM.held || filmV.paused)) { FILM.held = false; filmDisarm(); const q = filmV.play(); if (q && q.catch) q.catch(() => {}); }
   filmSoundPaint(); filmPausePaint(); wakeMobileFrames();
 });
 if (loupeExp) loupeExp.addEventListener('click', (e) => { e.stopPropagation(); theaterOpen(); });
+if (loupeVol) { ['pointerdown', 'click', 'wheel'].forEach((ev) => loupeVol.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+  loupeVol.addEventListener('input', () => { if (!FILM.it || FILM.open) return;
+    const v = loupeVol.value / 100, was = FILM.sound;
+    if (v < 0.02) { FILM.sound = false; filmV.muted = true; }
+    else { FILM.level = v; FILM.sound = true; filmV.muted = false; audioOn(); if (!was && (FILM.held || filmV.paused)) { FILM.held = false; filmDisarm(); const q = filmV.play(); if (q && q.catch) q.catch(() => {}); } }
+    filmSoundPaint(); filmPausePaint(); wakeMobileFrames(); }); }
 /* the speed pusher steps 1x -> 1.25x -> 1.5x -> 2x and back; the choice carries over to the next project and the expanded view */
 const FILM_RATES = [1, 1.25, 1.5, 2];
 let filmRateI = 0;   // the one source of truth for the speed; the video element only ever follows it

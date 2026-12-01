@@ -71,6 +71,11 @@ test('project films wait 0.8 s before autoplaying, the ring has one scrub handle
   assert.match(html, /#loupe-ui\.speed-in \.loupe-pusher\.bottom\{top:83%\}/);
   assert.match(source, /classList\.toggle\('speed-in', c\.cy \+ c\.ry \* 1\.14 \+ 46 > innerHeight\)/);
   assert.match(source, /const FILM_RATES = \[1, 1\.25, 1\.5, 2\];/);
+  assert.match(html, /<div id="loupe-volw"><button id="loupe-mute"[\s\S]*?<input id="loupe-vol" type="range" min="0" max="100" step="1" value="50"/);
+  assert.match(source, /level: 0\.5,/);
+  assert.match(source, /function filmVolApply\(\) \{ const g = mobileViewport\.matches \|\| muted \? 1 : Math\.min\(1, vol \* 2\);/);
+  assert.match(source, /muted = vol < 0\.005; if \(master\) master\.gain\.value = vol \* 0\.7; if \(typeof filmVolApply === 'function'\) filmVolApply\(\);/);
+  assert.match(source, /FILM\.sound = mobileViewport\.matches \|\| !muted;/);
   assert.match(source, /filmRateI = \(filmRateI \+ 1\) % FILM_RATES\.length;/);
   assert.doesNotMatch(source, /defaultPlaybackRate = filmV\.playbackRate/);
 });

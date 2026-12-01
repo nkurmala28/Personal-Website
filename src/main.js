@@ -1405,21 +1405,23 @@ const sLat = (() => { const r = prng(9), t = new Float32Array(65536); for (let i
 const sNoise = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), x0 = xi & 255, x1 = (xi + 1) & 255, y0 = (yi & 255) << 8, y1 = ((yi + 1) & 255) << 8, a = sLat[x0 + y0], b = sLat[x1 + y0], c = sLat[x0 + y1], d = sLat[x1 + y1]; return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
 const sFbm = (x, y, o) => { let s = 0, a = 0.5, n = 0; for (let i = 0; i < o; i++) { s += a * sNoise(x, y); n += a; x = x * 2.03 + 17.1; y = y * 2.03 + 9.7; a *= 0.5; } return s / n; };
 /* leather grain as a tile of cells: e is 0 on the fine creases between cells, f the distance to the cell's pore, v one value per cell */
-function grainTile(cell, sd) { const N = 256, n = Math.round(N / cell), r = prng(sd), px = new Float32Array(n * n), py = new Float32Array(n * n), pv = new Float32Array(n * n), e = new Float32Array(N * N), f = new Float32Array(N * N), v = new Float32Array(N * N);
+const runG = (g) => { let r; do r = g.next(); while (!r.done); return r.value; };   // runs a baking generator to the end in one go
+const grainMemo = {}, grainTile = (cell, sd) => runG(grainTileG(cell, sd));   // the grain is the same for every piece that asks for it, so it is worked out once
+function* grainTileG(cell, sd) { const key = cell + ',' + sd; if (grainMemo[key]) return grainMemo[key]; const N = 256, n = Math.round(N / cell), r = prng(sd), px = new Float32Array(n * n), py = new Float32Array(n * n), pv = new Float32Array(n * n), e = new Float32Array(N * N), f = new Float32Array(N * N), v = new Float32Array(N * N);
   for (let i = 0; i < n * n; i++) { px[i] = r(); py[i] = r(); pv[i] = r(); }
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const gx = x * n / N, gy = y * n / N, ix = Math.floor(gx), iy = Math.floor(gy); let f1 = 9, f2 = 9, id = 0;
+  for (let y = 0; y < N; y++) { if (!(y & 31)) yield; for (let x = 0; x < N; x++) { const gx = x * n / N, gy = y * n / N, ix = Math.floor(gx), iy = Math.floor(gy); let f1 = 9, f2 = 9, id = 0;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const jx = ix + dx, jy = iy + dy, k = ((jx % n + n) % n) + ((jy % n + n) % n) * n, d = Math.hypot(jx + px[k] - gx, jy + py[k] - gy); if (d < f1) { f2 = f1; f1 = d; id = k; } else if (d < f2) f2 = d; }
-    const i = y * N + x; e[i] = f2 - f1; f[i] = f1; v[i] = pv[id]; }
-  return { e, f, v }; }
-function strapBake(H, tile, fill, draw) {
+    const i = y * N + x; e[i] = f2 - f1; f[i] = f1; v[i] = pv[id]; } }
+  return (grainMemo[key] = { e, f, v }); }
+function* strapBake(H, tile, fill, draw) {   // a generator: it yields every few rows so a strap can be baked a slice per frame (runG bakes it in one go)
   const W = 512, n = W * H, h = new Float32Array(n), mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
   const cC = mk(), gC = cC.getContext('2d'), iC = gC.createImageData(W, H), cR = mk(), gR = cR.getContext('2d'), iR = gR.createImageData(W, H), cF = mk(), gF = cF.getContext('2d', { willReadFrequently: true });
-  fill(h, iC.data, iR.data, W, H); gC.putImageData(iC, 0, 0); gR.putImageData(iR, 0, 0);
-  if (draw) { gF.fillStyle = '#808080'; gF.fillRect(0, 0, W, H); draw(gC, gF, gR, W, H); const f = gF.getImageData(0, 0, W, H).data; for (let i = 0; i < n; i++) h[i] += (f[i * 4] - 128) * 0.0016; }   // drawn height: 128 is level, one step is 1.6 microns
+  yield* fill(h, iC.data, iR.data, W, H); yield; gC.putImageData(iC, 0, 0); gR.putImageData(iR, 0, 0); yield;
+  if (draw) { gF.fillStyle = '#808080'; gF.fillRect(0, 0, W, H); draw(gC, gF, gR, W, H); yield; const f = gF.getImageData(0, 0, W, H).data; for (let i = 0; i < n; i++) h[i] += (f[i * 4] - 128) * 0.0016; }   // drawn height: 128 is level, one step is 1.6 microns
   const cN = mk(), gN = cN.getContext('2d'), iN = gN.createImageData(W, H), d = iN.data;
-  for (let y = 0; y < H; y++) { const ya = tile ? (y + H - 1) % H : Math.max(0, y - 1), yb = tile ? (y + 1) % H : Math.min(H - 1, y + 1);
+  for (let y = 0; y < H; y++) { if (!(y & 31)) yield; const ya = tile ? (y + H - 1) % H : Math.max(0, y - 1), yb = tile ? (y + 1) % H : Math.min(H - 1, y + 1);
     for (let x = 0; x < W; x++) { const xa = Math.max(0, x - 1), xb = Math.min(W - 1, x + 1), dx = (h[y * W + xb] - h[y * W + xa]) * SPX * 0.5, dy = (h[yb * W + x] - h[ya * W + x]) * SPX * 0.5, l = 127.5 / Math.hypot(dx, dy, 1), j = (y * W + x) * 4; d[j] = 127.5 - dx * l; d[j + 1] = 127.5 - dy * l; d[j + 2] = 127.5 + l; d[j + 3] = 255; } }
-  gN.putImageData(iN, 0, 0);
+  yield; gN.putImageData(iN, 0, 0); yield;
   const T = (c, data) => { const t = new THREE.CanvasTexture(c); t.colorSpace = data ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = tile ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.repeat.set(1, W / H); return t; };
   return { map: T(cC), normalMap: T(cN, true), roughnessMap: T(cR, true) };
 }
@@ -1453,52 +1455,52 @@ function sScratch(gC, gR, H, n, sd, tone) { const r = prng(sd); for (let i = 0; 
 /* buckle holes: punched ovals, 1.8 across by 2.2 along, their rims pressed in and burnished dark. The texture is drawn for a 19.7 mm strap and squeezed onto the 16 mm tail */
 const sHoles = (gC, gF, gR, list, lin) => list.forEach((mm) => { const y = mm * SPX, rx = 0.9 * SPX * 19.7 / 16, ry = 1.1 * SPX; [[gF, 'rgba(0,0,0,.4)', 1.4], [gF, '#000', 1], [gC, 'rgba(0,0,0,.3)', 1.35], [gC, lin ? '#160f08' : '#03050a', 1], [gR, '#f4f4f4', 1]].forEach(([g, c, k]) => { g.fillStyle = c; g.beginPath(); g.ellipse(256, y, rx * k, ry * k, 0, 0, TAU); g.fill(); }); });
 /* leather: fine grain and pores, tone that wanders, pull-up where the padding is rubbed, burnished dark at the edges and at the lug, creased where it bends */
-function leatherMaps(o) { const T = grainTile(o.cell, o.sd);
-  return strapBake(o.H || 1024, false, (h, C, R, W, H) => { const n = W * H, L = new Float32Array(n), wr = new Float32Array(n), ro = new Float32Array(n);
+function* leatherMaps(o) { const T = yield* grainTileG(o.cell, o.sd);
+  return yield* strapBake(o.H || 1024, false, function* (h, C, R, W, H) { const n = W * H, L = new Float32Array(n), wr = new Float32Array(n), ro = new Float32Array(n);
     const cr = new Float32Array(W); if (o.crown) for (let x = 0; x < W; x++) { const d = x / SPX - 9.85; cr[x] = o.crown * Math.exp(-d * d / 14); }
     const Q = W >> 2, b1 = new Float32Array(Q), b2 = new Float32Array(Q), bx = new Float32Array(Q), by = new Float32Array(Q);   // the slow-moving terms are worked out once per 4 x 4 block
-    for (let y = 0; y < H; y++) { const lug = Math.exp(-y / SPX / 2.4); if (!(y & 3)) for (let q = 0; q < Q; q++) { const x = q * 4 + 2; b1[q] = sFbm(x / 64, y / 64, 2); b2[q] = sFbm(x / 190 + 40, y / 190, 2); bx[q] = 6 * (sNoise(x / 26, y / 26) - 0.5); by[q] = 6 * (sNoise(x / 26 + 31, y / 26 + 7) - 0.5); }
+    for (let y = 0; y < H; y++) { if (!(y & 7)) yield; const lug = Math.exp(-y / SPX / 2.4); if (!(y & 3)) for (let q = 0; q < Q; q++) { const x = q * 4 + 2; b1[q] = sFbm(x / 64, y / 64, 2); b2[q] = sFbm(x / 190 + 40, y / 190, 2); bx[q] = 6 * (sNoise(x / 26, y / 26) - 0.5); by[q] = 6 * (sNoise(x / 26 + 31, y / 26 + 7) - 0.5); }
       for (let x = 0; x < W; x++) { const i = y * W + x, q = x >> 2, xm = x / SPX, e = Math.min(xm, 19.7 - xm), ti = ((x + bx[q]) & 255) + (((y + by[q]) & 255) << 8);
       const val = (1 - sSmooth(T.e[ti] / o.gw)) * sSmooth(sNoise(x / 11 + 3, y / 11 + 8) * 2.6 - 0.75), dome = 1 - Math.min(1, T.f[ti] * T.f[ti] * 3), pore = T.f[ti] < 0.17 && T.v[ti] > 0.45 ? o.pore : 0, n1 = b1[q], n2 = b2[q], mic = sLat[(x * 3 + y * 1021) & 65535] - 0.5, pad = sSmooth((e - 2.4) / 4), edge = 1 - sSmooth(e / 1.7);
       wr[i] = clamp(o.wear * (0.3 + 1.6 * (n2 - 0.5) + 0.45 * pad + 0.8 * (n1 - 0.5) + cr[x] * (0.5 + n1)) * (1 - 0.55 * val), 0, 1);
       L[i] = 1 + o.mottle * (n1 - 0.5) + o.mottle * 0.7 * (n2 - 0.5) - o.edge * edge * edge - o.lug * lug - o.gcol * val - 0.3 * pore + 0.04 * mic;
       h[i] = -o.gh * val + o.gh * 0.5 * dome - 0.035 * pore + 0.004 * mic; ro[i] = o.ro + 0.12 * val - o.shine * wr[i] - 0.1 * lug + 0.06 * mic + 0.06 * (n1 - 0.5); } }
-    sCrease(o.creases, o.sd + 5, h, L, ro, W, H); if (o.growth) sGrowth(o.growth, o.sd + 3, h, L, ro, W, H);
-    for (let i = 0; i < n; i++) { const t = wr[i], l = L[i]; sPut(C, R, i, lerp(o.base[0], o.hi[0], t) * l, lerp(o.base[1], o.hi[1], t) * l, lerp(o.base[2], o.hi[2], t) * l, clamp(ro[i], 0.2, 1)); }
+    yield; sCrease(o.creases, o.sd + 5, h, L, ro, W, H); if (o.growth) sGrowth(o.growth, o.sd + 3, h, L, ro, W, H);
+    for (let i = 0; i < n; i++) { if (!(i & 131071)) yield; const t = wr[i], l = L[i]; sPut(C, R, i, lerp(o.base[0], o.hi[0], t) * l, lerp(o.base[1], o.hi[1], t) * l, lerp(o.base[2], o.hi[2], t) * l, clamp(ro[i], 0.2, 1)); }
   }, (gC, gF, gR, W, H) => {
     if (o.line) [1.05 * SPX, W - 1.05 * SPX].forEach((x) => { [[gF, 'rgba(0,0,0,.2)'], [gC, 'rgba(0,0,0,.16)']].forEach(([g, c]) => { g.fillStyle = c; g.fillRect(x - 1.5, 0, 3, H); }); });   // the creased line a dress strap carries inside its edge
     if (o.foll) sPores(gC, gF, gR, H, o.sd + 13, o.foll[0], o.foll[1]);
     sew(gC, gF, gR, H, o.thread, 0.4, o.shade, o.cross); if (o.holes) sHoles(gC, gF, gR, o.holes); sScratch(gC, gR, H, o.scratches, o.sd + 9, o.tone); }); }
 /* sailcloth: a tight plain weave over padding. Every thread is a little different, which is what still reads when the weave itself is too fine to see */
-function sailMaps(o) { return strapBake(o.H || 1024, false, (h, C, R, W, H) => { const n = W * H, L = new Float32Array(n), ro = new Float32Array(n), P = W / 72; let pn = 0.5;
-    for (let y = 0; y < H; y++) { const lug = Math.exp(-y / SPX / 2.4); for (let x = 0; x < W; x++) { const i = y * W + x, xm = x / SPX, e = Math.min(xm, 19.7 - xm), cx = x / P, cy = y / P, ix = cx | 0, iy = cy | 0, sx = Math.sin(Math.PI * (cx - ix)), sy = Math.sin(Math.PI * (cy - iy)), over = (ix + iy) & 1;
+function sailMaps(o) { return strapBake(o.H || 1024, false, function* (h, C, R, W, H) { const n = W * H, L = new Float32Array(n), ro = new Float32Array(n), P = W / 72; let pn = 0.5;
+    for (let y = 0; y < H; y++) { if (!(y & 7)) yield; const lug = Math.exp(-y / SPX / 2.4); for (let x = 0; x < W; x++) { const i = y * W + x, xm = x / SPX, e = Math.min(xm, 19.7 - xm), cx = x / P, cy = y / P, ix = cx | 0, iy = cy | 0, sx = Math.sin(Math.PI * (cx - ix)), sy = Math.sin(Math.PI * (cy - iy)), over = (ix + iy) & 1;
       const top = over ? sx * (0.5 + 0.5 * sy) : sy * (0.5 + 0.5 * sx), tv = over ? sLat[(ix * 131 + 7) & 65535] : sLat[(iy * 197 + 30011) & 65535], cv = sLat[(ix * 71 + iy * 1237) & 65535], n1 = (x & 3) ? pn : (pn = sFbm(x / 90, y / 90, 2)), pad = sSmooth((e - 2.4) / 4), edge = 1 - sSmooth(e / 1.5);
       L[i] = (0.7 + 0.36 * top) * (1 + 0.22 * (tv - 0.5) + 0.1 * (cv - 0.5) + 0.14 * (n1 - 0.5) + 0.05 * pad * n1) * (1 - 0.16 * edge * edge - 0.1 * lug);
       h[i] = 0.04 * top; ro[i] = 0.9 - 0.2 * top - 0.06 * lug; } }
-    sCrease(o.creases, 61, h, L, ro, W, H);
-    for (let i = 0; i < n; i++) sPut(C, R, i, o.base[0] * L[i], o.base[1] * L[i], o.base[2] * L[i], clamp(ro[i], 0.3, 1));
+    yield; sCrease(o.creases, 61, h, L, ro, W, H);
+    for (let i = 0; i < n; i++) { if (!(i & 131071)) yield; sPut(C, R, i, o.base[0] * L[i], o.base[1] * L[i], o.base[2] * L[i], clamp(ro[i], 0.3, 1)); }
   }, (gC, gF, gR, W, H) => { sew(gC, gF, gR, H, o.thread, 0.4); if (o.holes) { sHoles(gC, gF, gR, o.holes);   // punched hot: the cut threads melt into a narrow, smooth, slightly raised bead round each hole
       o.holes.forEach((mm) => { const y = mm * SPX, rx = 0.9 * SPX * 19.7 / 16, ry = 1.1 * SPX; [[gC, 'rgba(0,0,0,.3)', 1.4, 0.44], [gC, 'rgba(255,255,255,.07)', 1.46, 0.1], [gF, 'rgba(255,255,255,.3)', 1.42, 0.42], [gF, 'rgba(255,255,255,.3)', 1.42, 0.2], [gR, 'rgba(0,0,0,.5)', 1.42, 0.5]].forEach(([g, c, k, lw]) => { g.strokeStyle = c; g.lineWidth = lw * SPX; g.beginPath(); g.ellipse(256, y, rx * k, ry * k, 0, 0, TAU); g.stroke(); }); }); } }); }
 /* recycled bottle webbing for the upcycled dial: a fine herringbone twill of heathered yarn, baked in neutral grey so the strap takes whatever colour the batch came out, with the odd pale fleck of another bottle */
-function petMaps(o) { return strapBake(o.H || 1024, false, (h, C, R, W, H) => { const n = W * H, L = new Float32Array(n), ro = new Float32Array(n), P = W / 60; let pn = 0.5;
-    for (let y = 0; y < H; y++) { const lug = Math.exp(-y / SPX / 2.4); for (let x = 0; x < W; x++) { const i = y * W + x, xm = x / SPX, e = Math.min(xm, 19.7 - xm), cx = x / P, cy = y / P, ix = cx | 0, iy = cy | 0, sx = Math.sin(Math.PI * (cx - ix)), sy = Math.sin(Math.PI * (cy - iy)), band = (ix / 10) | 0, ph = (((band & 1 ? ix : -ix) + iy) % 4 + 4) % 4, over = ph < 2;
+function petMaps(o) { return strapBake(o.H || 1024, false, function* (h, C, R, W, H) { const n = W * H, L = new Float32Array(n), ro = new Float32Array(n), P = W / 60; let pn = 0.5;
+    for (let y = 0; y < H; y++) { if (!(y & 7)) yield; const lug = Math.exp(-y / SPX / 2.4); for (let x = 0; x < W; x++) { const i = y * W + x, xm = x / SPX, e = Math.min(xm, 19.7 - xm), cx = x / P, cy = y / P, ix = cx | 0, iy = cy | 0, sx = Math.sin(Math.PI * (cx - ix)), sy = Math.sin(Math.PI * (cy - iy)), band = (ix / 10) | 0, ph = (((band & 1 ? ix : -ix) + iy) % 4 + 4) % 4, over = ph < 2;
       const top = over ? sx * (0.45 + 0.55 * sy) : sy * (0.45 + 0.55 * sx), tv = over ? sLat[(ix * 131 + 7) & 65535] : sLat[(iy * 197 + 30011) & 65535], cv = sLat[(ix * 71 + iy * 1237) & 65535], fl = sLat[(ix * 53 + iy * 911 + 77) & 65535], n1 = (x & 3) ? pn : (pn = sFbm(x / 110, y / 110, 2)), edge = 1 - sSmooth(e / 1.3), rib = ix % 10 === 0 ? 0.9 : 1;
       L[i] = (0.62 + 0.4 * top) * (over ? 1.04 : 0.88) * rib * (1 + 0.3 * (tv - 0.5) + 0.12 * (cv - 0.5) + 0.12 * (n1 - 0.5)) * (fl > 0.988 ? 1.5 : fl < 0.01 ? 0.7 : 1) * (1 - 0.2 * edge * edge - 0.1 * lug);
       h[i] = 0.05 * top * rib; ro[i] = 0.86 - 0.22 * top - 0.05 * lug; } }
-    sCrease(o.creases || [], 71, h, L, ro, W, H);
-    for (let i = 0; i < n; i++) { const v = clamp(214 * L[i], 0, 255); sPut(C, R, i, v, v, v, clamp(ro[i], 0.3, 1)); }
+    yield; sCrease(o.creases || [], 71, h, L, ro, W, H);
+    for (let i = 0; i < n; i++) { if (!(i & 131071)) yield; const v = clamp(214 * L[i], 0, 255); sPut(C, R, i, v, v, v, clamp(ro[i], 0.3, 1)); }
   }, (gC, gF, gR, W, H) => { sew(gC, gF, gR, H, o.thread, 0.4); if (o.holes) { sHoles(gC, gF, gR, o.holes);
       o.holes.forEach((mm) => { const y = mm * SPX, rx = 0.9 * SPX * 19.7 / 16, ry = 1.1 * SPX; [[gC, 'rgba(0,0,0,.3)', 1.4, 0.44], [gF, 'rgba(255,255,255,.3)', 1.42, 0.42], [gR, 'rgba(0,0,0,.5)', 1.42, 0.5]].forEach(([g, c, k, lw]) => { g.strokeStyle = c; g.lineWidth = lw * SPX; g.beginPath(); g.ellipse(256, y, rx * k, ry * k, 0, 0, TAU); g.stroke(); }); }); } }); }
 /* nylon webbing: ribs across, each one a row of warp ends, the next row set half a step over. Navy / grey / navy with a red pinstripe, woven selvedges */
-function natoMaps() { return strapBake(512, true, (h, C, R, W, H) => { const cols = [[22, 35, 63], [126, 131, 138], [176, 40, 46]], ribs = 44, ends = 62, rh = H / ribs, cw = W / ends;
-    for (let y = 0; y < H; y++) { const ry = y / rh, j = ry | 0, sy = Math.pow(Math.sin(Math.PI * (ry - j)), 0.7), rv = sLat[(j * 613 + 11) & 65535];
+function natoMaps() { return strapBake(512, true, function* (h, C, R, W, H) { const cols = [[22, 35, 63], [126, 131, 138], [176, 40, 46]], ribs = 44, ends = 62, rh = H / ribs, cw = W / ends;
+    for (let y = 0; y < H; y++) { if (!(y & 7)) yield; const ry = y / rh, j = ry | 0, sy = Math.pow(Math.sin(Math.PI * (ry - j)), 0.7), rv = sLat[(j * 613 + 11) & 65535];
       for (let x = 0; x < W; x++) { const cx = x / cw + (j & 1) * 0.5, ix = Math.floor(cx), sx = Math.sin(Math.PI * (cx - ix)), top = sy * (0.6 + 0.4 * sx), en = Math.floor(x / cw * 2), tv = sLat[(en * 389 + 77) & 65535], fz = sLat[(x * 7 + y * 3001) & 65535];
         const u = (en + 0.5) / (ends * 2), xm = x / SPX, sel = 1 - sSmooth(Math.min(xm, 19.7 - xm) / 0.8), c = cols[Math.abs(u - 0.5) < 0.017 ? 2 : Math.abs(u - 0.5) < 0.125 ? 1 : 0];
         const l = (0.58 + 0.52 * top) * (1 + 0.16 * (tv - 0.5) + 0.07 * (rv - 0.5) + 0.12 * (fz - 0.5)) * (1 - 0.22 * sel);
         h[y * W + x] = 0.06 * top * (1 - 0.5 * sel) + 0.035 * sel; sPut(C, R, y * W + x, c[0] * l, c[1] * l, c[2] * l, 0.95 - 0.16 * top - 0.18 * sel); } } }); }
 /* the lining: tan nubuck with the seam coming through, darkened where it sits on the wrist, and a maker's stamp pressed in */
-function liningMaps(HH = 1024, holes, cross) { let p2 = 0.5; const m = strapBake(HH, false, (h, C, R, W, H) => {
-    for (let y = 0; y < H; y++) { const lug = Math.exp(-y / SPX / 4); for (let x = 0; x < W; x++) { const i = y * W + x, xm = x / SPX, e = Math.min(xm, 19.7 - xm), n0 = sLat[(x * 5 + y * 2053) & 65535] - 0.5, n1 = sNoise(x / 7, y / 7) - 0.5, n2 = (x & 3) ? p2 : (p2 = sFbm(x / 150 + 9, y / 150, 3)), pad = sSmooth((e - 1.5) / 5);
+function* liningMaps(HH = 1024, holes, cross) { let p2 = 0.5; const m = yield* strapBake(HH, false, function* (h, C, R, W, H) {
+    for (let y = 0; y < H; y++) { if (!(y & 7)) yield; const lug = Math.exp(-y / SPX / 4); for (let x = 0; x < W; x++) { const i = y * W + x, xm = x / SPX, e = Math.min(xm, 19.7 - xm), n0 = sLat[(x * 5 + y * 2053) & 65535] - 0.5, n1 = sNoise(x / 7, y / 7) - 0.5, n2 = (x & 3) ? p2 : (p2 = sFbm(x / 150 + 9, y / 150, 3)), pad = sSmooth((e - 1.5) / 5);
       const l = 0.97 + 0.09 * n0 + 0.1 * n1 - 0.2 * pad * n2 - 0.12 * lug - 0.1 * (1 - sSmooth(e / 1.2));
       h[i] = 0.02 * n0 + 0.015 * n1; sPut(C, R, i, 178 * l, 151 * l, 112 * l, 0.9); } }
   }, (gC, gF, gR, W, H) => { sew(gC, gF, gR, H, '#c9b48c', 0.4, 0.8, cross); if (holes) sHoles(gC, gF, gR, holes, true);
@@ -1508,13 +1510,13 @@ function liningMaps(HH = 1024, holes, cross) { let p2 = 0.5; const m = strapBake
 /* suede: the flesh side of the hide, buffed to a short nap. No pores and no gloss. What reads is the way the nap lies: broad soft strokes where a finger has brushed it one way or the other,
    fibres at the scale of a pixel, and nap pressed flat and dark wherever something bears on it: along the seam, under the lug, round the buckle holes. Baked in greys, so the material's colour dyes it */
 function suedeMaps(o) { const HO = (o.holes || []).map((mm) => mm * SPX), XC = [6].concat(o.cross || []).map((mm) => mm * SPX), ca = Math.cos(o.ang), sa = Math.sin(o.ang);
-  return strapBake(o.H || 1024, false, (h, C, R, W, H) => { const n = W * H, L = new Float32Array(n), ro = new Float32Array(n), QW = (W >> 2) + 2, QH = (H >> 2) + 2, B = new Float32Array(QW * QH), Tn = new Float32Array(QW * QH), cS = new Float32Array(W), cI = new Float32Array(W), cE = new Float32Array(W);
+  return strapBake(o.H || 1024, false, function* (h, C, R, W, H) { const n = W * H, L = new Float32Array(n), ro = new Float32Array(n), QW = (W >> 2) + 2, QH = (H >> 2) + 2, B = new Float32Array(QW * QH), Tn = new Float32Array(QW * QH), cS = new Float32Array(W), cI = new Float32Array(W), cE = new Float32Array(W);
     for (let x = 0; x < W; x++) { const xm = x / SPX, ds = Math.min(Math.abs(x - SEAM[0]), Math.abs(x - SEAM[1])) / SPX; cS[x] = Math.exp(-ds * ds / 0.56); cI[x] = x > SEAM[0] && x < SEAM[1] ? 1 : Math.exp(-ds * ds / 0.5); cE[x] = 1 - sSmooth(Math.min(xm, 19.7 - xm) / 1.5); }   /* what depends only on the distance from the seam and the edge */
     /* the lie of the nap and the slow drift of tone, worked out on a quarter-size grid and interpolated */
-    for (let qy = 0; qy < QH; qy++) for (let qx = 0; qx < QW; qx++) { const x = qx * 4, y = qy * 4, wx = 46 * (sNoise(x / 120 + 5, y / 120) - 0.5), wy = 46 * (sNoise(x / 120 + 50, y / 120 + 20) - 0.5), u = (x + wx) * ca + (y + wy) * sa, v = (y + wy) * ca - (x + wx) * sa;
+    for (let qy = 0; qy < QH; qy++) { if (!(qy & 7)) yield; for (let qx = 0; qx < QW; qx++) { const x = qx * 4, y = qy * 4, wx = 46 * (sNoise(x / 120 + 5, y / 120) - 0.5), wy = 46 * (sNoise(x / 120 + 50, y / 120 + 20) - 0.5), u = (x + wx) * ca + (y + wy) * sa, v = (y + wy) * ca - (x + wx) * sa;
       const s1 = sFbm(u / 250 + 3, v / 62 + 7, 2), s2 = sFbm(u / 120 + 30, v / 30 + 11, 2), s3 = sNoise(v / 240 + 9, u / 70 + 2);
-      B[qy * QW + qx] = 0.62 * sSmooth((s1 - 0.36) / 0.28) + 0.26 * sSmooth((s2 - 0.38) / 0.28) + 0.12 * sSmooth((s3 - 0.4) / 0.25); Tn[qy * QW + qx] = sFbm(x / 170 + 60, y / 170 + 3, 2); }
-    for (let y = 0; y < H; y++) { const ym = y / SPX, lug = Math.exp(-ym / 2.6), qy = y >> 2, fy = (y & 3) / 4, r0 = qy * QW, r1 = r0 + QW; let hy = 1e9, xr = 1e9; for (let k = 0; k < HO.length; k++) hy = Math.min(hy, Math.abs(y - HO[k])); for (let k = 0; k < XC.length; k++) xr = Math.min(xr, Math.abs(y - XC[k])); const xh = Math.exp(-xr * xr / (0.75 * SPX * 0.75 * SPX)), sOn = sSmooth((ym - 2.2) / 1.2);
+      B[qy * QW + qx] = 0.62 * sSmooth((s1 - 0.36) / 0.28) + 0.26 * sSmooth((s2 - 0.38) / 0.28) + 0.12 * sSmooth((s3 - 0.4) / 0.25); Tn[qy * QW + qx] = sFbm(x / 170 + 60, y / 170 + 3, 2); } }
+    for (let y = 0; y < H; y++) { if (!(y & 7)) yield; const ym = y / SPX, lug = Math.exp(-ym / 2.6), qy = y >> 2, fy = (y & 3) / 4, r0 = qy * QW, r1 = r0 + QW; let hy = 1e9, xr = 1e9; for (let k = 0; k < HO.length; k++) hy = Math.min(hy, Math.abs(y - HO[k])); for (let k = 0; k < XC.length; k++) xr = Math.min(xr, Math.abs(y - XC[k])); const xh = Math.exp(-xr * xr / (0.75 * SPX * 0.75 * SPX)), sOn = sSmooth((ym - 2.2) / 1.2);
       for (let x = 0; x < W; x++) { const i = y * W + x, qx = x >> 2, fx = (x & 3) / 4;
         const br = lerp(lerp(B[r0 + qx], B[r0 + qx + 1], fx), lerp(B[r1 + qx], B[r1 + qx + 1], fx), fy), tn = lerp(lerp(Tn[r0 + qx], Tn[r0 + qx + 1], fx), lerp(Tn[r1 + qx], Tn[r1 + qx + 1], fx), fy);
         const u = x * ca + y * sa, v = y * ca - x * sa, mic = sLat[(x * 3 + y * 1021) & 65535] - 0.5, lie = br + 0.7 * mic > 0.5, fib = (lie ? sNoise(u / 1.25 + 71, v / 4.4 + 29) : sNoise(u / 4.4 + 13, v / 1.25 + 4)) - 0.5, cl = (lie ? sNoise(u / 3.1 + 5, v / 11 + 40) : sNoise(u / 11 + 21, v / 3.1 + 90)) - 0.5, sk = sNoise(u / 90 + 8, v / 5.5 + 60) - 0.5;   /* the fibres lie one way or the other; where the two meet they are mixed pixel by pixel */
@@ -1522,8 +1524,8 @@ function suedeMaps(o) { const HO = (o.holes || []).map((mm) => mm * SPX), XC = [
         if (hy < 4.2 * SPX) { const q = Math.hypot((x - 256) / (0.9 * SPX * 19.7 / 16), hy / (1.1 * SPX)); halo = Math.max(halo, 0.85 * Math.exp(-(q - 1) * (q - 1) / 0.5)); }
         L[i] = (1 + o.brush * (br - 0.5) + o.mottle * (tn - 0.5) + o.fib * fib + o.fib * 0.65 * cl + o.brush * 0.3 * sk + o.fib * 0.55 * mic * (1 + 1.2 * edge)) * (1 - o.press * halo) * (1 - o.edge * edge * edge) * (1 - o.lug * lug);
         h[i] = o.nh * (fib + 0.7 * cl + 0.4 * mic) * (1 - 0.6 * halo) - 0.045 * halo - 0.02 * lug + 0.006 * (br - 0.5); ro[i] = 0.98 - 0.07 * halo - 0.05 * lug + 0.04 * mic; } }
-    sCrease(o.creases, 71, h, L, ro, W, H);
-    for (let i = 0; i < n; i++) { const g = o.base * L[i]; sPut(C, R, i, g, g, g, clamp(ro[i], 0.6, 1)); }
+    yield; sCrease(o.creases, 71, h, L, ro, W, H);
+    for (let i = 0; i < n; i++) { if (!(i & 131071)) yield; const g = o.base * L[i]; sPut(C, R, i, g, g, g, clamp(ro[i], 0.6, 1)); }
   }, (gC, gF, gR, W, H) => { sew(gC, gF, gR, H, o.thread, 0.4, o.shade, o.cross, 0.4); if (o.holes) sHoles(gC, gF, gR, o.holes); }); }
 /* cowhide keeps its hair follicles: fine round pores, never evenly spread but gathered in loose groups and short curving rows. Each is a shallow pit, a touch darker, with the faintest raised lip */
 function sPores(gC, gF, gR, H, sd, den, str) { const r = prng(sd), nC = Math.round(H / SPX * den);
@@ -1771,16 +1773,31 @@ const edgeTint = tex(4, (g, S) => { g.fillStyle = '#b6b6b6'; g.fillRect(0, 0, S,
 const napSheen = (out, c) => { const m = Math.max(c.r, c.g, c.b, 0.02), k = 0.75 / m; out.setRGB(lerp(c.r * k, 0.75, 0.35), lerp(c.g * k, 0.75, 0.35), lerp(c.b * k, 0.75, 0.35)); };
 let liningTex = null; const sFlip = (t) => { const c = t.clone(); c.repeat.x = -1; c.offset.x = 1; c.needsUpdate = true; return c; };
 /* baking a strap's surface takes a moment, so a strap is dressed when it is first shown; the rest are done in idle time after the page is up */
+/* a strap's textures are baked by dressG, a generator, and put on all at once at the end. dress() bakes in one go (finishing the background job if it is the same strap);
+   dressPump() bakes in the background a few milliseconds per frame, so the straps not yet seen are ready without ever stalling a frame */
+const bgD = { st: null, g: null, max: 0 };
+function* dressG(st) {
+  if (st.len) { const F = [], B = [];
+    for (let i = 0; i < st.mats.length; i++) { F.push(yield* st.maps(i)); yield; }
+    for (let i = 0; i < st.backs.length; i++) { const t = yield* liningMaps(Math.ceil(CALF.L[i] * SPX), i ? CALF.holes : null, i ? null : [CALF.L[0] - 4.6]); if (i) [t.map, t.normalMap].forEach((x) => { x.repeat.x = -1; x.offset.x = 1; }); B.push(t); yield; }
+    if (st.dressed) return; st.dressed = true;
+    st.mats.forEach((m, i) => { Object.assign(m, F[i]); if (st.nap) m.sheenColorMap = m.map; m.needsUpdate = true; });   /* the bloom follows the colour map, so it is lost in the holes and thins where the nap is pressed down */
+    st.backs.forEach((m, i) => { m.map = B[i].map; m.normalMap = B[i].normalMap; m.needsUpdate = true; }); return; }
+  const f = yield* st.maps(), lt = st.back ? liningTex || (yield* liningMaps()) : null; if (st.dressed) return; st.dressed = true;
+  Object.assign(st.mat, f); st.mat.needsUpdate = true;
+  if (lt) { liningTex = lt; [st.matBack, st.matBackM].forEach((m, i) => { m.map = i ? sFlip(liningTex.map) : liningTex.map; m.normalMap = i ? sFlip(liningTex.normalMap) : liningTex.normalMap; m.needsUpdate = true; }); } }
 function dress(st) { if (st.dressed || !st.maps) return;
   if (mobileViewport.matches) {
     const key = Object.keys(STRAPS).find(k => STRAPS[k] === st);
     if (!bakedStraps.apply(key, st)) bakedStraps.prepare(key).then(ready => { if (ready) { bakedStraps.apply(key, st); document.dispatchEvent(new Event('watch-surface-ready')); } }).catch(() => {});
     return; // No synchronous per-pixel leather baking on a phone.
   }
-  st.dressed = true;
-  if (st.len) { st.mats.forEach((m, i) => { Object.assign(m, st.maps(i)); if (st.nap) m.sheenColorMap = m.map; m.needsUpdate = true; });   /* the bloom follows the colour map, so it is lost in the holes and thins where the nap is pressed down */ st.backs.forEach((m, i) => { const t = liningMaps(Math.ceil(CALF.L[i] * SPX), i ? CALF.holes : null, i ? null : [CALF.L[0] - 4.6]); if (i) [t.map, t.normalMap].forEach((x) => { x.repeat.x = -1; x.offset.x = 1; }); m.map = t.map; m.normalMap = t.normalMap; m.needsUpdate = true; }); return; }
-  Object.assign(st.mat, st.maps()); st.mat.needsUpdate = true;
-  if (st.back) { liningTex = liningTex || liningMaps(); [st.matBack, st.matBackM].forEach((m, i) => { m.map = i ? sFlip(liningTex.map) : liningTex.map; m.normalMap = i ? sFlip(liningTex.normalMap) : liningTex.normalMap; m.needsUpdate = true; }); } }
+  if (bgD.st === st) { const g = bgD.g; bgD.st = bgD.g = null; runG(g); } else runG(dressG(st)); }
+function dressPump(ms) { if (mobileViewport.matches || ms <= 0) return;
+  if (!bgD.st) { const R = RSV.find((q) => q.st.maps && !q.st.dressed), st = R ? R.st : Object.values(STRAPS).find((q) => q.maps && !q.dressed); if (!st) return; bgD.st = st; bgD.g = dressG(st); }   // the straps on the rail first, in the order they hang
+  const t0 = performance.now(); let r;
+  do { const t1 = performance.now(); r = bgD.g.next(); bgD.max = Math.max(bgD.max, performance.now() - t1); } while (!r.done && performance.now() - t0 < ms);
+  if (r.done) bgD.st = bgD.g = null; }
 function makeStrap(st, sy) {
   const g = new THREE.Group(); gStrap.add(g); const bar = add(g, barGeo, mBar), tips = add(g, tipGeo, mBar);
   const seat = (lift) => { bar.position.set(0, sy * (LH[0] + HEAD[0] * lift), LH[1] + HEAD[1] * lift); tips.position.copy(bar.position); tips.visible = lift < 0.05; };
@@ -1880,7 +1897,7 @@ seed = 77;   // leave the shared random sequence where the dial expects it
 // A slow texture connection must not hold the watch behind the loader.
 // dress() applies the shared request asynchronously when it arrives.
 await Promise.race([firstStrapMaps, new Promise(resolve => setTimeout(resolve, 800))]);
-dress(STRAPS.consulting); { const rest = Object.values(STRAPS), idle = window.requestIdleCallback ? (f) => window.requestIdleCallback(f, { timeout: 2000 }) : (f) => setTimeout(f, 250), next = () => { if (mobileViewport.matches) return; if (intro.on || jump || performance.now() - (window.__act || 0) < 3000) { setTimeout(next, 700); return; } const st = rest.find((q) => q.maps && !q.dressed); if (st) { dress(st); idle(next); } }; afterInit.push(() => setTimeout(() => idle(next), 1200)); }
+dress(STRAPS.consulting);   // the rest are baked in the background by dressPump, a slice per frame
 let pendTint = null, tintHold = false, strapNow = 'consulting', strapNext = null, swapT = -1, swapHold = false; STRAPS[strapNow].objs.forEach((o) => { o.obj.visible = true; });
 /* the leather takes a new colour only when the strap tool has it off the watch: a dial that brings its own leather asks for it here, and the swap fits it */
 function tintNow() { if (pendTint == null) return; const sc = STRAPS.consulting; sc.mat.color.setHex(pendTint); sc.matEnd.color.setHex(pendTint); pendTint = null; }
@@ -2480,7 +2497,6 @@ let railDressAt = 0;
 function railTick(dt, pe, je, sy0, mob, visW, visH) { if (!rl.el) return;
   const o = jump ? (jump.i === 1 ? clamp(je * 3 - 2, 0, 1) : clamp(1 - je * 3, 0, 1) * (rl.vis > 0.004 ? 1 : 0)) : clamp(1 - Math.abs(pe - 1) * 2.4, 0, 1), vis = intro.on ? 0 : o, busy = swapT >= 0;
   const drawerVisible = !mob || strapDrawer.dialog.open;
-  if (!mob && vis <= 0.3 && !intro.on && !jump && railDressAt >= 0 && performance.now() > railDressAt && performance.now() - (window.__act || 0) > 250) { const R = RSV.find((q) => q.st.maps && !q.st.dressed); if (R) { dress(R.st); railDressAt = performance.now() + 700; } else railDressAt = -1; }   /* straps are dressed ahead of time, one every 0.7 s away from the display, so it never shows bare leather */
   if (mob && !drawerVisible) {
     rl.vis = 0; railG.visible = false; rl.desk = false;
     if (busy) { railLayout(visW, visH, 0); railG.updateMatrixWorld(true); railFlights(swapT, sy0); natoTick(swapT, sy0); }
@@ -4311,6 +4327,7 @@ async function frame(now) {
   $('hint').style.opacity = cv < 0.3 && !intro.on ? 1 : 0;
   scrim.style.opacity = fe; renderer.toneMappingExposure = 1 - 0.36 * fe;
   if (fe > 0.01) { const px = H / visH, rr = FZ.r * sc * px; spot.style.setProperty('--sx', ((cx / visW + 0.5) * W) + 'px'); spot.style.setProperty('--sy', ((0.5 - cy / visH) * H) + 'px'); spot.style.setProperty('--sr', rr + 'px'); } spot.style.opacity = fe;
+  if (!first && !intro.on) dressPump(clamp(dt, 0.004, 1 / 60) * 1000 * (jump || down || performance.now() - (window.__act || 0) < 250 ? 0.2 : 0.5));   // bake the straps not yet seen a little each frame: half a frame when all is still, a fifth while anything moves
   if (first) {
     first = false;
     // A real rendered frame, followed by a paint opportunity, is the only success signal.
@@ -4322,6 +4339,8 @@ async function frame(now) {
 if (SKIP) { boxS.mode = 'gone'; burst.done = true; binIn = 0; }   // and no box to throw or bin to throw it in
 requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); });
 window.__watch = { railTest: (k) => { rl.force = true; pickStrap(k); }, brace: () => ({ k: +BRSH.k.toFixed(4), res: +BRSH.res.toFixed(4), a: +BRSH.a.toFixed(2), b: +BRSH.b.toFixed(2), zc: +BRSH.zc.toFixed(2), sag: +BRSH.sag.toFixed(2), L: BRSH.L.map((x) => +x.toFixed(2)), ph: [BRWP.ph[BRC.m - 1], BRWP.ph[BRC.m], BRWP.ph[BRC.m + 1], BRWP.ph[BRC.m + 2]].map((x) => +(x * 180 / Math.PI).toFixed(1)), gh: +GHU.uGhP.value.x.toFixed(3), ghost: STRAPS.engineering.objs[0].parts.filter((P) => P.g).length, nan: STRAPS.engineering.objs[0].parts.some((P) => !isFinite(P.m.position.y)) }), calf: () => ({ L: CALF.L, n: CALF.n, hole: CALF.hole, keeps: cKeep.map((K) => [+K.s.toFixed(2), +K.b0.toFixed(2)]) }), nato: () => ({ q: +NT.q.toFixed(4), st: RS.writing && RS.writing.state, bars: NT.bars, par: STRAPS.writing.natoG && STRAPS.writing.natoG.parent && STRAPS.writing.natoG.parent.type }), natoGap: () => NT.gap, slotAt: (k) => { const S = rl.slots[RJ.order.indexOf(k)], v = new THREE.Vector3(); S.piv.getWorldPosition(v); v.project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; }, railState: () => ({ now: strapNow, next: strapNext, swapT, rs: Object.assign({}, rs), st: Object.fromEntries(Object.entries(RS).map(([k, R]) => [k, R.state])), ppm: rl.ppm, s: rl.s, vis: rl.vis, ms: [rl.bakeMs, rl.furnMs], sw: rl.slots.map((S) => [+S.piv.rotation.z.toFixed(4), +S.ph.toFixed(4)]) }), railBtn: () => rl.btns.map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.rail, r.left + r.width / 2, r.top + r.height * 0.4, r.width, r.height]; }), qr: (i) => { const q = QR.filter((x) => x.k === strapNow)[i]; q.t = 0; q.p.set(0, 0, 0); q.v.set((q.i ? -1 : 1) * 5, q.o.sy * HEAD[0] * 22, HEAD[1] * 22); }, qrAt: () => QR.filter((x) => x.k === strapNow).map((q) => { const v = new THREE.Vector3(); q.hit.getWorldPosition(v); v.project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; }), gem: (rx, ry, rz, s) => { const o = anchors['z-music']; gCase.add(o); o.position.set(0, -19.3, ZB + 3.5); ZTILT.music = [rx, ry, rz]; ZOOMS.music = s; pickInt('music'); }, throwBox, setHold: (x) => { if (jump) jump.hold = x; }, pose: () => [root.quaternion.x, root.quaternion.y, root.quaternion.z, root.quaternion.w, root.scale.x, root.position.x, root.position.y, SIDES[0].turn, SIDES[1].turn], zoomTune: (k, rx, ry, rz, s) => { ZTILT[k] = [rx, ry, rz]; ZOOMS[k] = s; pickInt(k); }, cur: () => ({ cur, sy: scrollY, total: total() }), plateHold: (ms) => { PL.hold = ms; }, upNow: (i) => { const bt = DIALS.upcycle.roll(i); upUnlocked(bt, false); return bt.name; }, fallAt: (t) => { fallHold = t >= 0; FALL.forEach((F) => { F.t = Math.max(0, t); }); return FALL.length; }, ghostOff: (v) => { GHU.off = v; }, brCl: (v) => { BCL.hold = v; return [BCL.cl, +BCL.in.toFixed(2), +BCL.gap.toFixed(2)]; }, sw: () => [+(rl.t - (rl.jt >= 0 ? rl.jt : rl.t)).toFixed(3)].concat(rl.slots.map((S) => +(S.piv.rotation.z * 180 / Math.PI).toFixed(3))), natoTw: () => [+(NT.tw * 180 / Math.PI).toFixed(1), +(NT.endDot || 0).toFixed(2)], sway: () => rl.slots.map((S) => [+(S.amp * 180 / Math.PI).toFixed(2), +(S.piv.rotation.z * 180 / Math.PI).toFixed(3)]), upRoll: (i) => { const bt = DIALS.upcycle.roll(i); WAYS.upcycle.dotCss = DIALS.upcycle.css(bt); WAYS.upcycle.name = 'Upcycled plastic, ' + bt.name.toLowerCase(); unlockUpcycle(false); pickWay('upcycle'); return bt.name; }, talk: (n) => talkNudge(n), introState: () => ({ on: intro.on, open: intro.open, tries: intro.tries, need: intro.need, shaking: !!intro.shake, hint: $('i-open').textContent, sy: scrollY }), dbg: () => ({ cw: canvas.width, ch: canvas.height, ccw: canvas.clientWidth, cch: canvas.clientHeight, sw: stage.clientWidth, sh: stage.clientHeight, W, H, asp: camera.aspect, pr: renderer.getPixelRatio(), cur, sy: scrollY, bin: gBin.visible, binPos: gBin.position.toArray().map((x) => +x.toFixed(1)), binS: gBin.scale.x, box: gBox.visible, boxPos: gBox.position.toArray().map((x) => +x.toFixed(1)), mode: boxS.mode, binIn, up: upDone, C: [+boxS.C.x.toFixed(2), +boxS.C.y.toFixed(2)], v: [+boxS.v.x.toFixed(2), +boxS.v.y.toFixed(2)], th: +boxS.th.toFixed(3), hw: +RP.hw.toFixed(1), hh: +RP.hh.toFixed(1), yF: +RP.yF.toFixed(1), mouth: RP.mouth.toArray().map((q) => +q.toFixed(1)) }), jumpHold: (i, x) => { jumpTo(i); if (jump) jump.hold = x; }, introAt, recycleAt, nudge: (x, y) => { tx = x; ty = y || 0; down = { x: 0, y: 0, yaw: heroYaw, pitch: heroPitch, tx: x, ty: y || 0, hero: false, mouse: true }; }, swapAt: (T) => { swapT = T; swapHold = T >= 0; }, pickStrap, pickWay, jumpTo, openFocus, stepFocus, closeFocus, spin: (y, p) => { heroYaw = y; heroPitch = p || 0; hy = y; hp = p || 0; } };
+window.__watch.strapHash = (all) => { if (all) Object.values(STRAPS).forEach((st) => dress(st)); const out = {}; Object.entries(STRAPS).forEach(([k, st]) => { if (!st.maps) return; const ms = st.len ? st.mats.concat(st.backs) : [st.mat].concat(st.back ? [st.matBack] : []); out[k] = (st.dressed ? '' : 'UNDRESSED ') + ms.map((m) => ['map', 'normalMap', 'roughnessMap'].map((p) => { const c = m[p] && m[p].image; if (!c || !c.getContext || c.width < 2) return '-'; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 2166136261; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619); return (h >>> 0).toString(16); }).join(',')).join(' | '); }); return out; };
+window.__watch.bake = () => ({ max: +bgD.max.toFixed(2), on: bgD.st && bgD.st.name, left: Object.values(STRAPS).filter((q) => q.maps && !q.dressed).map((q) => q.name) });
 Object.assign(window.__watch, { work: () => ({ order: STOP.slice(), focus, seen: [...seenW], ch: +(scrollY / PITCH).toFixed(2), cur: +cur.toFixed(2) }), boxScr: () => toScreen(gBox.position), qr: (i) => { const q = QR.filter((x) => x.k === strapNow)[i]; q.t = 0; q.p.set(0, 0, 0); q.v.set((q.i ? -1 : 1) * 5, q.o.sy * HEAD[0] * 22, HEAD[1] * 22); }, qrAt: () => QR.filter((x) => x.k === strapNow).map((q) => { const v = new THREE.Vector3(); q.hit.getWorldPosition(v); v.project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; }), gem: (rx, ry, rz, s) => { const o = anchors['z-music']; gCase.add(o); o.position.set(0, -19.3, ZB + 3.5); ZTILT.music = [rx, ry, rz]; ZOOMS.music = s; pickInt('music'); }, throwBox, setHold: (x) => { if (jump) jump.hold = x; }, pose: () => [root.quaternion.x, root.quaternion.y, root.quaternion.z, root.quaternion.w, root.scale.x, root.position.x, root.position.y, SIDES[0].turn, SIDES[1].turn], zoomTune: (k, rx, ry, rz, s) => { ZTILT[k] = [rx, ry, rz]; ZOOMS[k] = s; pickInt(k); }, cur: () => ({ cur, sy: scrollY, total: total() }), upRoll: (i) => { const bt = DIALS.upcycle.roll(i); WAYS.upcycle.dotCss = DIALS.upcycle.css(bt); WAYS.upcycle.name = 'Upcycled plastic, ' + bt.name.toLowerCase(); unlockUpcycle(false); pickWay('upcycle'); return bt.name; }, talk: (n) => talkNudge(n), introState: () => ({ on: intro.on, open: intro.open, tries: intro.tries, need: intro.need, shaking: !!intro.shake, hint: $('i-open').textContent, sy: scrollY }), dbg: () => ({ cw: canvas.width, ch: canvas.height, ccw: canvas.clientWidth, cch: canvas.clientHeight, sw: stage.clientWidth, sh: stage.clientHeight, W, H, asp: camera.aspect, pr: renderer.getPixelRatio(), cur, sy: scrollY, bin: gBin.visible, binPos: gBin.position.toArray().map((x) => +x.toFixed(1)), binS: gBin.scale.x, box: gBox.visible, boxPos: gBox.position.toArray().map((x) => +x.toFixed(1)), mode: boxS.mode, binIn, up: upDone, C: [+boxS.C.x.toFixed(2), +boxS.C.y.toFixed(2)], v: [+boxS.v.x.toFixed(2), +boxS.v.y.toFixed(2)], th: +boxS.th.toFixed(3), hw: +RP.hw.toFixed(1), hh: +RP.hh.toFixed(1), yF: +RP.yF.toFixed(1), mouth: RP.mouth.toArray().map((q) => +q.toFixed(1)) }), jumpHold: (i, x) => { jumpTo(i); if (jump) jump.hold = x; }, introAt, recycleAt, nudge: (x, y) => { tx = x; ty = y || 0; down = { x: 0, y: 0, yaw: heroYaw, pitch: heroPitch, tx: x, ty: y || 0, hero: false, mouse: true }; }, swapAt: (T) => { swapT = T; swapHold = T >= 0; }, pickStrap, pickWay, jumpTo, openFocus, stepFocus, closeFocus, spin: (y, p) => { heroYaw = y; heroPitch = p || 0; hy = y; hp = p || 0; } });
 
 afterInit.forEach((start) => start());

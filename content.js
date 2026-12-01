@@ -65,7 +65,7 @@ window.CONTENT = {
     },
     quant: {
       years: "2021",
-      chip: "Quant Researcher",
+      chip: "Quant Research",
       place: "Arch Capital, Remote",
       title: "Quant Research",
       text: "Researched and tested short-term systematic trading strategies, building Python tools to evaluate mean reversion in ETF pairs and presenting findings to senior managers. The work spanned asset pricing, ETF management, and portfolio optimization.",

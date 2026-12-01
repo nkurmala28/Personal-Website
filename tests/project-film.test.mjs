@@ -66,4 +66,7 @@ test('project films wait 0.8 s before autoplaying, the ring has one scrub handle
   assert.match(html, /\n#loupe-cap\{position:absolute;top:5\.6%/);
   assert.doesNotMatch(source, /class="eq"/);
   assert.match(source, /Math\.min\(base, k\) >= N - 3\) \{ jumpTo\(k\);/);
+  assert.match(html, /<button id="loupe-speed" class="loupe-pusher bottom"/);
+  assert.match(html, /\.loupe-pusher\.bottom\{left:50%;top:83%/);
+  assert.match(source, /const FILM_RATES = \[1, 1\.25, 1\.5, 2\];/);
 });

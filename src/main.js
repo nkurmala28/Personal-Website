@@ -2894,8 +2894,8 @@ function filmPausePaint() {
   if (loupeEl) loupeEl.classList.toggle('paused', !!FILM.it && !FILM.open && !FILM.pending && (FILM.held || (FILM.ready && filmV.paused)));
 }
 const filmWant = () => !!FILM.it && !FILM.held && !FILM.pending && !reduce && !document.hidden;
-/* a project's film waits a beat (2 s after its Loupe has settled in the window) before it starts, so arriving or turning to the next project feels calm */
-const FILM_DELAY = 2000;
+/* a project's film waits a beat (0.8 s after its Loupe has settled in the window) before it starts, so arriving or turning to the next project feels calm */
+const FILM_DELAY = 800;
 function filmDisarm() { FILM.pending = false; if (FILM.wait) { clearTimeout(FILM.wait); FILM.wait = 0; } }
 function filmArm() { filmDisarm(); FILM.pending = true; const it = FILM.it, t0 = performance.now(); let restAt = 0;
   const check = () => { FILM.wait = 0; if (!FILM.pending || FILM.it !== it) return; const now = performance.now();
@@ -3084,24 +3084,11 @@ function filmTick() {
   const prog = FILM.scrub ? FILM.scrubFrac : (FILM.dur > 0 ? clamp(filmV.currentTime / FILM.dur, 0, 1) : 0);
   if (loupeSweep) loupeSweep.style.strokeDashoffset = (LOUPE_CIRC * (1 - prog)).toFixed(2);
   loupePlaceDot(loupeKnob, prog);
-  if (loupeCap && FILM.it) {
+  if (loupeCap && FILM.it) {   /* just the time, inside the window: the playhead, or the point under the cursor while scrubbing */
     const durTxt = FILM.dur ? filmClock(FILM.dur) : '';
-    let key, htmlCap = '';
-    if (FILM.scrub && FILM.dur > 0) {
-      const s = Math.floor(FILM.scrubFrac * FILM.dur); key = 'sc:' + s + ':' + durTxt; htmlCap = filmClock(s) + ' / ' + durTxt;
-    } else if (FILM.hoverFrac >= 0 && FILM.dur > 0) {
-      const s = Math.floor(FILM.hoverFrac * FILM.dur); key = 'hv:' + s + ':' + durTxt; htmlCap = filmClock(s) + ' / ' + durTxt;
-    } else if (FILM.sound && !FILM.held && !FILM.pending) {
-      const s = Math.floor(filmV.currentTime || 0); key = 's:' + s + ':' + durTxt;
-      htmlCap = '<span class="eq"><b></b><b></b><b></b></span><span>' + filmClock(s) + (durTxt ? ' / ' + durTxt : '') + '</span>';
-    } else {
-      key = 'm:' + FILM.it.t + ':' + durTxt; htmlCap = FILM.it.t + (durTxt ? ' · ' + durTxt : '');
-    }
-    if (key !== FILM.capKey) {
-      FILM.capKey = key;
-      if (key.startsWith('s:')) loupeCap.innerHTML = htmlCap;
-      else loupeCap.textContent = htmlCap;
-    }
+    const at = FILM.dur > 0 && FILM.scrub ? FILM.scrubFrac * FILM.dur : FILM.dur > 0 && FILM.hoverFrac >= 0 ? FILM.hoverFrac * FILM.dur : filmV.currentTime || 0;
+    const key = Math.floor(at) + ':' + durTxt;
+    if (key !== FILM.capKey) { FILM.capKey = key; loupeCap.textContent = durTxt ? filmClock(Math.floor(at)) + ' / ' + durTxt : ''; }
   }
 }
 function paint() {

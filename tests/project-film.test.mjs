@@ -57,11 +57,13 @@ test('moonphase Watchmaker Loupe is steady, smooth-bordered, sound-on by default
   assert.match(source, /smoothstep\(0\.0,\s*0\.11,\s*vidUv\.y\)/);
 });
 
-test('project films wait two seconds before autoplaying, the ring has one scrub handle, and Film / About Me / Contact scroll steps glide like clicks', () => {
-  assert.match(source, /const FILM_DELAY = 2000;/);
+test('project films wait 0.8 s before autoplaying, the ring has one scrub handle, and Film / About Me / Contact scroll steps glide like clicks', () => {
+  assert.match(source, /const FILM_DELAY = 800;/);
   assert.match(source, /filmWant = \(\) => [^;]*!FILM\.pending/);
   assert.match(source, /if \(reduce\) filmDisarm\(\); else filmArm\(\);/);
   assert.doesNotMatch(html, /loupe-ghost|scrub-ghost/);
   assert.doesNotMatch(source, /loupeGhost/);
+  assert.match(html, /\n#loupe-cap\{position:absolute;top:5\.6%/);
+  assert.doesNotMatch(source, /class="eq"/);
   assert.match(source, /Math\.min\(base, k\) >= N - 3\) \{ jumpTo\(k\);/);
 });

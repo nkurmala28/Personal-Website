@@ -173,18 +173,18 @@ window.CONTENT = {
   /* Caption beneath Film in the Selected work section. */
   filmCaption: "Reached the amateur photographer age. Shot on 35mm",
   film: [
-    { file: "film-ice-cream-truck.jpg", title: "Ice cream truck", caption: "35mm film.", landscape: false },
-    { file: "film-christmas.jpg", title: "Christmas evening", caption: "35mm film.", landscape: false },
-    { file: "film-forest-light.jpg", title: "Forest light", caption: "35mm film.", landscape: false },
-    { file: "film-husky.jpg", title: "A hello on the sidewalk", caption: "35mm film.", landscape: false },
-    { file: "film-winter-train.jpg", title: "Winter train", caption: "35mm film.", landscape: false },
-    { file: "film-snow-bicycle.jpg", title: "Snowbound bicycle", caption: "35mm film.", landscape: false },
-    { file: "film-carrera.jpg", title: "Carrera", caption: "35mm film.", landscape: false },
-    { file: "film-sunset.jpg", title: "Sunset silhouettes", caption: "35mm film.", landscape: true },
     { file: "film-departures.jpg", title: "Departures", caption: "35mm film.", landscape: false },
+    { file: "film-ice-cream-truck.jpg", title: "Ice cream truck", caption: "35mm film.", landscape: false },
+    { file: "film-winter-train.jpg", title: "Winter train", caption: "35mm film.", landscape: false },
     { file: "film-river-light.jpg", title: "River light", caption: "35mm film.", landscape: false },
+    { file: "film-husky.jpg", title: "A hello on the sidewalk", caption: "35mm film.", landscape: false },
+    { file: "film-christmas.jpg", title: "Christmas evening", caption: "35mm film.", landscape: false },
+    { file: "film-carrera.jpg", title: "Carrera", caption: "35mm film.", landscape: false },
+    { file: "film-forest-light.jpg", title: "Forest light", caption: "35mm film.", landscape: false },
+    { file: "film-snow-bicycle.jpg", title: "Snowbound bicycle", caption: "35mm film.", landscape: false },
     { file: "film-park-dog.jpg", title: "Afternoon in the park", caption: "35mm film.", landscape: false },
     { file: "film-mountain-valley.jpg", title: "Mountain valley", caption: "35mm film.", landscape: false },
+    { file: "film-sunset.jpg", title: "Sunset silhouettes", caption: "35mm film.", landscape: true },
   ],
 
   /* ---- Caseback: the four parts you can zoom into. list is the short list

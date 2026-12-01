@@ -7,7 +7,7 @@
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="script" href="./bundle.20261123-hints.js?v=11" fetchpriority="high" media="(max-width:800px)">
+<link rel="preload" as="script" href="./bundle.20261123-hints.js?v=16" fetchpriority="high" media="(max-width:800px)">
 <link rel="preload" as="fetch" href="./textures/straps/manifest.json" crossorigin media="(max-width:800px)">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@600&display=swap">
 <style>
@@ -351,13 +351,7 @@ body.intro #cue,body.focused #cue,body.zoomed #cue,#cue.off{opacity:0;pointer-ev
 #loupe-ui.scrub-hover #loupe-ring .track,#loupe-ui.scrubbing #loupe-ring .track{stroke:rgba(255,255,255,.28);stroke-width:.95}
 #loupe-ui.scrub-hover #loupe-ring .sweep,#loupe-ui.scrubbing #loupe-ring .sweep{stroke-width:1.65}
 #loupe-ui.scrub-hover #loupe-ring .scrub-knob,#loupe-ui.scrubbing #loupe-ring .scrub-knob{opacity:1}
-#loupe-ui.scrub-hover:not(.scrubbing) #loupe-cap{position:absolute;top:5.6%;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font:500 clamp(8px,calc(var(--lrx,120px) * .062),11px)/1 'JetBrains Mono',monospace;letter-spacing:.15em;text-transform:uppercase;color:rgba(238,241,244,.82);text-shadow:0 1px 6px rgba(0,0,0,.8);pointer-events:none}
-#loupe-cap .eq{display:inline-flex;align-items:flex-end;gap:1.5px;height:9px}
-#loupe-cap .eq b{width:2px;background:var(--brass);border-radius:1px;animation:loupeEq .7s ease-in-out infinite alternate}
-#loupe-cap .eq b:nth-child(1){height:4px;animation-delay:0s}
-#loupe-cap .eq b:nth-child(2){height:9px;animation-delay:.18s}
-#loupe-cap .eq b:nth-child(3){height:6px;animation-delay:.35s}
-@keyframes loupeEq{from{transform:scaleY(.35)}to{transform:scaleY(1)}}
+#loupe-cap{position:absolute;top:5.6%;left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font:500 clamp(8px,calc(var(--lrx,120px) * .062),11px)/1 'JetBrains Mono',monospace;letter-spacing:.15em;text-transform:uppercase;color:rgba(238,241,244,.82);text-shadow:0 1px 6px rgba(0,0,0,.8);pointer-events:none}
 #loupe-play{position:absolute;left:50%;top:50%;width:clamp(42px,calc(var(--lrx,120px) * .3),58px);height:clamp(42px,calc(var(--lrx,120px) * .3),58px);transform:translate(-50%,-50%) scale(.9);border-radius:50%;border:1.5px solid rgba(220,184,114,.78);background:rgba(11,15,22,.72);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);color:var(--brass);display:grid;place-items:center;opacity:0;pointer-events:none;transition:opacity .18s ease,transform .18s ease;box-shadow:0 10px 28px rgba(0,0,0,.55)}
 #loupe-play svg{width:38%;height:38%;display:block;margin-left:7%}
 #loupe-ui.paused #loupe-play{opacity:1;transform:translate(-50%,-50%) scale(1)}
@@ -373,7 +367,7 @@ body.intro #cue,body.focused #cue,body.zoomed #cue,#cue.off{opacity:0;pointer-ev
 #loupe-mute[aria-pressed="true"]{background:rgba(220,184,114,.24);border-color:#f0cf8c;color:#f6ddb0;box-shadow:0 0 0 3px rgba(220,184,114,.2),0 6px 18px rgba(0,0,0,.62)}
 #loupe-mute[aria-pressed="true"] .ic-off{display:none}
 #loupe-mute[aria-pressed="true"] .ic-on{display:block}
-@media (prefers-reduced-motion:reduce){#loupe-cap .eq b{animation:none}.loupe-pusher,#loupe-play{transition:none}}
+@media (prefers-reduced-motion:reduce){.loupe-pusher,#loupe-play{transition:none}}
 #theater{position:fixed;inset:0;z-index:6;pointer-events:none}
 #th-back{position:absolute;inset:0;background:radial-gradient(ellipse 68% 78% at 30% 47%,rgba(7,10,16,.76) 0%,rgba(7,10,16,.44) 52%,transparent 78%);opacity:0;pointer-events:none;transition:opacity .35s ease}#theater.open #th-back{opacity:1}#theater.closing #th-back{opacity:0;transition-duration:.28s}
 #th-wrap{position:fixed;left:30vw;top:46%;transform:translate(-50%,-50%);pointer-events:none}#theater.open #th-wrap{pointer-events:auto}
@@ -821,7 +815,7 @@ try { history.scrollRestoration = 'manual'; } catch (e) {} try { scrollTo(0, 0);
       <div class="wlist">
         <button data-open="moon"><span class="wno">01</span><span class="wcopy"><b>Coding projects</b><span>If Bob the Builder had AI...</span></span><span class="wth" aria-hidden="true"><svg viewBox="0 0 64 64"><g transform="rotate(42 32 46)"><rect x="30" y="34" width="4" height="22" rx="1.5" fill="#c8ccd1"/><circle cx="32" cy="34" r="5.2" fill="none" stroke="#c8ccd1" stroke-width="3"/><rect x="29.5" y="27" width="5" height="5" fill="#141a22"/></g><g transform="rotate(-42 32 46)"><rect x="30.6" y="37" width="2.8" height="18" fill="#c8ccd1"/><rect x="29" y="51" width="6" height="9" rx="2" fill="#a3aeb9"/><path d="M30.6 37l1.4-3 1.4 3z" fill="#c8ccd1"/></g><path d="M16 27c0-9 7-15 16-15s16 6 16 15z" fill="#e8b93a"/><rect x="12" y="26" width="40" height="5" rx="2" fill="#d6a52c"/><rect x="29" y="11" width="6" height="10" rx="2" fill="#f2cc5a"/></svg></span><span class="warr" aria-hidden="true">↗</span></button>
         <button data-open="sec"><span class="wno">02</span><span class="wcopy"><b>Writing</b><span>Watch stories for Wrist Review.</span></span><span class="wth" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M10 20l22-6 22 6v30l-22 6-22-6z" fill="#e9e4d8"/><path d="M32 14v42" stroke="#b9b2a2" stroke-width="1"/><g stroke="#8f8878" stroke-width="1.3"><path d="M15 25l12-3M15 30l12-3M15 35l12-3M15 40l9-2.3"/><path d="M37 22l12 3M37 27l12 3M37 32l12 3"/></g><g transform="rotate(35 46 44)"><path d="M43 30h6v14l-3 7-3-7z" fill="#dcb872"/><path d="M46 44v6" stroke="#141a22" stroke-width=".9"/><rect x="42.5" y="22" width="7" height="9" rx="1.5" fill="#1d2c52"/></g></svg></span><span class="warr" aria-hidden="true">↗</span></button>
-        <button data-open="date"><span class="wno">03</span><span class="wcopy"><b>Film</b><span id="w-date">Reached the amateur photographer age. Shot on 35mm</span></span><span class="wth wfilm" aria-hidden="true"><img alt="" data-src="./photos/film-ice-cream-truck.jpg"><img alt="" data-src="./photos/film-christmas.jpg"><img alt="" data-src="./photos/film-forest-light.jpg"></span><span class="warr" aria-hidden="true">↗</span></button>
+        <button data-open="date"><span class="wno">03</span><span class="wcopy"><b>Film</b><span id="w-date">Reached the amateur photographer age. Shot on 35mm</span></span><span class="wth wfilm" aria-hidden="true"><img alt="" data-src="./photos/film-departures.jpg"><img alt="" data-src="./photos/film-ice-cream-truck.jpg"><img alt="" data-src="./photos/film-winter-train.jpg"></span><span class="warr" aria-hidden="true">↗</span></button>
       </div>
     </section>
     <section class="panel" data-ch="6">
@@ -904,7 +898,7 @@ try { history.scrollRestoration = 'manual'; } catch (e) {} try { scrollTo(0, 0);
 })();
 </script>
 <script defer src="./content.js"></script>
-<script defer src="./bundle.20261123-hints.js?v=15"></script>
+<script defer src="./bundle.20261123-hints.js?v=16"></script>
 
 <script>
 /* A native disclosure keeps keyboard and touch behavior independent of WebGL. */

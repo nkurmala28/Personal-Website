@@ -3599,9 +3599,9 @@ function zoomApply(dt, sc, cx, cy, act) {
   zw.copy(zoomP).applyMatrix4(root.matrixWorld); root.position.x += (cx - zw.x) * e; root.position.y += (cy - zw.y) * e; root.position.z -= zw.z * e; }   // the part comes to the middle of the view, at the depth the view is set for
 
 
-/* ---------- unboxing & recycling Easter egg: switched off for now (BOX_ENABLED = false hides box, pillow and bin on both desktop and mobile) ---------- */
-const BOX_ENABLED = false;
-const intro = { on: BOX_ENABLED && document.body.classList.contains('intro'), open: false, t: 0, hold: null, tries: 0, need: Math.random() < 0.5 ? 2 : 3, lastTry: -1e9, shake: null, idleT: 0, nextTw: 2.4 };
+/* ---------- unboxing & recycling Easter egg: on a desktop the first visit of the day opens with the box (index.html decides and sets body.intro); BOX_ENABLED = false hides box, pillow and bin everywhere ---------- */
+const BOX_ENABLED = true;
+const intro = { on: BOX_ENABLED && document.body.classList.contains('intro'), open: false, t: 0, hold: null, tries: 0, need: 2, lastTry: -1e9, shake: null, idleT: 0, nextTw: 2.4 };
 let upDone = false;   // every visit starts fresh: the recycled dial only appears once the box goes in the bin
 const gBox = new THREE.Group(); gBox.visible = false; scene.add(gBox);
 const BW = 104, BH = 56, BL = 18, BWT = 4;   // footprint, base height, lid height, wall (mm, the watch's own scale)
@@ -3905,7 +3905,7 @@ function introPose(dt, visW, visH, mob, scHero, cx, cy) {
   return { s, lc: [lerp(bx0, cx, k), lerp(by0, cy, k)] };
 }
 function openBox() { if (!intro.on || intro.open) return; intro.open = true; intro.mobileOpenedAt = performance.now(); intro.t = 0; audioOn(); snd.lid(); document.body.classList.add('opening'); }
-/* the lid sticks: it takes two or three goes. Each go shakes the box and something inside rattles */
+/* the lid sticks: the first go shakes the box and something inside rattles, the second opens it */
 /* a buzz in the hand: phones that support vibration get a pattern; iPhones get the one tick Safari allows, from a hidden switch, and only inside a tap */
 const hapt = (() => { try { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); l.appendChild(i); l.style.cssText = 'position:fixed;left:-99px;top:-99px;opacity:0;pointer-events:none'; l.setAttribute('aria-hidden', 'true'); document.body.appendChild(l); return l; } catch (e) { return null; } })();
 function buzz(p, tap) { try { if (navigator.vibrate) navigator.vibrate(p); else if (tap && hapt) hapt.click(); } catch (e) {} }
@@ -3914,7 +3914,7 @@ function tryOpen() { if (!intro.on || intro.open) return; if (mobileViewport.mat
   const n = intro.tries; buzz(n === 1 ? [22, 40, 22, 40, 30] : [28, 35, 28, 35, 28, 35, 45], true); intro.shake = { t: 0, d: n === 1 ? 0.7 : 0.85, a: n === 1 ? 0.1 : 0.15, lid: n === 1 ? 0.05 : 0.1 }; snd.rattle(n);
  }
 let introCool = 0;
-function finishIntro() { intro.on = false; ubk.on = false; gravW.set(0, -1, 0); document.body.classList.remove('intro', 'opening'); if (scrollY > 1) scrollTo(0, 0); document.documentElement.style.overflow = ''; introCool = performance.now() + 1200; }   // land on the start, and let a trackpad's leftover momentum die out
+function finishIntro() { intro.on = false; try { localStorage.setItem('unboxed', new Date().toDateString()); } catch (e) {}   /* once a day is enough */ ubk.on = false; gravW.set(0, -1, 0); document.body.classList.remove('intro', 'opening'); if (scrollY > 1) scrollTo(0, 0); document.documentElement.style.overflow = ''; introCool = performance.now() + 1200; }   // land on the start, and let a trackpad's leftover momentum die out
 function introAt(T) { intro.on = true; document.body.classList.add('intro'); boxS.mode = 'intro'; boxS.hold = null; binIn = 0; if (T < 0) { intro.open = false; intro.hold = null; document.body.classList.remove('opening'); } else { intro.open = true; intro.hold = T; document.body.classList.add('opening'); } }
 if (intro.on) { document.documentElement.style.overflow = 'hidden'; scrollTo(0, 0);
   $('i-open').textContent = ''; $('i-open').setAttribute('aria-label', 'Open the box');
@@ -4327,7 +4327,7 @@ async function frame(now) {
   $('hint').style.opacity = cv < 0.3 && !intro.on ? 1 : 0;
   scrim.style.opacity = fe; renderer.toneMappingExposure = 1 - 0.36 * fe;
   if (fe > 0.01) { const px = H / visH, rr = FZ.r * sc * px; spot.style.setProperty('--sx', ((cx / visW + 0.5) * W) + 'px'); spot.style.setProperty('--sy', ((0.5 - cy / visH) * H) + 'px'); spot.style.setProperty('--sr', rr + 'px'); } spot.style.opacity = fe;
-  if (!first && !intro.on) dressPump(clamp(dt, 0.004, 1 / 60) * 1000 * (jump || down || performance.now() - (window.__actK || 0) < 250 ? 0.2 : 0.5));   // bake the straps not yet seen a little each frame: half a frame when all is still or the mouse is only passing over, a fifth while scrolling, dragging or jumping
+  if (!first) dressPump(clamp(dt, 0.004, 1 / 60) * 1000 * (jump || down || performance.now() - (window.__actK || 0) < 250 ? 0.2 : 0.5));   // bake the straps not yet seen a little each frame: half a frame when all is still or the mouse is only passing over, a fifth while scrolling, dragging or jumping
   if (first) {
     first = false;
     // A real rendered frame, followed by a paint opportunity, is the only success signal.

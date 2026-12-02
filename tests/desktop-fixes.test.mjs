@@ -160,7 +160,9 @@ test('desktop scroll steps through Projects -> Coding projects -> Writing -> Fil
 test('timeline expands sub-items for Coding projects / Writing / Film, hot-pink dots, box/bin off, and top-right LinkedIn link', () => {
   assert.match(source, /const SCH = \[0, 1, 2, 3, 4, 5, 6, 7\]/);
   assert.match(source, /WNAME = \{ moon: 'Coding projects', sec: 'Writing', date: 'Film' \}/);
-  assert.match(source, /const BOX_ENABLED = false;/);
+  assert.match(source, /const BOX_ENABLED = true;/);
+  assert.match(source, /tries: 0, need: 2,/);
+  assert.match(source, /localStorage\.setItem\('unboxed', new Date\(\)\.toDateString\(\)\)/);
   assert.match(source, /railSub\.className = 'rail-sub'/);
   assert.match(source, /const subOpen = act >= S0 && act < CB/);
   assert.match(source, /const topLi = \$\('top-li'\)/);
@@ -174,8 +176,9 @@ test('timeline expands sub-items for Coding projects / Writing / Film, hot-pink 
   assert.match(html, /#rail\.sub-open \.rail-sub\{grid-template-rows:1fr/);
   assert.match(html, /html\.mobile-tabs #rail\.sub-open \.rail-sub\{max-height:42px/);
 
-  // Unboxing intro disabled in boot script, LinkedIn logo present in top right
-  assert.doesNotMatch(html, /b\.classList\.add\('intro'\)/);
+  // The box opens a desktop's first visit of the day only, never a phone's; LinkedIn logo present in top right
+  assert.match(html, /seen = localStorage\.getItem\('unboxed'\) === new Date\(\)\.toDateString\(\)/);
+  assert.match(html, /\(!phone && !reduce && !seen && h\.indexOf\('#snap'\) !== 0\)\)\) \{ b\.classList\.add\('intro'\)/);
   assert.match(html, /<a id="top-li" href="https:\/\/www\.linkedin\.com\/in\/nikhilk28\/"/);
 });
 

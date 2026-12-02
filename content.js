@@ -130,6 +130,9 @@ window.CONTENT = {
       text: "Notch-y turns the MacBook notch into a native macOS workspace, with a clipboard history, calendar and meeting alerts, a focus timer, scenic live weather, and music controls that live in the notch itself. Behind it works a staff of AI agents, led by a Planner that shapes your day, with a Reader that summarises whatever you’re looking at and more specialists for the rest of your work.",
       linkText: "See it",
       link: "",
+      video: "photos/notch.mp4",
+      videoHD: "photos/notch-hd.mp4",
+      poster: "photos/notch-poster.jpg",
     },
     {
       title: "The Council",

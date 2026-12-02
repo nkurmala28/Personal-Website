@@ -160,7 +160,7 @@ test('desktop scroll steps through Projects -> Coding projects -> Writing -> Fil
 test('timeline expands sub-items for Coding projects / Writing / Film, hot-pink dots, box/bin off, and top-right LinkedIn link', () => {
   assert.match(source, /const SCH = \[0, 1, 2, 3, 4, 5, 6, 7\]/);
   assert.match(source, /WNAME = \{ moon: 'Coding projects', sec: 'Writing', date: 'Film' \}/);
-  assert.match(source, /const BOX_ENABLED = true;/);
+  assert.match(source, /const BOX_ENABLED = true, BOX_EGG = false;/);
   assert.match(source, /tries: 0, need: 2,/);
   assert.match(source, /localStorage\.setItem\('unboxed', new Date\(\)\.toDateString\(\)\)/);
   assert.match(source, /railSub\.className = 'rail-sub'/);

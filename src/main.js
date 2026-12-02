@@ -3600,8 +3600,8 @@ function zoomApply(dt, sc, cx, cy, act) {
 
 
 /* ---------- unboxing & recycling Easter egg: on a desktop the first visit of the day opens with the box (index.html decides and sets body.intro); BOX_ENABLED = false hides box, pillow and bin everywhere ---------- */
-const BOX_ENABLED = true;
-const intro = { on: BOX_ENABLED && document.body.classList.contains('intro'), open: false, t: 0, hold: null, tries: 0, need: 2, lastTry: -1e9, shake: null, idleT: 0, nextTw: 2.4 };
+const BOX_ENABLED = true, BOX_EGG = false;   // BOX_EGG: the box and the recycling bin staying in the room afterwards. Off for now: the box shrinks away as it leaves, and nothing is built or drawn for it on a visit without the unboxing
+const intro = { on: BOX_ENABLED && document.body.classList.contains('intro'), open: false, t: 0, hold: null, tries: 0, need: 2, lastTry: -1e9, shake: null, idleT: 0, nextTw: 1.4 };
 let upDone = false;   // every visit starts fresh: the recycled dial only appears once the box goes in the bin
 const gBox = new THREE.Group(); gBox.visible = false; scene.add(gBox);
 const BW = 104, BH = 56, BL = 18, BWT = 4;   // footprint, base height, lid height, wall (mm, the watch's own scale)
@@ -3785,7 +3785,7 @@ function ensurePillow() {
   buildPillowMesh();
   pillowReady = true;
 }
-if (typeof BOX_ENABLED !== 'undefined' && BOX_ENABLED && (!mobileViewport.matches || intro.on)) ensurePillow();
+if (typeof BOX_ENABLED !== 'undefined' && BOX_ENABLED && intro.on) ensurePillow();
 /* the lid is two leaves, each on a piano hinge along its outer edge, like the doors of a fine watch box: they rise together on soft stays, the left a breath ahead, and stop just past upright */
 const doorAxis = new THREE.Vector3(0, 0, 1), DOOR = rad(106), mHinge = new THREE.MeshStandardMaterial({ color: 0xc9a45c, metalness: 1, roughness: 0.28 });
 const lidHalves = [];
@@ -3842,8 +3842,8 @@ function restPoses(visW, visH, mob) { const z = RP.z, f = (camera.position.z - z
 const qYaw = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rad(-32)), qZr = new THREE.Quaternion(), vZ = new THREE.Vector3(0, 0, 1), cOff = new THREE.Vector3();
 function boxPose(cx, cy, th, s, z, outP, outQ) { qZr.setFromAxisAngle(vZ, th); outQ.copy(qZr).multiply(qYaw); cOff.set(0, -19 * s, 0).applyQuaternion(outQ); outP.set(cx - cOff.x, cy - cOff.y, z - cOff.z); }
 const hTh = (th) => Math.abs(RP.a * Math.sin(th)) + Math.abs(RP.b * Math.cos(th)), wTh = (th) => Math.abs(RP.a * Math.cos(th)) + Math.abs(RP.b * Math.sin(th));
-const boxS = { mode: BOX_ENABLED ? (intro.on ? 'intro' : 'rest') : 'gone', t: 0, hold: null, C: new THREE.Vector2(), v: new THREE.Vector2(), th: 0, w: 0, s: 1, fx: null, rth: 0, tgt: new THREE.Vector2(), smp: [], from: null, wob: 0, sndAt: 0, land: 9, z: -120 };
-let binIn = BOX_ENABLED && !intro.on ? 1 : 0;
+const boxS = { mode: BOX_ENABLED ? (intro.on ? 'intro' : BOX_EGG ? 'rest' : 'gone') : 'gone', t: 0, hold: null, C: new THREE.Vector2(), v: new THREE.Vector2(), th: 0, w: 0, s: 1, fx: null, rth: 0, tgt: new THREE.Vector2(), smp: [], from: null, wob: 0, sndAt: 0, land: 9, z: -120 };
+let binIn = BOX_ENABLED && BOX_EGG && !intro.on ? 1 : 0;
 const qBox = new THREE.Quaternion(), qIn = new THREE.Quaternion(), qHero = new THREE.Quaternion(), qDown = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2), qT = new THREE.Quaternion();
 const pIn = new THREE.Vector3(), pUp = new THREE.Vector3(), pHero = new THREE.Vector3(), eBox = new THREE.Euler(), vUp = new THREE.Vector3(), vT = new THREE.Vector3();
 const vX1 = new THREE.Vector3(1, 0, 0), vY1 = new THREE.Vector3(0, 1, 0), qPl = new THREE.Quaternion(), qYw = new THREE.Quaternion(), pBox = new THREE.Vector3(), vF = new THREE.Vector3();
@@ -3870,7 +3870,7 @@ function introPose(dt, visW, visH, mob, scHero, cx, cy) {
   eBox.set(rad(46 + Math.sin(idle * 0.7) * 1.2), rad(lerp(-20, -6, smo(T / 1.1)) + Math.sin(idle * 0.45) * 3), 0, 'YXZ'); qBox.setFromEuler(eBox);   // tipped toward you, turned a little and breathing while it waits; it squares up as the lids open so the two halves match
   /* a go at the lid: the box rocks, hops and skitters, and the lids jump against the catch. Before anyone tries, it twitches now and then, as if something inside moved */
   let sx = 0, sy = 0, lid = 0;
-  if (!intro.open && document.body.classList.contains('ready')) { intro.idleT += dt; if (!intro.shake && intro.tries === 0 && intro.idleT > intro.nextTw) { intro.shake = { t: 0, d: 0.45, a: 0.035, lid: 0.015 }; intro.nextTw = intro.idleT + 3.2 + Math.random() * 1.6; } }
+  if (!intro.open && document.body.classList.contains('ready')) { intro.idleT += dt; if (!intro.shake && intro.tries === 0 && intro.idleT > intro.nextTw) { intro.shake = { t: 0, d: 0.5, a: 0.055, lid: 0.025 }; intro.nextTw = intro.idleT + 2 + Math.random() * 0.6; } }
   if (intro.shake) { const S = intro.shake; S.t += dt; const u = S.t / S.d; if (u >= 1 || intro.open) intro.shake = null; else { const env = Math.min(1, S.t / 0.04) * (1 - u) * (1 - u), w = S.t * TAU;
     qT.setFromAxisAngle(vZ, S.a * Math.sin(w * 8.5) * env); qBox.premultiply(qT); sx = S.a * 0.3 * Math.sin(w * 11) * env; sy = S.a * 0.6 * Math.abs(Math.sin(w * 4.25)) * env; lid = S.lid * Math.abs(Math.sin(w * 6.5)) * env; } }
   bx0 += sx * BW * sb0; by0 += sy * BW * sb0;
@@ -4075,14 +4075,15 @@ function propsUpdate(dt, visW, visH, mob, cv) {
   if (!BOX_ENABLED || (mob && !intro.on)) { [gBox, gBin, boxShadow, binShadow, boxHaze, binHaze].forEach(o => o.visible = false); return; }
   roomPoses(visW, visH, mob); const slide = 0, B = boxS;   // fixed in the room, whatever the chapter
   const binOut = B.mode === 'gone' && burst.done && !burst.on;   // once the flakes have flown, the bin has done its job: it swells a touch and shrinks away
-  if (binOut) binIn = Math.max(0, binIn - dt / 0.5); else if (B.mode !== 'intro') binIn = Math.min(1, binIn + dt / 0.55);
+  if (binOut) binIn = Math.max(0, binIn - dt / 0.5); else if (BOX_EGG && B.mode !== 'intro') binIn = Math.min(1, binIn + dt / 0.55);
   gBin.visible = binIn > 0.001;
   B.wob *= Math.exp(-dt * 3); const bs = RP.bs * RP.kb * backOut(binIn);
   gBin.position.copy(RP.bin); gBin.position.y -= slide; gBin.quaternion.copy(RP.binQ); qT.setFromAxisAngle(vT.set(0, 0, 1), Math.sin(performance.now() / 1000 * 26) * B.wob * 0.1); gBin.quaternion.multiply(qT); gBin.scale.setScalar(Math.max(0.0001, bs));
   let d = 0, plat = 0, z = RP.z, live = true;
   if (B.mode === 'fly') { if (B.hold === null) B.t += dt; const T = B.hold ?? B.t, F = B.from, TL = 1.25, plan = rollPlan(RP.a, RP.b, RP.home.x), was = B.ph || 0;
     /* the empty box falls, lands on its lid and tumbles: a real rigid box pivoting on whichever edge touches the floor, gravity speeding it over each corner and slowing it on the way up, losing energy at every face it lands on. Two full rolls, then it tries a third, can't get over, rocks back and settles */
-    if (T < TL) { const u = T / TL, su = smo(u); boxPose(plan.x[0], RP.yF + plan.y[0], plan.r[0], RP.bs, RP.z, pBx, qBx); gBox.position.set(lerp(F.p.x, pBx.x, su), F.p.y + (pBx.y - F.p.y) * u * u + RP.hh * 0.3 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.2)), 2) * (1 - u), lerp(F.p.z, pBx.z, su)); gBox.quaternion.slerpQuaternions(F.q, qBx, su); gBox.scale.setScalar(lerp(F.s, RP.bs, su)); B.ph = 0; }
+    if (!BOX_EGG && T >= TL) B.mode = 'gone';   // no Easter egg: the empty box is gone by the time it would have landed
+    if (T < TL) { const u = T / TL, su = smo(u); boxPose(plan.x[0], RP.yF + plan.y[0], plan.r[0], RP.bs, RP.z, pBx, qBx); gBox.position.set(lerp(F.p.x, pBx.x, su), F.p.y + (pBx.y - F.p.y) * u * u + RP.hh * 0.3 * Math.pow(Math.sin(Math.PI * Math.min(1, u * 1.2)), 2) * (1 - u), lerp(F.p.z, pBx.z, su)); gBox.quaternion.slerpQuaternions(F.q, qBx, su); gBox.scale.setScalar(lerp(F.s, BOX_EGG ? RP.bs : 0.0001, su)); B.ph = 0; }
     else { const t2 = T - TL, f = Math.min(plan.n - 1, t2 * 240), i0 = Math.floor(f), i1 = Math.min(plan.n - 1, i0 + 1), q = f - i0;
       boxPose(lerp(plan.x[i0], plan.x[i1], q), RP.yF + lerp(plan.y[i0], plan.y[i1], q), lerp(plan.r[i0], plan.r[i1], q), RP.bs, RP.z, pBx, qBx); gBox.position.copy(pBx); gBox.quaternion.copy(qBx); gBox.scale.setScalar(RP.bs);
       let ph = 0; for (let k = 0; k < plan.hits.length; k++) if (t2 >= plan.hits[k][0]) ph = k + 1; B.ph = ph;
@@ -4213,7 +4214,7 @@ async function frame(now) {
   const swayT = snap || mobileViewport.matches ? 0 : (act === 0 || act === N - 1) ? 1 : (act === CB || act === 1 ? 1 : 0.3) * (1 - fe) * (1 - 0.8 * cz);
   swayS = snap || mobileViewport.matches ? 0 : swayS + (swayT - swayS) * (1 - Math.exp(-dt * 3));   // the idle sway eases between chapters instead of switching in one frame
   const s = now / 1000, sway = swayS;
-  if (BOX_ENABLED && W > 800 && !pillowReady) ensurePillow();
+  if (BOX_ENABLED && intro.on && W > 800 && !pillowReady) ensurePillow();
   const mob = W <= 800, visH = 2 * camera.position.z * Math.tan(rad(camera.fov / 2)), visW = visH * camera.aspect;
   let mH = 0, mobileCenter = 0;
   if (mob) {
@@ -4336,7 +4337,7 @@ async function frame(now) {
   }
   requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); });
 }
-if (SKIP) { boxS.mode = 'gone'; burst.done = true; binIn = 0; }   // and no box to throw or bin to throw it in
+if (SKIP) { boxS.mode = 'gone'; burst.done = true; binIn = 0; } else if (!BOX_EGG) burst.done = true;   // and no box to throw or bin to throw it in
 requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); });
 window.__watch = { railTest: (k) => { rl.force = true; pickStrap(k); }, brace: () => ({ k: +BRSH.k.toFixed(4), res: +BRSH.res.toFixed(4), a: +BRSH.a.toFixed(2), b: +BRSH.b.toFixed(2), zc: +BRSH.zc.toFixed(2), sag: +BRSH.sag.toFixed(2), L: BRSH.L.map((x) => +x.toFixed(2)), ph: [BRWP.ph[BRC.m - 1], BRWP.ph[BRC.m], BRWP.ph[BRC.m + 1], BRWP.ph[BRC.m + 2]].map((x) => +(x * 180 / Math.PI).toFixed(1)), gh: +GHU.uGhP.value.x.toFixed(3), ghost: STRAPS.engineering.objs[0].parts.filter((P) => P.g).length, nan: STRAPS.engineering.objs[0].parts.some((P) => !isFinite(P.m.position.y)) }), calf: () => ({ L: CALF.L, n: CALF.n, hole: CALF.hole, keeps: cKeep.map((K) => [+K.s.toFixed(2), +K.b0.toFixed(2)]) }), nato: () => ({ q: +NT.q.toFixed(4), st: RS.writing && RS.writing.state, bars: NT.bars, par: STRAPS.writing.natoG && STRAPS.writing.natoG.parent && STRAPS.writing.natoG.parent.type }), natoGap: () => NT.gap, slotAt: (k) => { const S = rl.slots[RJ.order.indexOf(k)], v = new THREE.Vector3(); S.piv.getWorldPosition(v); v.project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; }, railState: () => ({ now: strapNow, next: strapNext, swapT, rs: Object.assign({}, rs), st: Object.fromEntries(Object.entries(RS).map(([k, R]) => [k, R.state])), ppm: rl.ppm, s: rl.s, vis: rl.vis, ms: [rl.bakeMs, rl.furnMs], sw: rl.slots.map((S) => [+S.piv.rotation.z.toFixed(4), +S.ph.toFixed(4)]) }), railBtn: () => rl.btns.map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.rail, r.left + r.width / 2, r.top + r.height * 0.4, r.width, r.height]; }), qr: (i) => { const q = QR.filter((x) => x.k === strapNow)[i]; q.t = 0; q.p.set(0, 0, 0); q.v.set((q.i ? -1 : 1) * 5, q.o.sy * HEAD[0] * 22, HEAD[1] * 22); }, qrAt: () => QR.filter((x) => x.k === strapNow).map((q) => { const v = new THREE.Vector3(); q.hit.getWorldPosition(v); v.project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; }), gem: (rx, ry, rz, s) => { const o = anchors['z-music']; gCase.add(o); o.position.set(0, -19.3, ZB + 3.5); ZTILT.music = [rx, ry, rz]; ZOOMS.music = s; pickInt('music'); }, throwBox, setHold: (x) => { if (jump) jump.hold = x; }, pose: () => [root.quaternion.x, root.quaternion.y, root.quaternion.z, root.quaternion.w, root.scale.x, root.position.x, root.position.y, SIDES[0].turn, SIDES[1].turn], zoomTune: (k, rx, ry, rz, s) => { ZTILT[k] = [rx, ry, rz]; ZOOMS[k] = s; pickInt(k); }, cur: () => ({ cur, sy: scrollY, total: total() }), plateHold: (ms) => { PL.hold = ms; }, upNow: (i) => { const bt = DIALS.upcycle.roll(i); upUnlocked(bt, false); return bt.name; }, fallAt: (t) => { fallHold = t >= 0; FALL.forEach((F) => { F.t = Math.max(0, t); }); return FALL.length; }, ghostOff: (v) => { GHU.off = v; }, brCl: (v) => { BCL.hold = v; return [BCL.cl, +BCL.in.toFixed(2), +BCL.gap.toFixed(2)]; }, sw: () => [+(rl.t - (rl.jt >= 0 ? rl.jt : rl.t)).toFixed(3)].concat(rl.slots.map((S) => +(S.piv.rotation.z * 180 / Math.PI).toFixed(3))), natoTw: () => [+(NT.tw * 180 / Math.PI).toFixed(1), +(NT.endDot || 0).toFixed(2)], sway: () => rl.slots.map((S) => [+(S.amp * 180 / Math.PI).toFixed(2), +(S.piv.rotation.z * 180 / Math.PI).toFixed(3)]), upRoll: (i) => { const bt = DIALS.upcycle.roll(i); WAYS.upcycle.dotCss = DIALS.upcycle.css(bt); WAYS.upcycle.name = 'Upcycled plastic, ' + bt.name.toLowerCase(); unlockUpcycle(false); pickWay('upcycle'); return bt.name; }, talk: (n) => talkNudge(n), introState: () => ({ on: intro.on, open: intro.open, tries: intro.tries, need: intro.need, shaking: !!intro.shake, hint: $('i-open').textContent, sy: scrollY }), dbg: () => ({ cw: canvas.width, ch: canvas.height, ccw: canvas.clientWidth, cch: canvas.clientHeight, sw: stage.clientWidth, sh: stage.clientHeight, W, H, asp: camera.aspect, pr: renderer.getPixelRatio(), cur, sy: scrollY, bin: gBin.visible, binPos: gBin.position.toArray().map((x) => +x.toFixed(1)), binS: gBin.scale.x, box: gBox.visible, boxPos: gBox.position.toArray().map((x) => +x.toFixed(1)), mode: boxS.mode, binIn, up: upDone, C: [+boxS.C.x.toFixed(2), +boxS.C.y.toFixed(2)], v: [+boxS.v.x.toFixed(2), +boxS.v.y.toFixed(2)], th: +boxS.th.toFixed(3), hw: +RP.hw.toFixed(1), hh: +RP.hh.toFixed(1), yF: +RP.yF.toFixed(1), mouth: RP.mouth.toArray().map((q) => +q.toFixed(1)) }), jumpHold: (i, x) => { jumpTo(i); if (jump) jump.hold = x; }, introAt, recycleAt, nudge: (x, y) => { tx = x; ty = y || 0; down = { x: 0, y: 0, yaw: heroYaw, pitch: heroPitch, tx: x, ty: y || 0, hero: false, mouse: true }; }, swapAt: (T) => { swapT = T; swapHold = T >= 0; }, pickStrap, pickWay, jumpTo, openFocus, stepFocus, closeFocus, spin: (y, p) => { heroYaw = y; heroPitch = p || 0; hy = y; hp = p || 0; } };
 window.__watch.strapHash = (all) => { if (all) Object.values(STRAPS).forEach((st) => dress(st)); const out = {}; Object.entries(STRAPS).forEach(([k, st]) => { if (!st.maps) return; const ms = st.len ? st.mats.concat(st.backs) : [st.mat].concat(st.back ? [st.matBack] : []); out[k] = (st.dressed ? '' : 'UNDRESSED ') + ms.map((m) => ['map', 'normalMap', 'roughnessMap'].map((p) => { const c = m[p] && m[p].image; if (!c || !c.getContext || c.width < 2) return '-'; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 2166136261; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619); return (h >>> 0).toString(16); }).join(',')).join(' | '); }); return out; };

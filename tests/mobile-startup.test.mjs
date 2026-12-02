@@ -42,7 +42,7 @@ test('box disabled skips cushion work at startup everywhere, while explicit BOX_
       makePillowTextures:()=>({tc:'color',tn:'normal'}),
       preparePillowCase(){},preparePillowShape(){},buildPillowMesh(){builds++;}};
     vm.createContext(state); vm.runInContext(initialization,state);
-    assert.equal(builds,1);
+    assert.equal(builds,intro?1:0);   // the cushion is only built for a visit that opens with the box
   }
 });
 

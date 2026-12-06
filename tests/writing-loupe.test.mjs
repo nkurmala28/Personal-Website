@@ -26,6 +26,7 @@ test('the Writing loupe sits over the small seconds, with the hand on the rim an
   assert.match(source, /secSteps \+= dir > 0 \? dir : n \+ dir;/);
   assert.match(source, /filmTick\(\); wrTick\(\);/);
   assert.match(source, /hit\(c\.cx, c\.cy, R\)/);                                       // kept off the section menu
+  assert.match(html, /#wr-hand svg\{position:absolute;left:calc\(50% - var\(--aw\) \/ 2\);top:calc\(var\(--R,200px\) \* -\.19 - var\(--aw\) \* 1\.1\)/);   // a lone blued arrowhead, outside the watch it points at
 });
 
 test('the projects dial shows each app icon, not a paused frame of its film', () => {

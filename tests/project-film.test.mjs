@@ -18,18 +18,18 @@ test('the one film element lives in the page, silent and inline, and never start
 
 test('a project film is only fetched when its project is opened, and phones take the light file', () => {
   assert.doesNotMatch(source, /v\.preload = 'auto'; v\.src = it\.video/);   // the dial no longer pulls whole films at startup
-  assert.match(source, /const src = it\.poster \|\| it\.video \|\| it\.image/);
+  assert.match(source, /const src = it\.thumb \|\| it\.poster \|\| it\.video \|\| it\.image/);
   assert.match(source, /const src = !mobileViewport\.matches && it\.videoHD \? it\.videoHD : it\.video;/);
   assert.match(source, /live: [^\n]*\(!!FILM\.it && !filmV\.paused\)/);       // a playing film keeps phone frames coming
 });
 
-test('every film in content.js names files that exist, with a poster, and Whisper is listed first', () => {
+test('every film in content.js names files that exist, with a poster, and Serval School Tutor is listed first', () => {
   const ctx = { window: {} }; vm.runInNewContext(content, ctx);
-  assert.equal(ctx.window.CONTENT.projects[0].title, 'Whisper');
+  assert.equal(ctx.window.CONTENT.projects[0].title, 'Serval School Tutor');
   for (const p of ctx.window.CONTENT.projects) {
     if (!p.video) continue;
     assert.ok(p.poster, p.title + ' has a poster');
-    for (const f of [p.video, p.poster, p.videoHD].filter(Boolean)) assert.ok(readFileSync(new URL('../' + f, import.meta.url)).length > 1000, f + ' exists');
+    for (const f of [p.video, p.poster, p.videoHD, p.thumb].filter(Boolean)) assert.ok(readFileSync(new URL('../' + f, import.meta.url)).length > 1000, f + ' exists');
   }
 });
 

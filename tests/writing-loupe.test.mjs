@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const content = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
+
+test('every article names a watch photo that exists, a short label, a credit and one highlighted fact', () => {
+  const ctx = { window: {} }; vm.runInNewContext(content, ctx);
+  const a = ctx.window.CONTENT.articles;
+  assert.equal(a.length, 4);
+  for (const it of a) {
+    assert.ok(it.fact && it.short && it.credit, it.title + ' has fact, short and credit');
+    assert.ok(readFileSync(new URL('../' + it.image, import.meta.url)).length > 10000, it.image + ' exists');
+  }
+});
+
+test('the Writing loupe sits over the small seconds, with the hand on the rim and the other watches round it', () => {
+  assert.match(html, /<div id="wr-ui" aria-hidden="true">/);
+  assert.match(html, /<blockquote id="f-fact" hidden><\/blockquote>/);
+  assert.match(source, /function secCircle\(\)/);
+  assert.match(source, /hand\.style\.transform = 'rotate\(' \+ \(secSteps \* 360 \/ DATA\.sec\.items\.length\) \+ 'deg\)'/);
+  assert.match(source, /function wrGo\(i\)[^\n]*if \(d > n \/ 2\) d -= n;/);           // a rim circle is reached the short way round
+  assert.match(source, /filmTick\(\); wrTick\(\);/);
+  assert.match(source, /hit\(c\.cx, c\.cy, R\)/);                                       // kept off the section menu
+});
+
+test('the projects dial shows each app icon, not a paused frame of its film', () => {
+  assert.match(source, /const src = it\.thumb \|\| it\.poster \|\| it\.video \|\| it\.image;/);
+  assert.match(source, /im\.src = src; \} \}\);/);
+  assert.match(source, /projTile\(g, it, r, m, !!it\.thumb\)/);
+});
+
+test('the lug tops are satin all the way over the down-turned end', () => {
+  assert.match(source, /ribbonGeo\(lugTop, \(\) => 2\.2/);
+  assert.match(source, /\[\[21\.9, -4\.9\], \[21\.9, -5\.7\], \[21\.1, -5\.6\], 8\]/);
+});

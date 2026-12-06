@@ -148,8 +148,8 @@ const DATA = {
 };
 /* content.js, loaded before this script, holds everything the owner edits. Whatever it sets replaces the built-in text above; whatever it leaves out, or a file that fails to load, falls back to it */
 const CT = (typeof window !== 'undefined' && window.CONTENT) || {};
-if (Array.isArray(CT.projects) && CT.projects.length) DATA.moon.items = CT.projects.map((p) => ({ t: p.title || '', d: p.text || '', link: p.linkText || 'See it', url: p.link || '', video: typeof p.video === 'string' && p.video.trim() ? p.video.trim() : '', image: typeof p.image === 'string' && p.image.trim() ? p.image.trim() : '', poster: typeof p.poster === 'string' && p.poster.trim() ? p.poster.trim() : '', videoHD: typeof p.videoHD === 'string' && p.videoHD.trim() ? p.videoHD.trim() : '' }));
-if (Array.isArray(CT.articles) && CT.articles.length) DATA.sec.items = CT.articles.map((p) => ({ t: p.title || '', d: p.text || '', link: p.linkText || 'Read it', url: p.link || '' }));
+if (Array.isArray(CT.projects) && CT.projects.length) DATA.moon.items = CT.projects.map((p) => ({ t: p.title || '', d: p.text || '', link: p.linkText || 'See it', url: p.link || '', video: typeof p.video === 'string' && p.video.trim() ? p.video.trim() : '', image: typeof p.image === 'string' && p.image.trim() ? p.image.trim() : '', poster: typeof p.poster === 'string' && p.poster.trim() ? p.poster.trim() : '', videoHD: typeof p.videoHD === 'string' && p.videoHD.trim() ? p.videoHD.trim() : '', thumb: typeof p.thumb === 'string' && p.thumb.trim() ? p.thumb.trim() : '' }));
+if (Array.isArray(CT.articles) && CT.articles.length) DATA.sec.items = CT.articles.map((p) => { const str = (v) => typeof v === 'string' ? v.trim() : ''; return { t: p.title || '', d: p.text || '', link: p.linkText || 'Read it', url: p.link || '', fact: str(p.fact), image: str(p.image), short: str(p.short), credit: str(p.credit) }; });
 if (typeof CT.articlesNote === 'string') DATA.sec.note = CT.articlesNote;
 if (Array.isArray(CT.film) && CT.film.length) DATA.date.items = CT.film.map((p) => ({ t: p.title || '', d: p.caption || '', r: p.landscape ? 1.418 : 0.705, file: p.file || '' }));
 const NPROJ = DATA.moon.items.length;
@@ -206,7 +206,9 @@ const moonTex = tex(1024, (g, S) => { const k = S / 2 / MDR; sky(g, S);
     const c = TILE[i % TILE.length], gr = g.createLinearGradient(-r, -r, r, r); gr.addColorStop(0, c[0]); gr.addColorStop(1, c[1]); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r);
     projTile(g, it, r); g.restore(); }); });
 /* one project's round screen: its image or its film's first frame once loaded, and until then a small cine camera mark saying the demo is being filmed, with its name */
-function projTile(g, it, r, media) {
+function projTile(g, it, r, media, logo) {
+  if (media && logo) { const bg = g.createRadialGradient(0, -r * 0.35, r * 0.1, 0, 0, r); bg.addColorStop(0, '#1d2436'); bg.addColorStop(1, '#090c12'); g.fillStyle = bg; g.fillRect(-r, -r, 2 * r, 2 * r);   /* an app's icon, standing on a dark plate, in place of a paused frame of its film */
+    const s = r * 1.46; g.save(); g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = r * 0.14; g.shadowOffsetY = r * 0.05; g.drawImage(media, -s / 2, -s / 2, s, s); g.restore(); return; }
   if (media) { const w = media.videoWidth || media.naturalWidth || 1, h = media.videoHeight || media.naturalHeight || 1, s = 2 * r / Math.min(w, h); g.drawImage(media, -w * s / 2, -h * s / 2, w * s, h * s); if (it.video) { g.fillStyle = 'rgba(0,0,0,.35)'; g.beginPath(); g.arc(0, 0, r * 0.22, 0, TAU); g.fill(); g.fillStyle = 'rgba(255,255,255,.92)'; g.beginPath(); g.moveTo(-r * 0.07, -r * 0.11); g.lineTo(r * 0.12, 0); g.lineTo(-r * 0.07, r * 0.11); g.closePath(); g.fill(); } return; }
   const u = r / 10; g.strokeStyle = '#dcb872'; g.fillStyle = '#dcb872'; g.lineWidth = u * 0.35; g.lineCap = 'round';
   g.save(); g.translate(-u * 0.5, 0);
@@ -216,10 +218,10 @@ function projTile(g, it, r, media) {
   g.fillStyle = '#e04a3c'; g.beginPath(); g.arc(-u * 2.3, -u * 2.0, u * 0.32, 0, TAU); g.fill(); g.restore();   /* a cine camera with its two reels, and a red light: recording */
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#dcb872'; g.font = '500 ' + Math.round(r * 0.085) + 'px Menlo, monospace'; g.fillText('DEMO FILMING IN PROGRESS', 0, r * 0.33);
   g.fillStyle = 'rgba(255,255,255,.92)'; g.font = '600 ' + Math.round(r * 0.17) + 'px Helvetica, Arial, sans-serif'; g.fillText(it.t, 0, r * 0.56); }
-/* a project given a video or an image in content.js shows it on its screen as soon as the file has loaded (a video shows its first frame there and plays in the notes) */
-DATA.moon.items.forEach((it, i) => { const src = it.poster || it.video || it.image; if (!src) return; const done = (m) => { const S = moonTex.image.width, k = S / 2 / MDR, a = Math.PI / 2 + i * TAU / NPROJ, r = 2.2 * k, g = moonTex.image.getContext('2d');
-    g.save(); g.translate(S / 2 + DM * k * Math.cos(a), S / 2 - DM * k * Math.sin(a)); g.rotate(-(a - Math.PI / 2)); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.clip(); projTile(g, it, r, m); g.restore(); moonTex.needsUpdate = true; };
-  if (it.video && !it.poster) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'metadata'; v.src = it.video + '#t=0.1'; v.addEventListener('loadeddata', () => done(v), { once: true }); } else { const im = new Image(); im.onload = () => done(im); im.src = it.poster || it.image; } });
+/* a project given a thumb (its app icon), a video or an image in content.js shows it on its screen as soon as the file has loaded (a video shows its first frame there and plays in the notes) */
+DATA.moon.items.forEach((it, i) => { const src = it.thumb || it.poster || it.video || it.image; if (!src) return; const done = (m) => { const S = moonTex.image.width, k = S / 2 / MDR, a = Math.PI / 2 + i * TAU / NPROJ, r = 2.2 * k, g = moonTex.image.getContext('2d');
+    g.save(); g.translate(S / 2 + DM * k * Math.cos(a), S / 2 - DM * k * Math.sin(a)); g.rotate(-(a - Math.PI / 2)); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.clip(); projTile(g, it, r, m, !!it.thumb); g.restore(); moonTex.needsUpdate = true; };
+  if (it.video && !it.poster && !it.thumb) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'metadata'; v.src = it.video + '#t=0.1'; v.addEventListener('loadeddata', () => done(v), { once: true }); } else { const im = new Image(); im.onload = () => done(im); im.src = src; } });
 const moonAge = (((Date.now() / 86400000 - 10962.76) % 29.530588) + 29.530588) % 29.530588 / 29.530588;
 /* at rest a moon covers the screens: a hand engraved gold crescent with a calm face in profile, on aventurine glass (deep blue, shot through with copper flecks) */
 const moonCoverDraw = (bump, trick) => (g, S) => { seed = 606; const r = S * 0.34, cx = S * (trick ? 0.455 : 0.47), cy = S / 2, qx = cx + r * (trick ? 0.6 : 0.46), qy = cy - r * (trick ? 0.1 : 0.04), Rc = r * (trick ? 0.84 : 0.9); aventurine(g, S, bump, 2600);
@@ -316,11 +318,15 @@ add(gCase, turned([[16.2, ZB + 5.2], [19.0, ZB + 5.2], [19.04, ZB + 5.5], [18.9,
 add(gCase, turned([[DR + 0.02, ZD + 0.02], [16.15, ZB + 6.3]], 128), mBrush); // rehaut
 const lugPts = [[14.0, 1.2], [17.5, 0.6], [20.5, -1.2], [22.6, -3.3], [23.25, -4.9], [22.4, -5.5], [19.5, -4.4], [16.5, -3.4], [14.0, -3.0]];
 const lugShape = (() => { const s = new THREE.Shape(); s.moveTo(14.0, 1.2); s.quadraticCurveTo(17.4, 1.0, 19.9, -1.4); s.quadraticCurveTo(21.4, -3.0, 21.9, -4.9); s.quadraticCurveTo(21.9, -5.7, 21.1, -5.6); s.quadraticCurveTo(18.8, -4.6, 16.5, -3.5); s.lineTo(14.0, -3.0); s.closePath(); return s; })(), LH = [20.5, -4.0];
+/* the satin top follows the lug's whole crest, over the down-turned end to the tip, lifted just off the polished body along its own normal; stopping short left the end mirror bright, half and half */
+const lugTop = (() => { const q = (a, c, b, t) => [(1 - t) * (1 - t) * a[0] + 2 * (1 - t) * t * c[0] + t * t * b[0], (1 - t) * (1 - t) * a[1] + 2 * (1 - t) * t * c[1] + t * t * b[1]], C = [[[14.0, 1.2], [17.4, 1.0], [19.9, -1.4], 10], [[19.9, -1.4], [21.4, -3.0], [21.9, -4.9], 12], [[21.9, -4.9], [21.9, -5.7], [21.1, -5.6], 8]], c = [];
+  C.forEach(([a, k, b, n], j) => { for (let i = j ? 1 : 0; i <= n; i++) c.push(q(a, k, b, i / n)); });
+  return c.map((p, i) => { const a = c[Math.max(0, i - 1)], b = c[Math.min(c.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [p[0] - 0.43 * (b[1] - a[1]) / l, p[1] + 0.43 * (b[0] - a[0]) / l]; }); })();
 const lugBasis = (sy) => new THREE.Matrix4().makeBasis(new THREE.Vector3(0, sy, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0));
 [[1, 1], [-1, 1], [1, -1], [-1, -1]].forEach(([sx, sy]) => {
   const g = ext(lugShape, 2.2, 0.4); g.applyMatrix4(lugBasis(sy)); add(gCase, g, mPolish, sx * 11.5 - 1.1, 0, 0);           // polished body: only its chamfers stay visible
   [-0.42, 2.62].forEach((dx) => { const f = new THREE.ShapeGeometry(lugShape); f.applyMatrix4(lugBasis(sy)); add(gCase, f, mBrushLug, sx * 11.5 - 1.1 + dx, 0, 0); });   // brushed flanks, grain along the lug
-  const top = [[14.0, 1.2], [15.8, 1.1], [17.2, 0.7], [18.6, -0.1], [19.9, -1.4], [20.8, -2.5], [21.5, -3.8]].map((p) => [p[0], p[1] + 0.43]); const tg = uvMap(ribbonGeo(top, () => 2.2, () => 0.02, sy, null, true), (u, v) => [v * 19.7, u * 2.2]); add(gCase, tg, mBrushLug, sx * 11.5, 0, 0);   // brushed top, grain along the lug
+  const tg = uvMap(ribbonGeo(lugTop, () => 2.2, () => 0.02, sy, null, true), (u, v) => [v * 19.7, u * 2.2]); add(gCase, tg, mBrushLug, sx * 11.5, 0, 0);   // brushed top, grain along the lug
   const h = new THREE.CylinderGeometry(0.55, 0.55, 3.06, 16); h.rotateZ(Math.PI / 2); add(gCase, h, mDark, sx * 11.5, sy * LH[0], LH[1]);                       // drilled lug hole
 });
 /* a round brilliant set flush into the case at six, between the lugs. A mirror ball is not a diamond: this one has its own shader. Each flat facet lets the view ray in,
@@ -3138,10 +3144,70 @@ function filmTick() {
     if (key !== FILM.capKey) { FILM.capKey = key; loupeCap.textContent = durTxt ? filmClock(Math.floor(at)) + ' / ' + durTxt : ''; }
   }
 }
+/* ---------- Writing: the small seconds opens into a loupe of the watch each article is about. The other articles' watches sit round the rim at 60, 15, 30 and 45,
+   and the seconds hand rides the rim from one to the next. Like the projects Loupe it is a page overlay laid over the subdial's projected circle, scaled from it ---------- */
+const WR = { el: $('wr-ui'), a: 0, vis: false, front: 0, cur: -1, land: 0, chips: [], labs: [], imgs: [], R: 0 };
+const wrOn = () => !!WR.el && DATA.sec.items.length > 1 && DATA.sec.items.every((it) => it.image);
+if (wrOn()) {
+  const items = DATA.sec.items, n = items.length;
+  WR.imgs = [...$('wr-glass').querySelectorAll('img')];
+  { let t = '<defs><radialGradient id="wr-cream" r="50%"><stop offset=".86" stop-color="#d9cfb6"/><stop offset=".9" stop-color="#efe7d2"/><stop offset=".95" stop-color="#e6dcc3"/></radialGradient></defs><circle r="285" fill="#2a2d33"/><circle r="271" fill="none" stroke="url(#wr-cream)" stroke-width="26"/><circle r="284" fill="none" stroke="rgba(60,48,26,.55)" stroke-width="1"/><circle r="258" fill="none" stroke="rgba(60,48,26,.55)" stroke-width="1"/>';
+    for (let i = 0; i < 300; i++) { const a = i * 1.2 * Math.PI / 180, x = Math.sin(a), y = -Math.cos(a), big = i % 25 === 0, mid = i % 5 === 0, r2 = big ? 267 : mid ? 274 : 279.5;   /* fifths of a second, seconds, and every five */
+      t += '<line x1="' + (283 * x).toFixed(1) + '" y1="' + (283 * y).toFixed(1) + '" x2="' + (r2 * x).toFixed(1) + '" y2="' + (r2 * y).toFixed(1) + '" stroke="' + (big || mid ? '#2b2418' : 'rgba(43,36,24,.65)') + '" stroke-width="' + (big ? 2.2 : mid ? 1.1 : 0.5) + '"/>'; }
+    $('wr-track').innerHTML = t + '<circle r="256" fill="none" stroke="#14161a" stroke-width="5"/>'; }
+  items.forEach((it, i) => { const deg = i * 360 / n, b = document.createElement('button'), im = document.createElement('img');
+    b.type = 'button'; b.className = 'wr-chip'; b.style.setProperty('--a', deg + 'deg'); b.setAttribute('aria-label', (it.short || 'Article ' + (i + 1)) + ': ' + it.t);
+    im.src = it.image; im.alt = ''; im.decoding = 'async'; b.appendChild(im); b.addEventListener('click', (e) => { e.stopPropagation(); audioOn(); wrGo(i); });
+    $('wr-chips').appendChild(b); WR.chips.push(b);
+    const l = document.createElement('span'), a = deg * Math.PI / 180, x = Math.sin(a) * 1.06, y = -Math.cos(a) * 1.06, tx = Math.cos(a), ty = Math.sin(a), sec = Math.round(i * 60 / n) || 60;
+    l.className = 'wr-lab'; const num = document.createElement('b'); num.textContent = String(sec); l.append(num, it.short || '');
+    /* each label sits on the clockwise side of its circle, so they all read the same way round */
+    const side = Math.abs(tx) >= Math.abs(ty), lx = side ? x + tx * 0.17 : x + (x > 0 ? -0.02 : 0.02), ly = side ? y : y + ty * 0.15;   /* above or below a circle, it runs outward, clear of the ring */
+    l.style.left = 'calc(50% + var(--R,200px) * ' + lx.toFixed(3) + ')'; l.style.top = 'calc(50% + var(--R,200px) * ' + ly.toFixed(3) + ')';
+    l.style.transform = side ? (tx > 0 ? 'translate(0,-50%)' : 'translate(-100%,-50%)') : 'translate(' + (x > 0 ? '0' : '-100%') + ',' + (ty > 0 ? '0' : '-100%') + ')';
+    WR.el.appendChild(l); WR.labs.push(l); });
+}
+/* the projected circle of the small seconds, in page pixels */
+function secCircle() { const rc = canvas.getBoundingClientRect(), P = (x, y) => { vS.set(x, y, ZD + 0.05); gDial.localToWorld(vS); vS.project(camera); return [rc.left + (vS.x * 0.5 + 0.5) * rc.width, rc.top + (0.5 - vS.y * 0.5) * rc.height]; };
+  gDial.updateWorldMatrix(true, true); const c = P(SX, 0), e = P(SX + SR, 0), f = P(SX, SR);
+  return { cx: c[0], cy: c[1], r: Math.max(Math.hypot(e[0] - c[0], e[1] - c[1]), Math.hypot(f[0] - c[0], f[1] - c[1])) }; }
+function wrLight(i) { WR.chips.forEach((c, k) => c.classList.toggle('cur', k === i)); WR.labs.forEach((c, k) => c.classList.toggle('cur', k === i)); }
+/* show article i: the hand goes round to its circle (it lands, then the circle lights), the photo crossfades, the links follow */
+function wrPaint(i) { if (!wrOn() || (i === WR.cur && secSteps === WR.steps)) return; const it = DATA.sec.items[i], quiet = WR.a < 0.05, hand = $('wr-hand'), first = WR.cur < 0;
+  const same = i === WR.cur; WR.cur = i; WR.steps = secSteps;
+  if (quiet) hand.classList.add('instant');
+  hand.style.transform = 'rotate(' + (secSteps * 360 / DATA.sec.items.length) + 'deg)';
+  if (quiet) { void hand.offsetWidth; hand.classList.remove('instant'); }
+  clearTimeout(WR.land); if (quiet) wrLight(i); else { wrLight(-1); WR.land = setTimeout(() => wrLight(WR.cur), 680); }
+  if (same) return;
+  const back = WR.imgs[first ? WR.front : 1 - WR.front]; back.src = it.image; back.alt = it.t;
+  if (!first) { WR.imgs[WR.front].classList.remove('show'); WR.front = 1 - WR.front; } back.classList.add('show');
+  [$('wr-glass'), $('wr-badge')].forEach((a) => { if (it.url) a.href = it.url; else a.removeAttribute('href'); });
+  $('wr-credit').textContent = it.credit || ''; }
+/* a circle on the rim: go there the short way round */
+function wrGo(i) { if (focus !== 'sec') return; const n = DATA.sec.items.length; let d = ((i - idx.sec) % n + n) % n; if (d > n / 2) d -= n; if (!d) return; idx.sec = i; secSteps += d; snd.sec(); paint(); }
+function wrTick() {
+  if (!wrOn()) return;
+  const want = focus === 'sec' ? 1 : 0; WR.a += (want - WR.a) * (snap ? 1 : 0.1);
+  if (WR.a < 0.01) { if (WR.vis) { WR.vis = false; WR.el.style.opacity = '0'; WR.el.classList.remove('on'); WR.el.setAttribute('aria-hidden', 'true'); } return; }
+  const c = secCircle(), left = mobileViewport.matches ? innerWidth : (WR.colX || innerWidth * 0.59);
+  /* half again the subdial, but never into the text column, off the top, or under the bottom edge; and never smaller than the subdial it covers */
+  let R = Math.min(c.r * 1.46, (left - 24 - c.cx) / 1.19, (left - 90 - c.cx) / 1.04, (c.cx - 86) / 1.04, (c.cy - 70) / 1.2, (innerHeight - c.cy - 36) / 1.24);
+  const nav = !mobileViewport.matches && WR.nav; if (nav) { const hit = (x, y, r) => Math.hypot(Math.max(nav.left - x, 0, x - nav.right), Math.max(nav.top - y, 0, y - nav.bottom)) < r + 10;   /* nor over the section menu at the left */
+    for (let k = 0; k < 40 && R > c.r * 1.04 && (hit(c.cx, c.cy, R) || hit(c.cx - 1.06 * R, c.cy, 0.12 * R) || hit(c.cx, c.cy + 1.06 * R, 0.12 * R)); k++) R *= 0.97; }
+  R = Math.max(R, c.r * 1.04);
+  WR.vis = true; WR.R = R;
+  WR.el.style.left = c.cx.toFixed(1) + 'px'; WR.el.style.top = c.cy.toFixed(1) + 'px'; WR.el.style.setProperty('--R', R.toFixed(1) + 'px');
+  const a = c.r > 24 ? WR.a : 0; WR.el.style.opacity = a.toFixed(3);
+  const on = a > 0.65; if (on !== WR.el.classList.contains('on')) { WR.el.classList.toggle('on', on); WR.el.setAttribute('aria-hidden', String(!on)); } }
+{ const colX = () => { const t = $('f-title'), rl = $('rail'); if (!t || mobileViewport.matches) return; const r = t.getBoundingClientRect(); if (r.width) WR.colX = r.left; if (rl) { const q = rl.getBoundingClientRect(); WR.nav = q.width ? q : null; } };
+  addEventListener('resize', () => { WR.colX = 0; requestAnimationFrame(colX); }); fEl.addEventListener('transitionend', colX); setInterval(() => { if (focus === 'sec' && !WR.colX) colX(); }, 500); }
 function paint() {
   const D = DATA[focus], n = D.items.length, it = D.items[idx[focus]];
   fEl.dataset.work = focus;
   $('f-kicker').textContent = '02 / Selected work / ' + WNAME[focus]; $('f-title').textContent = it.t; $('f-body').textContent = it.d;
+  { const fx = $('f-fact'), fact = focus === 'sec' && it.fact || ''; fx.hidden = !fact; fx.textContent = fact; }
+  if (focus === 'sec') wrPaint(idx.sec);
   { const fm = $('f-media'), src = focus === 'moon' && !it.video && it.image; fm.hidden = !src; if (src && fm.dataset.src !== src) { fm.dataset.src = src; fm.replaceChildren(); const m = document.createElement('img'); m.src = src; m.alt = it.t; fm.appendChild(m); } }
   filmFor(focus === 'moon' && it.video ? it : null);
   const l = $('f-link'); l.style.display = it.link && it.url ? 'inline-block' : 'none'; if (it.url) { l.textContent = it.link; l.href = it.url; l.target = '_blank'; l.rel = 'noopener'; }   // no button until there is somewhere to go
@@ -4274,7 +4340,7 @@ async function frame(now) {
   if (RAIL) railTick(dt, pe, je, P.sy, mob, visW, visH);
   strapPhysics(snap ? 0.05 : dt, P.sy + so * 12, -so * 0.9);
   wDate += ((focus === 'date' ? 1 : 0) - wDate) * (snap ? 1 : 0.14); wMoon += ((focus === 'moon' ? 1 : 0) - wMoon) * (snap ? 1 : 0.09);
-  filmTick(); mCover.opacity = 1 - wMoon; moonCover.visible = wMoon < 0.99; photoA.material.opacity = photoB.material.opacity = wDate; photoA.visible = wDate > 0.01;
+  filmTick(); wrTick(); mCover.opacity = 1 - wMoon; moonCover.visible = wMoon < 0.99; photoA.material.opacity = photoB.material.opacity = wDate; photoA.visible = wDate > 0.01;
   if (slide) { slide.t += dt / 0.22; const x = clamp(slide.t, 0, 1), se = x * x * (3 - 2 * x); photoA.position.y = slide.dir * 2.75 * se; photoB.position.y = -slide.dir * 2.75 * (1 - se); if (x >= 1) { photoA.material.map = photoB.material.map; photoA.position.y = 0; photoB.visible = false; slide = null; } }
   const half = clamp(30 * scU, 14, 64); const sh = key.shadow.camera; sh.left = -half; sh.right = half; sh.top = half; sh.bottom = -half; sh.updateProjectionMatrix();
   key.target.position.set(lc[0], lc[1], 0); key.position.set(lc[0] - 70, lc[1] + 110, 190); key.shadow.normalBias = 0.05 * scU;

@@ -113,9 +113,20 @@ window.CONTENT = {
           plus, ideally, a still of it: poster: "photos/notch-poster.jpg",
           and, optionally, a sharper copy that only desktops load: videoHD: "photos/notch-hd.mp4",
           (the dial shows the poster, so the film itself only downloads when someone opens the project)
+          and, to show the app's icon on the dial instead of a still: thumb: "photos/notch-logo.png",
           or, for a still picture instead, image: "photos/notch.jpg",
           Until a project has one, its screen on the dial says "Work in progress". */
   projects: [
+    {
+      title: "Serval School Tutor",
+      text: "Serval School Tutor is a Chrome extension I built for Serval School, a course of ten recorded sessions. Ask a question mid-video and it answers only from the course’s transcripts, slides and docs, linking to the exact second each answer comes from. It also writes quizzes and mock exams. Underneath: keyword search in the browser, with Claude Haiku and Sonnet behind a Cloudflare Worker.\n\nThe whole course costs about 45¢ per learner in model calls.",
+      linkText: "See it",
+      link: "",
+      video: "photos/serval.mp4",
+      videoHD: "photos/serval-hd.mp4",
+      poster: "photos/serval-poster.jpg",
+      thumb: "photos/serval-logo.png",
+    },
     {
       title: "Whisper",
       text: "Whisper is a native macOS dictation app I built in Swift. It uses Deepgram’s Nova-3 for real-time speech recognition, cleans the transcript with Claude Sonnet, and reads on-screen context through the Accessibility API to spell names correctly. It learns from my corrections, runs fully offline with WhisperKit.\n\nMainly also built this since I didn't want to pay for another subscription.",
@@ -124,6 +135,7 @@ window.CONTENT = {
       video: "photos/whisper.mp4",
       videoHD: "photos/whisper-hd.mp4",
       poster: "photos/whisper-poster.jpg",
+      thumb: "photos/whisper-logo.png",
     },
     {
       title: "“Notch App”",
@@ -133,41 +145,56 @@ window.CONTENT = {
       video: "photos/notch.mp4",
       videoHD: "photos/notch-hd.mp4",
       poster: "photos/notch-poster.jpg",
-    },
-    {
-      title: "The Council",
-      text: "Can’t make up your mind? Hand it to The Council: five randomly drawn philosophers, refereed by Socrates, argue your question, scheme, flirt, brawl and then vote on a verdict. The AI writes the trash talk, and my code runs the rules (casting, persuasion, alliances, the vote count), so every debate is fair, unpredictable and never the same twice.",
-      linkText: "See it",
-      link: "",
+      thumb: "photos/notch-logo.png",
     },
   ],
 
-  /* ---- Articles (small seconds). Same idea as projects. */
+  /* ---- Articles (small seconds). On a desktop the small seconds opens into a loupe showing the
+          watch each article is about, with the other articles' watches round its rim.
+          text is the short summary at the top; fact is the one highlighted line under it.
+          image: a square photo in the photos folder (about 800 x 800, watch centred).
+          short: the one-word label beside its little circle on the rim. credit: shown under the loupe. */
   articlesNote: "These are the bylined ones. I have ghostwritten many more.",
   articles: [
     {
       title: "A Rare Vintage Panerai Radiomir 'Type A' ref.6152 Watch Auctioned For 226.000€",
-      text: "Wrist Review, February 2019. A 1953 Radiomir that belonged to an Italian rear admiral sold for nearly twice its top estimate, and its case and movement came from Rolex.",
+      text: "Wrist Review, February 2019. A 1953 Radiomir owned by an Italian rear admiral sold for €226,000, nearly twice its top estimate.",
+      fact: "Its case and its movement were both made by Rolex.",
       linkText: "Read it",
       link: "https://wristreview.com/a-rare-vintage-panerai-radiomir-type-a-ref-6152-watch-auctioned-for-226-000e/",
+      image: "photos/article-panerai.jpg",
+      short: "Panerai",
+      credit: "Photo: Artcurial",
     },
     {
       title: "SIHH 2019: Christophe Claret Angelico Watch",
-      text: "Wrist Review, January 2019. Christophe Claret pairs a tourbillon with a marine-chronometer detent escapement, and drives its fusee with a Dyneema cable instead of a chain.",
+      text: "Wrist Review, January 2019. A tourbillon paired with the detent escapement of a marine chronometer.",
+      fact: "Its fusee is driven by a Dyneema cable, the fibre used to tow the world’s largest ships, instead of a chain.",
       linkText: "Read it",
       link: "https://wristreview.com/post-sihh-2019-christophe-claret-angelico-watch/",
+      image: "photos/article-claret.jpg",
+      short: "Claret",
+      credit: "Photo: Christophe Claret",
     },
     {
       title: "SIHH 2019: MB&F HM6 Final Edition Steel Watch (Live Pics)",
-      text: "Wrist Review, January 2019. The steel send-off for MB&F's HM6: hours and minutes on rotating spheres, a flying tourbillon under a retractable shield, and turbines that regulate the winding, in 8 pieces.",
+      text: "Wrist Review, January 2019. The steel send-off for MB&F’s HM6, made in 8 pieces.",
+      fact: "Hours and minutes turn on two spheres, and twin turbines regulate the winding.",
       linkText: "Read it",
       link: "https://wristreview.com/sihh-2019-mbf-hm6-final-edition-steel-watch/",
+      image: "photos/article-hm6.jpg",
+      short: "MB&F",
+      credit: "Photo: Wrist Review",
     },
     {
       title: "Ulysse Nardin Freak X Silicium Marquetry Watch",
-      text: "Wrist Review, February 2019. Dials set from about 120 hand-fitted silicon pieces, on a watch with no hands: the movement itself turns once an hour and points to the minutes.",
+      text: "Wrist Review, February 2019. A watch with no hands: the movement turns once an hour and points to the minutes.",
+      fact: "Each dial is a jigsaw of about 120 silicon pieces, fitted by hand.",
       linkText: "Read it",
       link: "https://wristreview.com/ulysse-nardin-freak-x-silicium-marquetry-watch/",
+      image: "photos/article-freak.jpg",
+      short: "Nardin",
+      credit: "Photo: Ulysse Nardin",
     },
   ],
 

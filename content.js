@@ -151,14 +151,15 @@ window.CONTENT = {
 
   /* ---- Articles (small seconds). On a desktop the small seconds opens into a loupe showing the
           watch each article is about, with the other articles' watches round its rim.
-          text is the short summary at the top; fact is the one highlighted line under it.
+          text is the summary at the top; fact is the one highlighted line under it.
+          articlesNote is a small line under the button (leave it empty for none).
           image: a square photo in the photos folder (about 800 x 800, watch centred).
           short: the one-word label beside its little circle on the rim. credit: shown under the loupe. */
-  articlesNote: "These are the bylined ones. I have ghostwritten many more.",
+  articlesNote: "",
   articles: [
     {
       title: "A Rare Vintage Panerai Radiomir 'Type A' ref.6152 Watch Auctioned For 226.000€",
-      text: "Wrist Review, February 2019. A 1953 Radiomir owned by an Italian rear admiral sold for €226,000, nearly twice its top estimate.",
+      text: "Wrist Review, February 2019. A 1953 Radiomir ‘Type A’ that belonged to Rear Admiral Amedeo Vesco, a wartime commando of the Italian Navy, sold at Artcurial for €226,000 against an estimate of €80,000 to €120,000. One of only 100 made for the navy, it still wears its cracked Plexiglas crystal, and the price shows how much collectors will pay for a watch with a story.",
       fact: "Its case and its movement were both made by Rolex.",
       linkText: "Read it",
       link: "https://wristreview.com/a-rare-vintage-panerai-radiomir-type-a-ref-6152-watch-auctioned-for-226-000e/",
@@ -168,7 +169,7 @@ window.CONTENT = {
     },
     {
       title: "SIHH 2019: Christophe Claret Angelico Watch",
-      text: "Wrist Review, January 2019. A tourbillon paired with the detent escapement of a marine chronometer.",
+      text: "Wrist Review, January 2019. For his manufacture’s 30th anniversary, Christophe Claret pairs a 16 mm tourbillon with the detent escapement of an 18th-century marine chronometer, a first in a wristwatch. Around it sit an instant-jump second time zone, day and night indicators and a 72-hour power reserve, in 10 pieces each of red gold and titanium.",
       fact: "Its fusee is driven by a Dyneema cable, the fibre used to tow the world’s largest ships, instead of a chain.",
       linkText: "Read it",
       link: "https://wristreview.com/post-sihh-2019-christophe-claret-angelico-watch/",
@@ -178,7 +179,7 @@ window.CONTENT = {
     },
     {
       title: "SIHH 2019: MB&F HM6 Final Edition Steel Watch (Live Pics)",
-      text: "Wrist Review, January 2019. The steel send-off for MB&F’s HM6, made in 8 pieces.",
+      text: "Wrist Review, January 2019. The steel send-off for MB&F’s HM6, a 52 mm ‘wearable UFO’ inspired by the spaceship in the 1970s anime Captain Future. A flying tourbillon turns under a sapphire dome with a retractable shield, and the 475 finely finished parts of its movement took more than three years to develop.",
       fact: "Hours and minutes turn on two spheres, and twin turbines regulate the winding.",
       linkText: "Read it",
       link: "https://wristreview.com/sihh-2019-mbf-hm6-final-edition-steel-watch/",
@@ -188,8 +189,8 @@ window.CONTENT = {
     },
     {
       title: "Ulysse Nardin Freak X Silicium Marquetry Watch",
-      text: "Wrist Review, February 2019. A watch with no hands: the movement turns once an hour and points to the minutes.",
-      fact: "Each dial is a jigsaw of about 120 silicon pieces, fitted by hand.",
+      text: "Wrist Review, February 2019. Ulysse Nardin’s Freak X has no dial and no hands: the whole movement is a carousel that turns once an hour, its bridge pointing to the minutes. This edition brings a new decorative technique, silicium marquetry, in a 43 mm case around the UN-230 movement and its 72-hour power reserve.",
+      fact: "Each dial is a jigsaw of about 120 silicon pieces, cut with a plasma accelerator and fitted by hand.",
       linkText: "Read it",
       link: "https://wristreview.com/ulysse-nardin-freak-x-silicium-marquetry-watch/",
       image: "photos/article-freak.jpg",

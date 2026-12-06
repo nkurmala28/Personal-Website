@@ -22,7 +22,8 @@ test('the Writing loupe sits over the small seconds, with the hand on the rim an
   assert.match(html, /<blockquote id="f-fact" hidden><\/blockquote>/);
   assert.match(source, /function secCircle\(\)/);
   assert.match(source, /hand\.style\.transform = 'rotate\(' \+ \(secSteps \* 360 \/ DATA\.sec\.items\.length\) \+ 'deg\)'/);
-  assert.match(source, /function wrGo\(i\)[^\n]*if \(d > n \/ 2\) d -= n;/);           // a rim circle is reached the short way round
+  assert.match(source, /function wrGo\(i\)[^\n]*d = \(\(i - idx\.sec\) % n \+ n\) % n; if \(!d\) return;/);   // the hand only ever goes clockwise
+  assert.match(source, /secSteps \+= dir > 0 \? dir : n \+ dir;/);
   assert.match(source, /filmTick\(\); wrTick\(\);/);
   assert.match(source, /hit\(c\.cx, c\.cy, R\)/);                                       // kept off the section menu
 });

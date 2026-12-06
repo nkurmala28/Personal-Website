@@ -3176,16 +3176,17 @@ function wrLight(i) { WR.chips.forEach((c, k) => c.classList.toggle('cur', k ===
 function wrPaint(i) { if (!wrOn() || (i === WR.cur && secSteps === WR.steps)) return; const it = DATA.sec.items[i], quiet = WR.a < 0.05, hand = $('wr-hand'), first = WR.cur < 0;
   const same = i === WR.cur; WR.cur = i; WR.steps = secSteps;
   if (quiet) hand.classList.add('instant');
+  hand.style.setProperty('--wt', (0.95 + 0.3 * Math.max(0, Math.round(Math.abs(secSteps - (WR.steps0 || 0))) - 1)).toFixed(2) + 's'); WR.steps0 = secSteps;   /* a longer way round takes a little longer */
   hand.style.transform = 'rotate(' + (secSteps * 360 / DATA.sec.items.length) + 'deg)';
   if (quiet) { void hand.offsetWidth; hand.classList.remove('instant'); }
-  clearTimeout(WR.land); if (quiet) wrLight(i); else { wrLight(-1); WR.land = setTimeout(() => wrLight(WR.cur), 680); }
+  clearTimeout(WR.land); if (quiet) wrLight(i); else { wrLight(-1); WR.land = setTimeout(() => wrLight(WR.cur), parseFloat(hand.style.getPropertyValue('--wt')) * 1000 * 0.72); }
   if (same) return;
   const back = WR.imgs[first ? WR.front : 1 - WR.front]; back.src = it.image; back.alt = it.t;
   if (!first) { WR.imgs[WR.front].classList.remove('show'); WR.front = 1 - WR.front; } back.classList.add('show');
   [$('wr-glass'), $('wr-badge')].forEach((a) => { if (it.url) a.href = it.url; else a.removeAttribute('href'); });
   $('wr-credit').textContent = it.credit || ''; }
-/* a circle on the rim: go there the short way round */
-function wrGo(i) { if (focus !== 'sec') return; const n = DATA.sec.items.length; let d = ((i - idx.sec) % n + n) % n; if (d > n / 2) d -= n; if (!d) return; idx.sec = i; secSteps += d; snd.sec(); paint(); }
+/* a circle on the rim: the hand goes on round to it, always clockwise */
+function wrGo(i) { if (focus !== 'sec') return; const n = DATA.sec.items.length, d = ((i - idx.sec) % n + n) % n; if (!d) return; idx.sec = i; secSteps += d; snd.sec(); paint(); }
 function wrTick() {
   if (!wrOn()) return;
   const want = focus === 'sec' ? 1 : 0; WR.a += (want - WR.a) * (snap ? 1 : 0.1);
@@ -3211,14 +3212,14 @@ function paint() {
   { const fm = $('f-media'), src = focus === 'moon' && !it.video && it.image; fm.hidden = !src; if (src && fm.dataset.src !== src) { fm.dataset.src = src; fm.replaceChildren(); const m = document.createElement('img'); m.src = src; m.alt = it.t; fm.appendChild(m); } }
   filmFor(focus === 'moon' && it.video ? it : null);
   const l = $('f-link'); l.style.display = it.link && it.url ? 'inline-block' : 'none'; if (it.url) { l.textContent = it.link; l.href = it.url; l.target = '_blank'; l.rel = 'noopener'; }   // no button until there is somewhere to go
-  $('f-note').textContent = D.note || ''; $('f-count').textContent = (idx[focus] + 1) + ' of ' + n; $('f-hint').textContent = '';
+  $('f-note').textContent = D.note || ''; $('f-note').hidden = !D.note; $('f-count').textContent = (idx[focus] + 1) + ' of ' + n; $('f-hint').textContent = '';
   stopsPaint();
 }
 function stepFocus(dir) {
   if (!focus || slide) return; const n = DATA[focus].items.length; idx[focus] = (idx[focus] + dir + n) % n;
   if (focus === 'date') { loadPhotos(idx.date); photoB.material.map = photos[idx.date]; photoB.visible = true; slide = { t: 0, dir }; snd.date(); }
   if (focus === 'moon') { moonTarget += -dir * TAU / NPROJ; snd.moon(); }
-  if (focus === 'sec') { secSteps += dir; snd.sec(); }
+  if (focus === 'sec') { secSteps += dir > 0 ? dir : n + dir; snd.sec(); }   // a seconds hand only goes forward: back is most of a turn on
   paint();
 }
 function enterStop(k) {

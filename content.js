@@ -119,7 +119,7 @@ window.CONTENT = {
   projects: [
     {
       title: "Serval School Tutor",
-      text: "Serval School Tutor is a Chrome extension I built for Serval School, a course of ten recorded sessions. Ask a question mid-video and it answers only from the course’s transcripts, slides and docs, linking to the exact second each answer comes from. It also writes quizzes and mock exams. Underneath: keyword search in the browser, with Claude Haiku and Sonnet behind a Cloudflare Worker.\n\nThe whole course costs about 45¢ per learner in model calls.",
+      text: "Serval School Tutor is a Chrome extension I built for Serval School, a course of ten recorded sessions. Ask a question mid-video and it answers only from the course’s transcripts, slides and docs, linking to the exact second each answer comes from. It also writes quizzes and mock exams. Underneath: keyword search in the browser, with Claude Haiku and Sonnet behind a Cloudflare Worker.",
       linkText: "See it",
       link: "",
       video: "photos/serval.mp4",

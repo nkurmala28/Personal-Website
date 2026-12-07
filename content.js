@@ -115,18 +115,9 @@ window.CONTENT = {
           (the dial shows the poster, so the film itself only downloads when someone opens the project)
           and, to show the app's icon on the dial instead of a still: thumb: "photos/notch-logo.png",
           or, for a still picture instead, image: "photos/notch.jpg",
-          Until a project has one, its screen on the dial says "Work in progress". */
+          Until a project has one, its screen on the dial says "Work in progress".
+          To take a project off the site without deleting it, add hidden: true, to its block. */
   projects: [
-    {
-      title: "Serval School Tutor",
-      text: "Serval School Tutor is a Chrome extension I built for Serval School, a course of ten recorded sessions. Ask a question mid-video and it answers only from the course’s transcripts, slides and docs, linking to the exact second each answer comes from. It also writes quizzes and mock exams. Underneath: keyword search in the browser, with Claude Haiku and Sonnet behind a Cloudflare Worker.",
-      linkText: "See it",
-      link: "",
-      video: "photos/serval.mp4",
-      videoHD: "photos/serval-hd.mp4",
-      poster: "photos/serval-poster.jpg",
-      thumb: "photos/serval-logo.png",
-    },
     {
       title: "Whisper",
       text: "Whisper is a native macOS dictation app I built in Swift. It uses Deepgram’s Nova-3 for real-time speech recognition, cleans the transcript with Claude Sonnet, and reads on-screen context through the Accessibility API to spell names correctly. It learns from my corrections, runs fully offline with WhisperKit.\n\nMainly also built this since I didn't want to pay for another subscription.",
@@ -146,6 +137,23 @@ window.CONTENT = {
       videoHD: "photos/notch-hd.mp4",
       poster: "photos/notch-poster.jpg",
       thumb: "photos/notch-logo.png",
+    },
+    {
+      title: "Filming in progress",
+      text: "Will be updated.",
+      linkText: "",
+      link: "",
+    },
+    {
+      hidden: true,   // off the site for now; delete this line to bring it back (as the fourth project, or move the block up)
+      title: "Serval School Tutor",
+      text: "Serval School Tutor is a Chrome extension I built for Serval School, a course of ten recorded sessions. Ask a question mid-video and it answers only from the course’s transcripts, slides and docs, linking to the exact second each answer comes from. It also writes quizzes and mock exams. Underneath: keyword search in the browser, with Claude Haiku and Sonnet behind a Cloudflare Worker.",
+      linkText: "See it",
+      link: "",
+      video: "photos/serval.mp4",
+      videoHD: "photos/serval-hd.mp4",
+      poster: "photos/serval-poster.jpg",
+      thumb: "photos/serval-logo.png",
     },
   ],
 

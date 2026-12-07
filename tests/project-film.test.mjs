@@ -23,9 +23,13 @@ test('a project film is only fetched when its project is opened, and phones take
   assert.match(source, /live: [^\n]*\(!!FILM\.it && !filmV\.paused\)/);       // a playing film keeps phone frames coming
 });
 
-test('every film in content.js names files that exist, with a poster, and Serval School Tutor is listed first', () => {
+test('every film in content.js names files that exist, with a poster; Whisper, Notch App, then a filming placeholder, and Serval hidden', () => {
   const ctx = { window: {} }; vm.runInNewContext(content, ctx);
-  assert.equal(ctx.window.CONTENT.projects[0].title, 'Serval School Tutor');
+  const shown = ctx.window.CONTENT.projects.filter((p) => !p.hidden);
+  assert.equal(shown.map((p) => p.title).join(' | '), 'Whisper | “Notch App” | Filming in progress');
+  assert.ok(!shown[2].video && !shown[2].image && !shown[2].thumb && !shown[2].link, 'the placeholder has no media and no button');
+  assert.ok(ctx.window.CONTENT.projects.find((p) => p.title === 'Serval School Tutor').hidden, 'Serval is kept, hidden');
+  assert.match(source, /DATA\.moon\.items = CT\.projects\.filter\(\(p\) => p && !p\.hidden\)\.map/);
   for (const p of ctx.window.CONTENT.projects) {
     if (!p.video) continue;
     assert.ok(p.poster, p.title + ' has a poster');

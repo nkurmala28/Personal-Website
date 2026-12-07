@@ -161,6 +161,7 @@ test('timeline expands sub-items for Coding projects / Writing / Film, hot-pink 
   assert.match(source, /const SCH = \[0, 1, 2, 3, 4, 5, 6, 7\]/);
   assert.match(source, /WNAME = \{ moon: 'Coding projects', sec: 'Writing', date: 'Film' \}/);
   assert.match(source, /const BOX_ENABLED = true, BOX_EGG = false;/);
+  assert.match(source, /else if \(BOX_EGG\) \{ const t2 = T - TL/);   // the box that slips away makes no landing thump
   assert.match(source, /tries: 0, need: 2,/);
   assert.match(source, /localStorage\.setItem\('unboxed', new Date\(\)\.toDateString\(\)\)/);
   assert.match(source, /railSub\.className = 'rail-sub'/);

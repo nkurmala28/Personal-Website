@@ -3192,8 +3192,8 @@ function wrTick() {
   const want = focus === 'sec' ? 1 : 0; WR.a += (want - WR.a) * (snap ? 1 : 0.1);
   if (WR.a < 0.01) { if (WR.vis) { WR.vis = false; WR.el.style.opacity = '0'; WR.el.classList.remove('on'); WR.el.setAttribute('aria-hidden', 'true'); } return; }
   const c = secCircle(), left = mobileViewport.matches ? innerWidth : (WR.colX || innerWidth * 0.59);
-  /* half again the subdial, but never into the text column, off the top, or under the bottom edge (the arrow included); and never smaller than the subdial it covers */
-  let R = Math.min(c.r * 1.46, (left - 24 - c.cx) / 1.31, (left - 90 - c.cx) / 1.04, (c.cx - 86) / 1.04, (c.cx - 12) / 1.31, (c.cy - 16) / 1.33, (innerHeight - c.cy - 36) / 1.24, (innerHeight - c.cy - 12) / 1.31, (c.cy - 46) / 1.19, (c.cx - 42) / 1.19, (innerHeight - c.cy - 42) / 1.19, (left - 54 - c.cx) / 1.19);   /* the arrow rides outside the circles, out to 1.3 R */
+  /* half again the subdial, but never into the text column, off the top, or under the bottom edge; and never smaller than the subdial it covers */
+  let R = Math.min(c.r * 1.46, (left - 24 - c.cx) / 1.19, (left - 90 - c.cx) / 1.04, (c.cx - 86) / 1.04, (c.cy - 70) / 1.2, (innerHeight - c.cy - 36) / 1.24);
   const nav = !mobileViewport.matches && WR.nav; if (nav) { const hit = (x, y, r) => Math.hypot(Math.max(nav.left - x, 0, x - nav.right), Math.max(nav.top - y, 0, y - nav.bottom)) < r + 10;   /* nor over the section menu at the left */
     for (let k = 0; k < 40 && R > c.r * 1.04 && (hit(c.cx, c.cy, R) || hit(c.cx - 1.06 * R, c.cy, 0.12 * R) || hit(c.cx, c.cy + 1.06 * R, 0.12 * R)); k++) R *= 0.97; }
   R = Math.max(R, c.r * 1.04);

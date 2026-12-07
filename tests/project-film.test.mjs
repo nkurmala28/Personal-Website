@@ -83,3 +83,7 @@ test('project films wait 0.8 s before autoplaying, the ring has one scrub handle
   assert.match(source, /filmRateI = \(filmRateI \+ 1\) % FILM_RATES\.length;/);
   assert.doesNotMatch(source, /defaultPlaybackRate = filmV\.playbackRate/);
 });
+
+test('Film frames turn clockwise: Next brings the new frame down from the top', () => {
+  assert.match(source, /photoA\.position\.y = -slide\.dir \* 2\.75 \* se; photoB\.position\.y = slide\.dir \* 2\.75 \* \(1 - se\);/);
+});

@@ -4342,7 +4342,7 @@ async function frame(now) {
   strapPhysics(snap ? 0.05 : dt, P.sy + so * 12, -so * 0.9);
   wDate += ((focus === 'date' ? 1 : 0) - wDate) * (snap ? 1 : 0.14); wMoon += ((focus === 'moon' ? 1 : 0) - wMoon) * (snap ? 1 : 0.09);
   filmTick(); wrTick(); mCover.opacity = 1 - wMoon; moonCover.visible = wMoon < 0.99; photoA.material.opacity = photoB.material.opacity = wDate; photoA.visible = wDate > 0.01;
-  if (slide) { slide.t += dt / 0.22; const x = clamp(slide.t, 0, 1), se = x * x * (3 - 2 * x); photoA.position.y = slide.dir * 2.75 * se; photoB.position.y = -slide.dir * 2.75 * (1 - se); if (x >= 1) { photoA.material.map = photoB.material.map; photoA.position.y = 0; photoB.visible = false; slide = null; } }
+  if (slide) { slide.t += dt / 0.22; const x = clamp(slide.t, 0, 1), se = x * x * (3 - 2 * x); photoA.position.y = -slide.dir * 2.75 * se; photoB.position.y = slide.dir * 2.75 * (1 - se);   /* clockwise, like a date disc at three: Next brings the new frame down from the top, Back up from below */ if (x >= 1) { photoA.material.map = photoB.material.map; photoA.position.y = 0; photoB.visible = false; slide = null; } }
   const half = clamp(30 * scU, 14, 64); const sh = key.shadow.camera; sh.left = -half; sh.right = half; sh.top = half; sh.bottom = -half; sh.updateProjectionMatrix();
   key.target.position.set(lc[0], lc[1], 0); key.position.set(lc[0] - 70, lc[1] + 110, 190); key.shadow.normalBias = 0.05 * scU;
   scene.background.setRGB(P.bg[0] / 255, P.bg[1] / 255, P.bg[2] / 255, THREE.SRGBColorSpace);

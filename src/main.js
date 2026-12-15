@@ -146,15 +146,15 @@ const DATA = {
     { t: 'Overflow clone', d: '[ONE OR TWO LINES ON WHAT IT DOES]', link: 'See it' },
     { t: 'On device agents', d: 'Open source models running locally, on my own data.', link: 'See it' }] },
   sec: { kicker: 'Articles', hint: 'Next steps the hand to the next article.', note: 'These are the bylined ones. I have ghostwritten many more.', items: [
-    { t: "A Rare Vintage Panerai Radiomir 'Type A' ref.6152 Watch Auctioned For 226.000€", d: "Wrist Review, February 2019. A 1953 Radiomir that belonged to an Italian rear admiral sold for nearly twice its top estimate, and its case and movement came from Rolex.", link: 'Read it', url: 'https://wristreview.com/a-rare-vintage-panerai-radiomir-type-a-ref-6152-watch-auctioned-for-226-000e/' },
-    { t: 'SIHH 2019: Christophe Claret Angelico Watch', d: "Wrist Review, January 2019. Christophe Claret pairs a tourbillon with a marine-chronometer detent escapement, and drives its fusee with a Dyneema cable instead of a chain.", link: 'Read it', url: 'https://wristreview.com/post-sihh-2019-christophe-claret-angelico-watch/' },
-    { t: 'SIHH 2019: MB&F HM6 Final Edition Steel Watch (Live Pics)', d: "Wrist Review, January 2019. The steel send-off for MB&F's HM6: hours and minutes on rotating spheres, a flying tourbillon under a retractable shield, and turbines that regulate the winding, in 8 pieces.", link: 'Read it', url: 'https://wristreview.com/sihh-2019-mbf-hm6-final-edition-steel-watch/' },
-    { t: 'Ulysse Nardin Freak X Silicium Marquetry Watch', d: "Wrist Review, February 2019. Dials set from about 120 hand-fitted silicon pieces, on a watch with no hands: the movement itself turns once an hour and points to the minutes.", link: 'Read it', url: 'https://wristreview.com/ulysse-nardin-freak-x-silicium-marquetry-watch/' }] }
+    { t: "A Rare Vintage Panerai Radiomir 'Type A' ref.6152 Watch Auctioned For 226.000€", date: 'Feb 2019', d: "A 1953 Radiomir that belonged to an Italian rear admiral sold for nearly twice its top estimate, and its case and movement came from Rolex.", link: 'Read it', url: 'https://wristreview.com/a-rare-vintage-panerai-radiomir-type-a-ref-6152-watch-auctioned-for-226-000e/' },
+    { t: 'SIHH 2019: Christophe Claret Angelico Watch', date: 'Jan 2019', d: "Christophe Claret pairs a tourbillon with a marine-chronometer detent escapement, and drives its fusee with a Dyneema cable instead of a chain.", link: 'Read it', url: 'https://wristreview.com/post-sihh-2019-christophe-claret-angelico-watch/' },
+    { t: 'SIHH 2019: MB&F HM6 Final Edition Steel Watch (Live Pics)', date: 'Jan 2019', d: "The steel send-off for MB&F's HM6: hours and minutes on rotating spheres, a flying tourbillon under a retractable shield, and turbines that regulate the winding, in 8 pieces.", link: 'Read it', url: 'https://wristreview.com/sihh-2019-mbf-hm6-final-edition-steel-watch/' },
+    { t: 'Ulysse Nardin Freak X Silicium Marquetry Watch', date: 'Feb 2019', d: "Dials set from about 120 hand-fitted silicon pieces, on a watch with no hands: the movement itself turns once an hour and points to the minutes.", link: 'Read it', url: 'https://wristreview.com/ulysse-nardin-freak-x-silicium-marquetry-watch/' }] }
 };
 /* content.js, loaded before this script, holds everything the owner edits. Whatever it sets replaces the built-in text above; whatever it leaves out, or a file that fails to load, falls back to it */
 const CT = (typeof window !== 'undefined' && window.CONTENT) || {};
 if (Array.isArray(CT.projects) && CT.projects.some((p) => p && !p.hidden)) DATA.moon.items = CT.projects.filter((p) => p && !p.hidden).map((p) => ({ t: p.title || '', d: p.text || '', link: p.linkText || 'See it', url: p.link || '', video: typeof p.video === 'string' && p.video.trim() ? p.video.trim() : '', image: typeof p.image === 'string' && p.image.trim() ? p.image.trim() : '', poster: typeof p.poster === 'string' && p.poster.trim() ? p.poster.trim() : '', videoHD: typeof p.videoHD === 'string' && p.videoHD.trim() ? p.videoHD.trim() : '', thumb: typeof p.thumb === 'string' && p.thumb.trim() ? p.thumb.trim() : '' }));
-if (Array.isArray(CT.articles) && CT.articles.length) DATA.sec.items = CT.articles.map((p) => { const str = (v) => typeof v === 'string' ? v.trim() : ''; return { t: p.title || '', d: p.text || '', link: p.linkText || 'Read it', url: p.link || '', fact: str(p.fact), image: str(p.image), short: str(p.short), credit: str(p.credit) }; });
+if (Array.isArray(CT.articles) && CT.articles.length) DATA.sec.items = CT.articles.map((p) => { const str = (v) => typeof v === 'string' ? v.trim() : ''; return { t: p.title || '', date: str(p.date), d: p.text || '', link: p.linkText || 'Read it', url: p.link || '', fact: str(p.fact), image: str(p.image), short: str(p.short), credit: str(p.credit) }; });
 if (typeof CT.articlesNote === 'string') DATA.sec.note = CT.articlesNote;
 if (Array.isArray(CT.film) && CT.film.length) DATA.date.items = CT.film.map((p) => ({ t: p.title || '', d: p.caption || '', r: p.landscape ? 1.418 : 0.705, file: p.file || '' }));
 const NPROJ = DATA.moon.items.length;
@@ -206,8 +206,9 @@ const aventurine = (g, S, bump, n) => { if (bump) { g.fillStyle = '#404040'; g.f
 const sky = (g, S) => aventurine(g, S, false, 2200);
 const TILE = [['#243b6b', '#0e1830'], ['#5b3a1d', '#20140a'], ['#1f4a3d', '#0b1d18']];
 /* the moon disc carries one round screen per project; each is drawn so it sits upright when it reaches the aperture */
+const moonTileR = Math.min(2.2, DM * Math.sin(Math.PI / Math.max(2, NPROJ)) * 0.96);
 const moonTex = tex(1024, (g, S) => { const k = S / 2 / MDR; sky(g, S);
-  DATA.moon.items.forEach((it, i) => { const a = Math.PI / 2 + i * TAU / NPROJ, r = 2.2 * k; g.save(); g.translate(S / 2 + DM * k * Math.cos(a), S / 2 - DM * k * Math.sin(a)); g.rotate(-(a - Math.PI / 2)); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.clip();
+  DATA.moon.items.forEach((it, i) => { const a = Math.PI / 2 + i * TAU / NPROJ, r = moonTileR * k; g.save(); g.translate(S / 2 + DM * k * Math.cos(a), S / 2 - DM * k * Math.sin(a)); g.rotate(-(a - Math.PI / 2)); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.clip();
     const c = TILE[i % TILE.length], gr = g.createLinearGradient(-r, -r, r, r); gr.addColorStop(0, c[0]); gr.addColorStop(1, c[1]); g.fillStyle = gr; g.fillRect(-r, -r, 2 * r, 2 * r);
     projTile(g, it, r); g.restore(); }); });
 /* one project's round screen: its image or its film's first frame once loaded, and until then a small cine camera mark saying the demo is being filmed, with its name */
@@ -228,7 +229,7 @@ let iconsStarted = false;
 function prepareProjectIcons() {
   if (iconsStarted) return;
   iconsStarted = true;
-  DATA.moon.items.forEach((it, i) => { const src = it.thumb || it.poster || it.video || it.image; if (!src) return; const done = (m) => { const S = moonTex.image.width, k = S / 2 / MDR, a = Math.PI / 2 + i * TAU / NPROJ, r = 2.2 * k, g = moonTex.image.getContext('2d');
+  DATA.moon.items.forEach((it, i) => { const src = it.thumb || it.poster || it.video || it.image; if (!src) return; const done = (m) => { const S = moonTex.image.width, k = S / 2 / MDR, a = Math.PI / 2 + i * TAU / NPROJ, r = moonTileR * k, g = moonTex.image.getContext('2d');
     g.save(); g.translate(S / 2 + DM * k * Math.cos(a), S / 2 - DM * k * Math.sin(a)); g.rotate(-(a - Math.PI / 2)); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.clip(); projTile(g, it, r, m, !!it.thumb); g.restore(); moonTex.needsUpdate = true; };
   if (it.video && !it.poster && !it.thumb) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'metadata'; v.src = it.video + '#t=0.1'; v.addEventListener('loadeddata', () => done(v), { once: true }); } else { const im = new Image(); im.onload = () => done(im); im.src = src; } });
 }
@@ -3267,7 +3268,7 @@ function paint() {
   const D = DATA[focus], n = D.items.length, it = D.items[idx[focus]];
   fEl.dataset.work = focus;
   fEl.scrollTop = 0;
-  $('f-kicker').textContent = '02 / Selected work / ' + WNAME[focus]; $('f-title').textContent = it.t; $('f-body').textContent = it.d;
+  $('f-kicker').textContent = focus === 'sec' ? '02 / Writing' + (it.date ? ' · WristReview · ' + it.date : '') : '02 / Selected work / ' + WNAME[focus]; $('f-title').textContent = it.t; $('f-body').textContent = it.d;
   { const fx = $('f-fact'), fact = focus === 'sec' && it.fact || ''; fx.hidden = !fact; fx.textContent = fact; }
   if (focus === 'sec') wrPaint(idx.sec);
   { const fm = $('f-media'), src = focus === 'moon' && !it.video && it.image; fm.hidden = !src; if (src && fm.dataset.src !== src) { fm.dataset.src = src; fm.replaceChildren(); const m = document.createElement('img'); m.src = src; m.alt = it.t; fm.appendChild(m); } }
@@ -4571,8 +4572,31 @@ async function frame(now) {
   const bgHex = '#' + scene.background.getHexString(); if (bgHex !== bodyBg) { bodyBg = bgHex; document.body.style.background = bgHex; }
   // render() compiles visible objects only. compileAsync(scene) also walks hidden sections.
   renderer.shadowMap.autoUpdate = false;
-  if (reading ? now - shadowAt >= 100 : shadowUpdateDue(mob, now, shadowAt, first)) { renderer.shadowMap.needsUpdate = true; shadowAt = now; }
-  renderer.render(scene, camera); if (RAIL) railOverlay(mob);
+  const needShadow = reading ? now - shadowAt >= 100 : shadowUpdateDue(mob, now, shadowAt, first);
+  if (needShadow) shadowAt = now;
+  if (RAIL && !mob && railG.visible) {
+    // Render the strap tray and resting straps in the background pass, then clear depth so
+    // the watch, spring-bar tool, and flying straps always pass cleanly over the strap box.
+    const fg = [];
+    for (let c = 0; c < scene.children.length; c++) {
+      const o = scene.children[c];
+      if (!o.visible || o === railG || o === glow || o.isLight || o === key.target) continue;
+      o.visible = false; fg.push(o);
+    }
+    renderer.shadowMap.needsUpdate = false;
+    renderer.render(scene, camera);
+    for (let i = 0; i < fg.length; i++) fg[i].visible = true;
+    const glowWas = glow.visible, bg = scene.background, au = renderer.autoClear;
+    railG.visible = false; glow.visible = false; scene.background = null;
+    renderer.autoClear = false;
+    renderer.clearDepth();
+    if (needShadow) renderer.shadowMap.needsUpdate = true;
+    renderer.render(scene, camera);
+    scene.background = bg; renderer.autoClear = au; railG.visible = true; glow.visible = glowWas;
+  } else {
+    if (needShadow) renderer.shadowMap.needsUpdate = true;
+    renderer.render(scene, camera); if (RAIL) railOverlay(mob);
+  }
   panels.forEach((p) => { const k = +p.dataset.ch; let o, ty2 = 0; if (jump) o = k === jump.i ? clamp(je * 3 - 2, 0, 1) : clamp(1 - je * 3, 0, 1) * (parseFloat(p.style.opacity) > 0.01 ? 1 : 0); else { o = clamp(1 - Math.abs(pe - k) * 2.4, 0, 1); ty2 = (k - pe) * 40; }
     o *= (k === CD ? 1 - fe : 1); p.style.opacity = o; p.style.transform = 'translateY(' + ty2 + 'px)'; p.classList.toggle('live', k === act && !jump && !(k === CD && focus)); p.style.visibility = o < 0.01 ? 'hidden' : 'visible'; });
   fixTick(dt);

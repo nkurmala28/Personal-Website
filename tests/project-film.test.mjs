@@ -23,13 +23,16 @@ test('a project film is only fetched when its project is opened, and phones take
   assert.match(source, /live: [^\n]*\(!!FILM\.it && !filmV\.paused\)/);       // a playing film keeps phone frames coming
 });
 
-test('every film in content.js names files that exist, with a poster; Whisper, Notch App, and generalized Course Tutor are shown', () => {
+test('every film in content.js names files that exist, with a poster; all four coding projects are shown in order', () => {
   const ctx = { window: {} }; vm.runInNewContext(content, ctx);
   const shown = ctx.window.CONTENT.projects.filter((p) => !p.hidden);
-  assert.equal(shown.map((p) => p.title).join(' | '), 'Whisper | “Notch App” | Course Tutor');
-  assert.equal(ctx.window.CONTENT.projects.find(p => p.title === 'Filming in progress').hidden, true);
+  assert.equal(shown.map((p) => p.title).join(' | '), 'Whisper | “Notch App” | Course Tutor | Filming in progress');
   assert.doesNotMatch(shown.map((p) => p.title + ' ' + p.text).join(' '), /serval/i);
+  assert.match(shown[0].text, /\n\nAlso, I didn’t want to pay for another subscription\.$/);
+  assert.doesNotMatch(ctx.window.CONTENT.jobs.engineering.text, /\n\n/);
   assert.match(source, /DATA\.moon\.items = CT\.projects\.filter\(\(p\) => p && !p\.hidden\)\.map/);
+  assert.match(source, /const moonTileR = Math\.min\(2\.2, DM \* Math\.sin\(Math\.PI \/ Math\.max\(2, NPROJ\)\) \* 0\.96\);/);
+  assert.match(source, /if \(RAIL && !mob && railG\.visible\) \{[\s\S]*renderer\.clearDepth\(\);/);
   for (const p of ctx.window.CONTENT.projects) {
     if (!p.video) continue;
     assert.ok(p.poster, p.title + ' has a poster');

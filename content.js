@@ -77,7 +77,7 @@ window.CONTENT = {
       chip: "Software Engineer",
       place: "Automation Anywhere, Remote",
       title: "Software Engineering",
-      text: "Basically built bots before they became ‘Agents.’\n\nWorked with the Enterprise Engineering team building a production JavaScript module for parsing, evaluating UI automation approaches using Python and Selenium, and implemented Automation Anywhere bots to automate interactive forms.",
+      text: "Basically built bots before they became ‘Agents.’\nWorked with the Enterprise Engineering team building a production JavaScript module for parsing, evaluating UI automation approaches using Python and Selenium, and implemented Automation Anywhere bots to automate interactive forms.",
       linkText: "",
       link: "",
     },
@@ -120,7 +120,7 @@ window.CONTENT = {
   projects: [
     {
       title: "Whisper",
-      text: "Whisper turns speech into text on my Mac. I built it in Swift to recognize names from the screen and learn from corrections. It uses Deepgram and Claude online, or WhisperKit for offline dictation.",
+      text: "Whisper turns speech into text on my Mac. I built it in Swift to recognize names from the screen and learn from corrections. It uses Deepgram and Claude online, or WhisperKit for offline dictation.\n\nAlso, I didn’t want to pay for another subscription.",
       linkText: "See it",
       link: "",
       video: "photos/whisper.mp4",
@@ -139,13 +139,6 @@ window.CONTENT = {
       thumb: "photos/notch-logo.png",
     },
     {
-      hidden: true,
-      title: "Filming in progress",
-      text: "Will be updated.",
-      linkText: "",
-      link: "",
-    },
-    {
       title: "Course Tutor",
       text: "Course Tutor is a Chrome extension for recorded video courses. Ask a question mid-video and it answers from the course’s transcripts, slides and docs with links to the exact second, plus quizzes and mock exams.",
       linkText: "See it",
@@ -154,6 +147,12 @@ window.CONTENT = {
       videoHD: "photos/serval-hd.mp4",
       poster: "photos/serval-poster.jpg",
       thumb: "photos/serval-logo.png",
+    },
+    {
+      title: "Filming in progress",
+      text: "Will be updated.",
+      linkText: "",
+      link: "",
     },
   ],
 
@@ -167,8 +166,9 @@ window.CONTENT = {
   articles: [
     {
       title: "A Rare Vintage Panerai Radiomir 'Type A' ref.6152 Watch Auctioned For 226.000€",
-      text: "Wrist Review, February 2019. A 1953 Radiomir ‘Type A’ that belonged to Rear Admiral Amedeo Vesco, a wartime commando of the Italian Navy, sold at Artcurial for €226,000 against an estimate of €80,000 to €120,000. One of only 100 made for the navy, it still wears its cracked Plexiglas crystal, and the price shows how much collectors will pay for a watch with a story.",
-      fact: "Its case and its movement were both made by Rolex.",
+      date: "Feb 2019",
+      text: "A 1953 Radiomir worn by Italian Navy commando Rear Admiral Amedeo Vesco sold at Artcurial for €226,000—nearly double its top estimate. One of 100 issued, it still wears its original cracked Plexiglas crystal.",
+      fact: "Its case and movement were both made by Rolex.",
       linkText: "Read it",
       link: "https://wristreview.com/a-rare-vintage-panerai-radiomir-type-a-ref-6152-watch-auctioned-for-226-000e/",
       image: "photos/article-panerai.jpg",
@@ -177,8 +177,9 @@ window.CONTENT = {
     },
     {
       title: "SIHH 2019: Christophe Claret Angelico Watch",
-      text: "Wrist Review, January 2019. For his manufacture’s 30th anniversary, Christophe Claret pairs a 16 mm tourbillon with the detent escapement of an 18th-century marine chronometer, a first in a wristwatch. Around it sit an instant-jump second time zone, day and night indicators and a 72-hour power reserve, in 10 pieces each of red gold and titanium.",
-      fact: "Its fusee is driven by a Dyneema cable, the fibre used to tow the world’s largest ships, instead of a chain.",
+      date: "Jan 2019",
+      text: "For its 30th anniversary, Christophe Claret pairs a 16 mm tourbillon with an 18th-century marine-chronometer detent escapement—a wristwatch first. Limited to 10 pieces each in red gold and titanium.",
+      fact: "Its fusee uses a Dyneema cable—the fibre that tows the world’s largest ships—instead of a chain.",
       linkText: "Read it",
       link: "https://wristreview.com/post-sihh-2019-christophe-claret-angelico-watch/",
       image: "photos/article-claret.jpg",
@@ -187,8 +188,9 @@ window.CONTENT = {
     },
     {
       title: "SIHH 2019: MB&F HM6 Final Edition Steel Watch (Live Pics)",
-      text: "Wrist Review, January 2019. The steel send-off for MB&F’s HM6, a 52 mm ‘wearable UFO’ inspired by the spaceship in the 1970s anime Captain Future. A flying tourbillon turns under a sapphire dome with a retractable shield, and the 475 finely finished parts of its movement took more than three years to develop.",
-      fact: "Hours and minutes turn on two spheres, and twin turbines regulate the winding.",
+      date: "Jan 2019",
+      text: "The steel send-off for MB&F’s 52 mm ‘wearable UFO,’ inspired by 1970s anime Captain Future. A flying tourbillon turns beneath a sapphire dome and retractable shield inside a 475-part movement.",
+      fact: "Hours and minutes spin on twin spheres, while dual turbines regulate the winding.",
       linkText: "Read it",
       link: "https://wristreview.com/sihh-2019-mbf-hm6-final-edition-steel-watch/",
       image: "photos/article-hm6.jpg",
@@ -197,8 +199,9 @@ window.CONTENT = {
     },
     {
       title: "Ulysse Nardin Freak X Silicium Marquetry Watch",
-      text: "Wrist Review, February 2019. Ulysse Nardin’s Freak X has no dial and no hands: the whole movement is a carousel that turns once an hour, its bridge pointing to the minutes. This edition brings a new decorative technique, silicium marquetry, in a 43 mm case around the UN-230 movement and its 72-hour power reserve.",
-      fact: "Each dial is a jigsaw of about 120 silicon pieces, cut with a plasma accelerator and fitted by hand.",
+      date: "Feb 2019",
+      text: "No dial, no hands—the entire movement rotates as a carousel once an hour, its bridge pointing to the minutes. This 43 mm edition introduces silicium marquetry over the UN-230 caliber.",
+      fact: "Each dial is a jigsaw of roughly 120 silicon pieces, plasma-cut and fitted by hand.",
       linkText: "Read it",
       link: "https://wristreview.com/ulysse-nardin-freak-x-silicium-marquetry-watch/",
       image: "photos/article-freak.jpg",

@@ -9,7 +9,7 @@
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="script" href="./bundle.20261123-hints.js?v=49" fetchpriority="high" media="(max-width:800px)">
+<link rel="preload" as="script" href="./bundle.20261123-hints.js?v=50" fetchpriority="high" media="(max-width:800px)">
 <link rel="preload" as="fetch" href="./textures/straps/manifest.json" crossorigin media="(max-width:800px)">
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@600&display=swap">
 <style>
@@ -373,11 +373,13 @@ body.intro #cue,body.focused #cue,body.zoomed #cue,#cue.off{opacity:0;pointer-ev
 #wr-badge svg{width:44%;height:44%}
 #wr-credit{position:absolute;left:calc(50% + var(--R,200px) * .3);top:calc(100% + var(--R,200px) * .05);font:500 9px/1 'JetBrains Mono',ui-monospace,monospace;letter-spacing:.14em;text-transform:uppercase;color:rgba(238,241,244,.55);white-space:nowrap;pointer-events:none}
 #wr-ui.on #wr-glass,#wr-ui.on .wr-chip,#wr-ui.on #wr-badge{pointer-events:auto}
-#f-fact{margin:6px 0 4px;padding:4px 0 4px 18px;border-left:2px solid var(--brass);font-family:'Instrument Serif',serif;font-style:italic;font-size:clamp(21px,1.9vw,27px);line-height:1.2;color:var(--ink);text-wrap:pretty;max-width:30em}
-@media (min-width:801px){#focus[data-work="sec"] #f-title{font-size:clamp(30px,3.1vw,48px)}}
-@media (min-width:801px) and (max-height:820px){#focus[data-work="sec"] #f-title{font-size:clamp(28px,2.7vw,40px)}#focus[data-work="sec"] #f-body{font-size:15px;line-height:1.5}#focus[data-work="sec"] #f-fact{font-size:21px}}
+#f-fact{margin:2px 0 4px;padding:2px 0 2px 13px;border-left:1.5px solid rgba(220,184,114,.55);font-family:'Instrument Serif',serif;font-style:italic;font-size:clamp(15.5px,1.25vw,18px);line-height:1.38;color:rgba(238,241,244,.8);text-wrap:pretty;max-width:34em}
+#f-fact::before{content:"\201C";color:var(--brass);margin-right:1px}
+#f-fact::after{content:"\201D";color:var(--brass);margin-left:1px}
+@media (min-width:801px){#focus[data-work="sec"]{gap:10px}#focus[data-work="sec"] #f-title{font-size:clamp(24px,2.35vw,34px);line-height:1.12;text-wrap:balance}#focus[data-work="sec"] #f-body{font-size:15.5px;line-height:1.58;color:rgba(238,241,244,.84);max-width:34em}}
+@media (min-width:801px) and (max-height:820px){#focus[data-work="sec"] #f-title{font-size:clamp(22px,2.15vw,30px)}#focus[data-work="sec"] #f-body{font-size:14.5px;line-height:1.5}#focus[data-work="sec"] #f-fact{font-size:15.5px}}
 #f-fact[hidden]{display:none}
-@media (max-width:800px){#f-fact{font-size:19px;padding-left:14px}}
+@media (max-width:800px){#focus[data-work="sec"] #f-title{font-size:21px;line-height:1.16}#focus[data-work="sec"] #f-body{font-size:14.5px;line-height:1.45;min-height:0}#f-fact{font-size:15px;padding-left:11px}}
 @media (prefers-reduced-motion:reduce){#wr-hand,#wr-glass img{transition:none}#wr-hand svg{animation:none}}
 #loupe-ui{position:fixed;left:0;top:0;width:calc(var(--lrx,120px) * 2);height:calc(var(--lry,120px) * 2);transform:translate(-50%,-50%);z-index:5;pointer-events:none;opacity:0;will-change:opacity}
 #loupe-ring{position:absolute;inset:-3.2%;width:106.4%;height:106.4%;overflow:visible;pointer-events:none}
@@ -1149,7 +1151,7 @@ try { history.scrollRestoration = 'manual'; } catch (e) {} try { scrollTo(0, 0);
 })();
 </script>
 <script defer src="./content.js"></script>
-<script defer src="./bundle.20261123-hints.js?v=49"></script>
+<script defer src="./bundle.20261123-hints.js?v=50"></script>
 
 <script>
 /* A native disclosure keeps keyboard and touch behavior independent of WebGL. */

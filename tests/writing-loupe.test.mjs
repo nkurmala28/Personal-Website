@@ -7,14 +7,17 @@ const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const content = readFileSync(new URL('../content.js', import.meta.url), 'utf8');
 
-test('every article names a watch photo that exists, a short label, a credit and one highlighted fact', () => {
+test('every article names a watch photo that exists, a short label, a credit, date, and one highlighted fact without publication prefix in body', () => {
   const ctx = { window: {} }; vm.runInNewContext(content, ctx);
   const a = ctx.window.CONTENT.articles;
   assert.equal(a.length, 4);
   for (const it of a) {
-    assert.ok(it.fact && it.short && it.credit, it.title + ' has fact, short and credit');
+    assert.ok(it.fact && it.short && it.credit && it.date, it.title + ' has fact, short, credit and date');
+    assert.doesNotMatch(it.text, /^Wrist Review,/i, it.title + ' omits Wrist Review date prefix from description');
     assert.ok(readFileSync(new URL('../' + it.image, import.meta.url)).length > 10000, it.image + ' exists');
   }
+  assert.match(html, /#f-fact::before\{content:"\\201C"/);
+  assert.match(html, /#f-fact::after\{content:"\\201D"/);
 });
 
 test('the Writing loupe sits over the small seconds, with the hand on the rim and the other watches round it', () => {

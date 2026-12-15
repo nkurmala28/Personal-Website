@@ -11,7 +11,7 @@ function fixture(){
   ROLES:Object.fromEntries(chips.map(c=>[c.dataset.strap,[c.dataset.strap,'description','','','place']])),RJ:{years:{}},$:id=>nodes[id]||=( {} ),console:{warn(){}}};
  vm.createContext(context);const start=source.indexOf('let strapRequest =');
  vm.runInContext(source.slice(start,source.indexOf('/* the plate\'s change:',start)),context);
- return {context,pending,fitted};
+ return {context,pending,fitted,nodes};
 }
 test('rapid strap taps cannot let an older texture download replace the latest choice',async()=>{
  const f=fixture();const first=f.context.pickStrap('quant'),last=f.context.pickStrap('writing');
@@ -21,4 +21,15 @@ test('rapid strap taps cannot let an older texture download replace the latest c
 test('a failed strap download keeps the current strap and a later tap can retry',async()=>{
  const f=fixture();const first=f.context.pickStrap('quant');f.pending.quant.reject(Error('offline'));await first;assert.deepEqual(f.fitted,[]);
  const retry=f.context.pickStrap('quant');f.pending.quant.resolve(true);await retry;assert.deepEqual(f.fitted,['quant']);
+});
+
+test('experience text updates before the download and survives missing materials', async () => {
+  const f = fixture();
+  const request = f.context.pickStrap('quant');
+  assert.equal(f.nodes['s-title'].textContent, 'quant');
+  assert.equal(f.nodes['s-body'].textContent, 'description');
+  f.pending.quant.reject(Error('offline'));
+  await request;
+  assert.equal(f.nodes['s-title'].textContent, 'quant');
+  assert.equal(f.context.rl.role, 'quant');
 });

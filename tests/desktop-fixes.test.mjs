@@ -157,29 +157,32 @@ test('desktop scroll steps through Projects -> Coding projects -> Writing -> Fil
   assert.equal(state.scrollY, 900);
 });
 
-test('timeline expands sub-items for Coding projects / Writing / Film, hot-pink dots, box/bin off, and top-right LinkedIn link', () => {
+test('timeline expands sub-items for Coding projects / Writing / Film, indexed brass markers, box/bin off, and top-right LinkedIn link', () => {
   assert.match(source, /const SCH = \[0, 1, 2, 3, 4, 5, 6, 7\]/);
   assert.match(source, /WNAME = \{ moon: 'Coding projects', sec: 'Writing', date: 'Film' \}/);
   assert.match(source, /const BOX_ENABLED = true, BOX_EGG = false;/);
   assert.match(source, /else if \(BOX_EGG\) \{ const t2 = T - TL/);   // the box that slips away makes no landing thump
-  assert.match(source, /tries: 0, need: 2,/);
+  assert.match(html, /id="i-skip"/);
+  assert.match(source, /function tryOpen\(\) \{[^}]*openBox\(\);/);
   assert.match(source, /localStorage\.setItem\('unboxed', new Date\(\)\.toDateString\(\)\)/);
   assert.match(source, /railSub\.className = 'rail-sub'/);
   assert.match(source, /const subOpen = act >= S0 && act < CB/);
   assert.match(source, /const topLi = \$\('top-li'\)/);
 
-  // Pulsating circles are hot pink across desktop and mobile
-  assert.match(html, /\.hot::before\{[^}]*background:#ff3d9a/);
-  assert.match(html, /#arm::before,#pan::before,#kick::before\{[^}]*border:2px solid #ff3d9a/);
-  assert.match(html, /@keyframes pulsepk\{0%\{box-shadow:0 0 0 0 rgba\(255,61,154/);
+  // Caseback marker numbers match the four entries in the movement index.
+  for (const [i,k] of ['music','soccer','cooking','snow'].entries()) {
+    assert.ok(html.includes('data-int="' + k + '" data-index="0' + (i+1) + '"'));
+  }
+  assert.match(html, /content:attr\(data-index\)/);
+  assert.doesNotMatch(html, /#ff3d9a/);
 
   // Timeline expansion styles exist for both desktop and mobile
   assert.match(html, /#rail\.sub-open \.rail-sub\{grid-template-rows:1fr/);
-  assert.match(html, /html\.mobile-tabs #rail\.sub-open \.rail-sub\{max-height:42px/);
+  assert.match(html, /html\.mobile-tabs #rail\.sub-open \.rail-sub\{max-height:46px/);
 
   // The box opens a desktop's first visit of the day only, never a phone's; LinkedIn logo present in top right
   assert.match(html, /seen = localStorage\.getItem\('unboxed'\) === new Date\(\)\.toDateString\(\)/);
-  assert.match(html, /\(!phone && !reduce && !seen && h\.indexOf\('#snap'\) !== 0\)\)\) \{ b\.classList\.add\('intro'\)/);
+  assert.match(html, /\(!phone && !reduce && !seen && !h\)\)\) \{ b\.classList\.add\('intro'\)/);
   assert.match(html, /<a id="top-li" href="https:\/\/www\.linkedin\.com\/in\/nikhilk28\/"/);
 });
 

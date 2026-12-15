@@ -45,9 +45,11 @@ If the file has a typo that breaks it, the site still loads with its built in te
 
 Keep photos under about 300 KB each so the page stays fast.
 
-## Adding a resume
+## Updating the text portfolio and résumé
 
-Upload `resume.pdf` next to `index.html`, then set `resume: "resume.pdf"` in `content.js`.
+The watch reads `content.js` directly. After editing the copy, run `node scripts/portfolio.mjs` to refresh the script-free `portfolio.html`. To attach a résumé PDF later, upload `resume.pdf` next to `index.html`, set `contact.resume: "resume.pdf"` in `content.js`, and regenerate `portfolio.html`.
+
+The desktop texture worker loads `src/strap-worker.mjs` and `src/strap-surfaces.mjs` directly. Include both files when publishing the static site. Update their version queries when the worker or texture code changes.
 
 ## Changing the watch, the layout or the animations
 

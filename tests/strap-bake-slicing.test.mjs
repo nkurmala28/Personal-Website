@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -5,6 +6,7 @@ import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 
 test('strap textures bake as generators that yield between rows', () => {
+  const source = readFileSync(new URL('../src/strap-surfaces.mjs', import.meta.url), 'utf8');
   assert.match(source, /function\* strapBake\(H, tile, fill, draw\)/);
   assert.match(source, /yield\* fill\(h, iC\.data, iR\.data, W, H\)/);
   assert.match(source, /function\* leatherMaps\(o\) \{ const T = yield\* grainTileG\(o\.cell, o\.sd\);/);
@@ -12,10 +14,58 @@ test('strap textures bake as generators that yield between rows', () => {
   assert.equal((source.match(/function\* \(h, C, R, W, H\) \{/g) || []).length, 6);
 });
 
-test('a strap is dressed all at once at the end, and on-demand dressing finishes the background job', () => {
-  assert.match(source, /function\* dressG\(st\)/);
-  assert.match(source, /if \(st\.dressed\) return; st\.dressed = true;\n    st\.mats\.forEach/);
-  assert.match(source, /if \(bgD\.st === st\) \{ const g = bgD\.g; bgD\.st = bgD\.g = null; runG\(g\); \} else runG\(dressG\(st\)\); \}/);
+function queue() {
+  const requests = [];
+  class Worker {
+    postMessage(job) { requests.push(job); }
+    terminate() { this.stopped = true; }
+  }
+  const strap = () => ({ maps: true, len: true, mats: [{}, {}], backs: [{}, {}] });
+  const STRAPS = { consulting: strap(), quant: strap(), banking: strap(), upcycle: strap() };
+  let now = 0;
+  const context = {
+    STRAPS, CALF: { L: [72.5, 105] }, RSV: Object.values(STRAPS).map(st => ({st})), upGone: false,
+    RAIL: true, mobileViewport: { matches: false }, Worker, window: { Worker, OffscreenCanvas: true },
+    location: { protocol: 'http:' }, performance: { now: () => ++now },
+    *bakeStrap() { yield; yield; return { fronts: [{}, {}], backs: [{}, {}] }; }
+  };
+  const code = source.slice(source.indexOf('const bgD ='), source.indexOf('function makeStrap('));
+  return { ...runInNewContext(code + '({bgD, dress, dressPump})', context), STRAPS, requests };
+}
+
+test('a new choice takes priority after the current worker job and reuses its lining', () => {
+  const { bgD, dress, dressPump, STRAPS, requests } = queue();
+  dressPump(3);
+  const worker = bgD.worker;
+  dress(STRAPS.banking);
+  dressPump(3);
+  assert.equal(requests.length, 1);
+  assert.equal(STRAPS.consulting.dressed, undefined);
+  for (const name of ['consulting', 'banking', 'quant']) {
+    const { key, includeLining } = requests.at(-1);
+    assert.equal(key, name);
+    assert.deepEqual(requests.at(-1).lengths, [72.5, 105]);
+    assert.equal(includeLining, name === 'consulting');
+    worker.onmessage({ data: { fronts: [{}, {}], backs: includeLining ? [{}, {}] : [] } });
+    assert.equal(STRAPS[name].dressed, true);
+    dressPump(3);
+  }
+  assert.equal(worker.stopped, true);
+  assert.equal(requests.length, 3);
+});
+
+test('a blocked worker retries the selected strap in bounded slices', () => {
+  const { bgD, dress, dressPump, STRAPS, requests } = queue();
+  dress(STRAPS.banking);
+  dressPump(1);
+  bgD.worker.onerror();
+  dressPump(1);
+  dress(STRAPS.banking);
+  dressPump(1);
+  assert.equal(STRAPS.banking.dressed, undefined);
+  dressPump(1);
+  assert.equal(STRAPS.banking.dressed, true);
+  assert.equal(requests.length, 1);
 });
 
 test('background baking runs from the frame loop on a per-frame budget, not as whole-strap stalls', () => {

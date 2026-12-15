@@ -67,10 +67,10 @@ test('invalid scheduling rates fail before they can stall the render loop', () =
 // simulation and draw work, while the browser still receives its next callback.
 const source = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
 const frameStart = source.indexOf('async function frame(now) {');
-const frameGate = source.slice(frameStart, source.indexOf('  pace(', frameStart)) + "updated++; return 'updated'; }";
+const frameGate = source.slice(frameStart, source.indexOf('  // Deliberate idle gaps', frameStart)) + "updated++; return 'updated'; }";
 function sceneContext(overrides = {}) {
   const context = {
-    document:{hidden:false}, last:0, queued:0, updated:0,
+    document:{hidden:false}, window:{}, snap:false, N:8, burst:{on:false}, boxS:{mode:"gone"}, last:0, queued:0, updated:0,
     mobileViewport:{matches:true}, mobileFrames:createMobileFramePolicy(),
     first:false, mobileChapter:0, scrollY:0, innerWidth:390, innerHeight:844,
     focus:null, zoomK:null, strapNow:'consulting', way:'silver', muted:true, FILM:{ it:null }, filmV:{ paused:true },
@@ -106,7 +106,7 @@ test('actual frame entry preserves rear movement and interactive soccer rates', 
   await scene.frame(1400); await scene.frame(2500);
   assert.equal(await scene.frame(2516.7),undefined);
 });
-test('actual desktop frame entry keeps the existing loop unrestricted', async () => {
+test('desktop animation runs at full rate during interaction', async () => {
   const scene = sceneContext({mobileViewport:{matches:false}});
   for (let now=0;now<5;now++) assert.equal(await scene.frame(now),'updated');
   assert.equal(scene.queued,0);
@@ -155,4 +155,16 @@ test('native reading scrolls do not restart the watch loop, but canvas and contr
   listeners.get('click')({type:'click',target:sheet});
   listeners.get('watch-surface-ready')({type:'watch-surface-ready'});
   assert.equal(wakes,3);
+});
+
+test('settled desktop pages skip redundant frames and wake immediately on input', async () => {
+  const scene = sceneContext({mobileViewport:{matches:false}, last:3000});
+  assert.equal(await scene.frame(3017), undefined);
+  assert.equal(await scene.frame(3050), 'updated');
+  scene.window.__act = 3051;
+  scene.last = 3050;
+  assert.equal(await scene.frame(3067), 'updated');
+  scene.jump = {};
+  scene.last = 6000;
+  assert.equal(await scene.frame(6017), 'updated');
 });

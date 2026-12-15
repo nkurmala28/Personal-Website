@@ -18,7 +18,7 @@ test('every article names a watch photo that exists, a short label, a credit and
 });
 
 test('the Writing loupe sits over the small seconds, with the hand on the rim and the other watches round it', () => {
-  assert.match(html, /<div id="wr-ui" aria-hidden="true">/);
+  assert.match(html, /<div id="wr-ui" aria-hidden="true" inert>/);
   assert.match(html, /<blockquote id="f-fact" hidden><\/blockquote>/);
   assert.match(source, /function secCircle\(\)/);
   assert.match(source, /hand\.style\.transform = 'rotate\(' \+ \(secSteps \* 360 \/ DATA\.sec\.items\.length\) \+ 'deg\)'/);

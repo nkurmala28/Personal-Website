@@ -85,7 +85,7 @@ window.CONTENT = {
       years: "2018",
       chip: "Investment Banking",
       place: "RiverBridge Investment Advisors",
-      title: "Investment banking",
+      title: "Investment Banking",
       text: "Interned during senior year of high school, analyzing financials for 300+ SMEs to identify prospective IPO clients and supporting valuations for a fashion label and an EdTech company. Also helped identify and coordinate with potential buyers for a manufacturing facility in South India.",
       linkText: "",
       link: "",
@@ -120,7 +120,7 @@ window.CONTENT = {
   projects: [
     {
       title: "Whisper",
-      text: "Whisper is a native macOS dictation app I built in Swift. It uses Deepgram’s Nova-3 for real-time speech recognition, cleans the transcript with Claude Sonnet, and reads on-screen context through the Accessibility API to spell names correctly. It learns from my corrections, runs fully offline with WhisperKit.\n\nMainly also built this since I didn't want to pay for another subscription.",
+      text: "Whisper turns speech into text on my Mac. I built it in Swift to recognize names from the screen and learn from corrections. It uses Deepgram and Claude online, or WhisperKit for offline dictation.",
       linkText: "See it",
       link: "",
       video: "photos/whisper.mp4",
@@ -130,7 +130,7 @@ window.CONTENT = {
     },
     {
       title: "“Notch App”",
-      text: "“Notch App” turns the MacBook notch into a native macOS workspace, with a clipboard history, calendar and meeting alerts, a focus timer, scenic live weather, and music controls that live in the notch itself. Behind it works a staff of AI agents, led by a Planner that shapes your day, with a Reader that summarises whatever you’re looking at and more specialists for the rest of your work.",
+      text: "Notch App puts my clipboard, calendar, music and focus timer in the MacBook notch. I built a planner to organize my day and a reader to summarize what’s on screen.",
       linkText: "See it",
       link: "",
       video: "photos/notch.mp4",
@@ -139,15 +139,15 @@ window.CONTENT = {
       thumb: "photos/notch-logo.png",
     },
     {
+      hidden: true,
       title: "Filming in progress",
       text: "Will be updated.",
       linkText: "",
       link: "",
     },
     {
-      hidden: true,   // off the site for now; delete this line to bring it back (as the fourth project, or move the block up)
-      title: "Serval School Tutor",
-      text: "Serval School Tutor is a Chrome extension I built for Serval School, a course of ten recorded sessions. Ask a question mid-video and it answers only from the course’s transcripts, slides and docs, linking to the exact second each answer comes from. It also writes quizzes and mock exams. Underneath: keyword search in the browser, with Claude Haiku and Sonnet behind a Cloudflare Worker.",
+      title: "Course Tutor",
+      text: "Course Tutor is a Chrome extension for recorded video courses. Ask a question mid-video and it answers from the course’s transcripts, slides and docs with links to the exact second, plus quizzes and mock exams.",
       linkText: "See it",
       link: "",
       video: "photos/serval.mp4",
@@ -210,7 +210,7 @@ window.CONTENT = {
   /* ---- Film (date window). Put each photo in the photos folder and list it
           here. landscape: true for a wide photo, false for a tall one. */
   /* Caption beneath Film in the Selected work section. */
-  filmCaption: "Reached the amateur photographer age. Shot on 35mm",
+  filmCaption: "Scenes from a roll of 35mm film.",
   film: [
     { file: "film-departures.jpg", title: "Departures", caption: "35mm film.", landscape: false },
     { file: "film-ice-cream-truck.jpg", title: "Ice cream truck", caption: "35mm film.", landscape: false },
@@ -244,7 +244,7 @@ window.CONTENT = {
     },
     snow: {
       title: "Snowboarding",
-      text: "An escapement lets the energy out one controlled turn at a time. On a board, that is the whole idea. I really want to learn to hit the jumps this seasons",
+      text: "An escapement lets the energy out one controlled turn at a time. On a board, that is the whole idea. This season, I want to learn to hit the jumps.",
       photos: [],
     },
     music: {

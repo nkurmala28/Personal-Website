@@ -1,9 +1,12 @@
+import { createTray } from './tray-material.mjs';
+import { warmWatch } from './watch-warmup.mjs';
+import { SPX, sSmooth, sLat, sFbm, sNoise, grainTileG, sPut, STRAPS, CALF, prng, runG, bakeStrap } from './strap-surfaces.mjs';
 import * as THREE from 'three';
 import { laneAngle, advanceLaneBall, ballSubsteps, keeperDifficulty, predictGoalOffset, reboundGoal } from './penalty-physics.mjs';
 import { createSoccerBoard } from './soccer-leaderboard.mjs';
 import { createMobileFramePolicy } from './mobile-frame-policy.mjs';
 import { createStrapMapLoader } from './strap-map-loader.mjs';
-import { mobilePixelRatio, movementIsCovered, ribbonNeedsUpdate, shadowUpdateDue } from './mobile-render-policy.mjs';
+import { createMotionQuality, mobilePixelRatio, movementIsCovered, ribbonNeedsUpdate, shadowUpdateDue } from './mobile-render-policy.mjs';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 function watchBootFailed(error) {
@@ -11,7 +14,6 @@ function watchBootFailed(error) {
   if (window.__watchBoot) window.__watchBoot.fail(message); console.error(error);
 }
 async function initWatch() {
-const afterInit = [];
 // Yield after each real build stage so cached loads also paint the loader before heavy work.
 async function bootYield(label) {
   if (window.__watchBoot && label) window.__watchBoot.stage(label);
@@ -37,7 +39,7 @@ document.addEventListener('visibilitychange', wakeMobileFrames);
 mobileViewport.addEventListener('change', wakeMobileFrames);
 const bakedStraps = createStrapMapLoader({TextureLoader: THREE.TextureLoader});
 // Fetch the first surface while the case and movement are being built.
-const firstStrapMaps = mobileViewport.matches ? bakedStraps.prepare('consulting').catch(() => false) : Promise.resolve(false);
+if (mobileViewport.matches) bakedStraps.prepare('consulting').catch(() => false);
 
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
@@ -45,8 +47,11 @@ catch (e) { document.body.classList.add('nogl'); throw e; }
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.0;
 // Environment lighting keeps the metal detailed; phones skip the extra shadow render.
-renderer.shadowMap.enabled = !mobileViewport.matches;
-mobileViewport.addEventListener('change', () => { renderer.shadowMap.enabled = !mobileViewport.matches; });
+const shortTouchViewport = matchMedia('(pointer:coarse) and (max-height:500px)');
+function syncShadows() { renderer.shadowMap.enabled = !mobileViewport.matches && !shortTouchViewport.matches; }
+syncShadows();
+mobileViewport.addEventListener('change', syncShadows);
+shortTouchViewport.addEventListener('change', syncShadows);
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0f141a);
@@ -219,9 +224,15 @@ function projTile(g, it, r, media, logo) {
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#dcb872'; g.font = '500 ' + Math.round(r * 0.085) + 'px Menlo, monospace'; g.fillText(/film/i.test(it.t) ? 'WILL BE UPDATED' : 'DEMO FILMING IN PROGRESS', 0, r * 0.33);   // a placeholder already called Filming in progress says what comes next instead
   g.fillStyle = 'rgba(255,255,255,.92)'; g.font = '600 ' + Math.round(r * 0.17) + 'px Helvetica, Arial, sans-serif'; g.fillText(it.t, 0, r * 0.56); }
 /* a project given a thumb (its app icon), a video or an image in content.js shows it on its screen as soon as the file has loaded (a video shows its first frame there and plays in the notes) */
-DATA.moon.items.forEach((it, i) => { const src = it.thumb || it.poster || it.video || it.image; if (!src) return; const done = (m) => { const S = moonTex.image.width, k = S / 2 / MDR, a = Math.PI / 2 + i * TAU / NPROJ, r = 2.2 * k, g = moonTex.image.getContext('2d');
+let iconsStarted = false;
+function prepareProjectIcons() {
+  if (iconsStarted) return;
+  iconsStarted = true;
+  DATA.moon.items.forEach((it, i) => { const src = it.thumb || it.poster || it.video || it.image; if (!src) return; const done = (m) => { const S = moonTex.image.width, k = S / 2 / MDR, a = Math.PI / 2 + i * TAU / NPROJ, r = 2.2 * k, g = moonTex.image.getContext('2d');
     g.save(); g.translate(S / 2 + DM * k * Math.cos(a), S / 2 - DM * k * Math.sin(a)); g.rotate(-(a - Math.PI / 2)); g.beginPath(); g.arc(0, 0, r, 0, TAU); g.clip(); projTile(g, it, r, m, !!it.thumb); g.restore(); moonTex.needsUpdate = true; };
   if (it.video && !it.poster && !it.thumb) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'metadata'; v.src = it.video + '#t=0.1'; v.addEventListener('loadeddata', () => done(v), { once: true }); } else { const im = new Image(); im.onload = () => done(im); im.src = src; } });
+}
+if (!mobileViewport.matches) prepareProjectIcons();
 const moonAge = (((Date.now() / 86400000 - 10962.76) % 29.530588) + 29.530588) % 29.530588 / 29.530588;
 /* at rest a moon covers the screens: a hand engraved gold crescent with a calm face in profile, on aventurine glass (deep blue, shot through with copper flecks) */
 const moonCoverDraw = (bump, trick) => (g, S) => { seed = 606; const r = S * 0.34, cx = S * (trick ? 0.455 : 0.47), cy = S / 2, qx = cx + r * (trick ? 0.6 : 0.46), qy = cy - r * (trick ? 0.1 : 0.04), Rc = r * (trick ? 0.84 : 0.9); aventurine(g, S, bump, 2600);
@@ -261,7 +272,7 @@ const moonCoverTex = tex(1024, moonCoverDraw(false)), moonCoverBump = tex(1024, 
 const RI = 13.2, RO = 15.3;
 function ringDraw(bump) { return (g, S) => { const k = S / 2 / RO; g.fillStyle = bump ? '#808080' : '#d0d3d6'; g.fillRect(0, 0, S, S);
   g.fillStyle = bump ? '#000' : '#2c333b'; const str = 'NIKHIL KURMALA  ✦  MADE IN SINGAPORE  ✦  FINISHED AT UCLA  ✦  SAN FRANCISCO  ✦  NO. 28  ✦  '; g.font = '600 76px Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; /* letters are spaced by their own widths, like a hand engraver's, so a narrow I no longer leaves a gap beside it */ const cw = [...str].map((ch) => g.measureText(ch).width + 13), tot = cw.reduce((s, v) => s + v, 0); let acc = 0; for (let i = 0; i < str.length; i++) { const ang = TAU * (acc + cw[i] / 2) / tot; acc += cw[i]; g.save(); g.translate(S / 2, S / 2); g.rotate(ang); g.translate(0, -14.25 * k); g.fillText(str[i], 0, 0); g.restore(); } }; }
-const ringTex = tex(2048, ringDraw(false)), ringBump = tex(2048, ringDraw(true), { data: true });
+
 
 /* ---------- shapes ---------- */
 function gearShape(N, rp, o = {}) {
@@ -284,7 +295,6 @@ const hole = (s, p, r) => { const h = new THREE.Path(); h.absarc(p[0], p[1], r, 
 /* ---------- case: bowl shaped mid-case, coin edge bezel, down-turned drilled lugs ---------- */
 const STEEL = 0xc8cacc;
 /* the steel and strap finishes draw from their own random source, so nothing here disturbs the dial's */
-const prng = (a) => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 const uvMap = (g, f) => { const u = g.attributes.uv; for (let i = 0; i < u.count; i++) { const p = f(u.getX(i), u.getY(i)); u.setXY(i, p[0], p[1]); } return g; };
 /* every steel part carries its uv in millimetres with the grain along u, so one 25.6 mm tile of finish fits them all */
 const TILE_MM = 25.6;
@@ -329,6 +339,20 @@ const lugBasis = (sy) => new THREE.Matrix4().makeBasis(new THREE.Vector3(0, sy, 
   const tg = uvMap(ribbonGeo(lugTop, () => 2.2, () => 0.02, sy, null, true), (u, v) => [v * 19.7, u * 2.2]); add(gCase, tg, mBrushLug, sx * 11.5, 0, 0);   // brushed top, grain along the lug
   const h = new THREE.CylinderGeometry(0.55, 0.55, 3.06, 16); h.rotateZ(Math.PI / 2); add(gCase, h, mDark, sx * 11.5, sy * LH[0], LH[1]);                       // drilled lug hole
 });
+// Batch the fixed pieces of the case by finish, before adding the moving crown.
+if (mobileViewport.matches) {
+  for (const mat of [mBrush, mPolish, mBrushLug, mDark]) {
+    const pieces = gCase.children.filter(m => m.isMesh && m.material === mat);
+    if (pieces.length < 2) continue;
+    const geometry = merge(pieces.map(m => {
+      m.updateMatrix();
+      return m.geometry.clone().applyMatrix4(m.matrix);
+    }));
+    gCase.remove(...pieces);
+    LAY.case.meshes = LAY.case.meshes.filter(m => !pieces.includes(m));
+    add(gCase, geometry, mat);
+  }
+}
 /* a round brilliant set flush into the case at six, between the lugs. A mirror ball is not a diamond: this one has its own shader. Each flat facet lets the view ray in,
    bends it (a little differently for red, green and blue), bounces it off two pavilion facets and back out into a field of hard lights and darks. That is what makes a diamond scintillate as it turns */
 { const R = 0.92, y0 = -19.3, z0 = ZB + 3.5, md = new THREE.ShaderMaterial({ extensions: { derivatives: true },
@@ -438,17 +462,23 @@ const idxGeo = (() => { const L = 2.0, sec = [[-0.35, 0], [-0.35, 0.16], [-0.09,
   quad(A[1], A[2], A[3], A[4]); quad(A[0], A[1], A[4], A[5]);        // inner end: wall, then the hip
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.computeVertexNormals(); return g; })();
 mIdx.side = THREE.DoubleSide;
-/* IDX keeps the marker meshes by type; the built-up dials further down merge their own markers into one mesh each */
-const gIdx = new THREE.Group(); gClassic.add(gIdx); const IDX = { facet: [] };
-for (let h = 1; h <= 12; h++) { const a = rad(h * 30); Object.keys(IDX).forEach((t) => { (h === 12 ? [-0.5, 0.5] : [0]).forEach((off) => { const rr = 13.9, b = add(gIdx, idxGeo, mIdx, rr * Math.sin(a) + off * Math.cos(a), rr * Math.cos(a) - off * Math.sin(a), ZD - 0.15); b.rotation.z = -a; IDX[t].push(b); }); }); }
+// A single draw keeps the same thirteen cut facets, including the pair at noon.
+const markers = [];
+for (let h = 1; h <= 12; h++) {
+  const angle = rad(h * 30);
+  for (const offset of h === 12 ? [-0.5, 0.5] : [0]) {
+    markers.push(idxGeo.clone().translate(offset, 13.9, ZD - 0.15).rotateZ(-angle));
+  }
+}
+add(gClassic, merge(markers), mIdx);
 const dateFrame = (() => { const f = new THREE.Shape(); f.moveTo(DX - 1.55, -1.55); f.lineTo(DX + 1.55, -1.55); f.lineTo(DX + 1.55, 1.55); f.lineTo(DX - 1.55, 1.55); f.closePath(); const h = new THREE.Path(); h.moveTo(DX - 1.3, -1.3); h.lineTo(DX - 1.3, 1.3); h.lineTo(DX + 1.3, 1.3); h.lineTo(DX + 1.3, -1.3); h.closePath(); f.holes.push(h); return ext(f, 0.2, 0.08); })();
 add(gClassic, dateFrame, mApplied, 0, 0, ZD + 0.02);
 add(gClassic, lathe([[AR + AP + 0.12, ZD + 0.004], [AR + AP + 0.04, ZD + 0.036], [AR + AP - 0.02, ZD + 0.036], [AR, ZD - 0.2]], 192), mApplied, 0, MC, 0);   // moonphase aperture: slim 192-segment chamfered collar covering the dial cutout seam
 /* film frames live inside the date window itself. The window never changes; the camera goes right up to it. */
 function photoTex(n) {
-  // On phones a film frame occupies one pixel until it is actually requested.
+  // A film frame occupies one pixel until it is actually requested.
   // Twelve dormant 1024² canvases would otherwise reserve 48 MiB of RGBA pixels.
-  const S = 1024, c = cnv(mobileViewport.matches ? 1 : S), g = c.getContext('2d'), t = cTex(c), m = 12;
+  const S = 1024, c = cnv(1), g = c.getContext('2d'), t = cTex(c), m = 12;
   g.fillStyle = '#0a0b0e'; g.fillRect(0, 0, c.width, c.height); let asked = false;
   t.userData.load = () => {
     if (asked) return; asked = true;
@@ -471,15 +501,11 @@ function photoTex(n) {
   }; return t;
 }
 const photos = DATA.date.items.map((it, i) => photoTex(i + 1));
-let photosAsked = false;
+let filmWarmed = false;
 function loadPhotos(index = 0) {
   if (!photos.length) return;
-  if (mobileViewport.matches) {
-    // Current frame and its neighbours only; browsing requests the next neighbours.
-    [0, 1, -1].forEach(delta => photos[(index + delta + photos.length) % photos.length].userData.load());
-    return;
-  }
-  if (photosAsked) return; photosAsked = true; photos.forEach(t => t.userData.load());
+  // Keep Next and Back ready without fetching the entire roll.
+  [0, 1, -1].forEach(delta => photos[(index + delta + photos.length) % photos.length].userData.load());
 }
 const photoMat = () => new THREE.MeshBasicMaterial({ map: photos[0], transparent: true, toneMapped: false });
 const photoA = new THREE.Mesh(new THREE.PlaneGeometry(2.64, 2.64), photoMat()), photoB = new THREE.Mesh(photoA.geometry, photoMat());
@@ -927,9 +953,13 @@ const sdU = (k, ...f) => (x, y) => { let m = Infinity; const v = f.map((fn) => {
 const loopArea = (L) => { let a = 0; for (let i = 0, n = L.length; i < n; i++) { const p = L[i], q = L[(i + 1) % n]; a += p[0] * q[1] - q[0] * p[1]; } return a / 2; };
 function thin(L, tol) { const n = L.length, out = [L[0]]; let a = 0; for (let i = 1; i < n; i++) { const p = L[a], q = L[(i + 1) % n], dx = q[0] - p[0], dy = q[1] - p[1], len = Math.hypot(dx, dy) || 1e-9; let ok = len < 0.8; for (let k = a + 1; ok && k <= i; k++) if (Math.abs((L[k][0] - p[0]) * dy - (L[k][1] - p[1]) * dx) / len > tol) ok = false; if (!ok) { out.push(L[i]); a = i; } } return out; }
 /* marching squares: the inside (f < 0) is kept on the left, so solids come out counter-clockwise and their holes clockwise */
-function trace2d(f, x0, y0, x1, y1, h, tol = 0.0018) {
+function trace2d(...args) { return runG(traceRows(...args)); }
+function* traceRows(f, x0, y0, x1, y1, h, tol = 0.0018) {
   const W = Math.ceil((x1 - x0) / h) + 1, H = Math.ceil((y1 - y0) / h) + 1, v = new Float32Array(W * H);
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) v[j * W + i] = f(x0 + i * h, y0 + j * h);
+  for (let j = 0; j < H; j++) {
+    if (j && j % 6 === 0) yield;
+    for (let i = 0; i < W; i++) v[j * W + i] = f(x0 + i * h, y0 + j * h);
+  }
   const nx = new Map(), TB = [[], [0, 3], [1, 0], [1, 3], [2, 1], [0, 3, 2, 1], [2, 0], [2, 3], [3, 2], [0, 2], [1, 0, 3, 2], [1, 2], [3, 1], [0, 1], [3, 0], []];
   const pt = (id) => { const k = id >> 1, i = k % W, j = (k - i) / W, a = v[k]; if (id & 1) { const b = v[k + W]; return [x0 + i * h, y0 + (j + a / (a - b)) * h]; } const b = v[k + 1]; return [x0 + (i + a / (a - b)) * h, y0 + j * h]; };
   for (let j = 0; j < H - 1; j++) for (let i = 0; i < W - 1; i++) { const k = j * W + i, m = (v[k] < 0 ? 1 : 0) | (v[k + 1] < 0 ? 2 : 0) | (v[k + W + 1] < 0 ? 4 : 0) | (v[k + W] < 0 ? 8 : 0); if (!m || m === 15) continue; const t = TB[m], E = [2 * k, 2 * (k + 1) + 1, 2 * (k + W), 2 * k + 1]; for (let q = 0; q < t.length; q += 2) nx.set(E[t[q]], E[t[q + 1]]); }
@@ -988,9 +1018,12 @@ const RBAL = 4.08, RBS = 4.4;
 add(mov, ext(disc(14.9), 0.55, 0.06, 48), mPlate, 0, 0, -0.54);
 add(mov, lathe([[14.9, -0.85], [15.5, -0.85], [15.5, 2.4], [14.9, 2.4], [14.9, -0.85]], 128), mFrost);
 const edgeF = (x, y) => Math.hypot(x, y) - 14.9;
-{ const hole = sdU(0.2, sdC(PB, 6.64), sdC(PC, 1.75)); add(mov, slab(trace2d((x, y) => Math.max(edgeF(x, y), -hole(x, y)), -15.1, -15.1, 15.1, 15.1, 0.11, 0.004), 0.07, DZ), tri3(mPlate, mPlateEdge, mPlateWall));
+function* millPlate() {
+  const hole = sdU(0.2, sdC(PB, 6.64), sdC(PC, 1.75)); add(mov, slab(yield* traceRows((x, y) => Math.max(edgeF(x, y), -hole(x, y)), -15.1, -15.1, 15.1, 15.1, 0.11, 0.004), 0.07, DZ), tri3(mPlate, mPlateEdge, mPlateWall));
+  yield;
   const pockets = sdU(0.22, sdC(PC, 4.66), sdC(PT, 3.76), sdC(PF, 3.58), sdC(PE, 2.64), sdC(PP, 1.62), sdS(PP, PBAL, 0.85), sdC(PBAL, 1.3), sdC(MR, RWELL), sdC(PWA, MA * NA1 / 2 + 0.45), sdC(PWB, MA * NB1 / 2 + 0.45), sdC(PB, 6.64));
-  add(mov, slab(trace2d((x, y) => Math.max(edgeF(x, y), -pockets(x, y)), -15.1, -15.1, 15.1, 15.1, 0.075), DZ, BZ, { bevel: [0, 0.1] }), tri3(mPlate, mPlateEdge, mPlateWall)); }
+  add(mov, slab(yield* traceRows((x, y) => Math.max(edgeF(x, y), -pockets(x, y)), -15.1, -15.1, 15.1, 15.1, 0.075), DZ, BZ, { bevel: [0, 0.1] }), tri3(mPlate, mPlateEdge, mPlateWall));
+}
 
 /* --- the going train --- */
 function arbor(g, z0, z1, r = 0.17) { add(g, cyl(r, z1 - z0, 12), mMovSteel, 0, 0, (z0 + z1) / 2); }
@@ -1023,32 +1056,25 @@ const hair = (() => { const pts = []; for (let i = 0; i <= 420; i++) { const a =
 
 /* soccer: the boss on the arm that points away from the cock (the balance's centre lies under the cock) carries a small domed enamel inlay of a
    soccer ball, black pentagons and white hexagons, polished, in a gold bezel. It turns with the balance. */
-let soccerGeo, soccerMat;   // the ball is made here and set into the rotor, further down
+let soccerGeo, soccerMat, loadBall;   // the ball is made here and set into the rotor, further down
 const BAL_BALL = { rb: 3.02, hc: 1.25 };   // footprint radius and height of the dome
-{ const c = [BAL_BOSS.r * Math.cos(BAL_BOSS.a), BAL_BOSS.r * Math.sin(BAL_BOSS.a)], S = 1024, { rb, hc } = BAL_BALL;
-  /* the panels are the truncated icosahedron projected from its centre onto the sphere: a direction belongs to whichever face plane it meets
-     first. Pentagons sit on the icosahedron's vertices, hexagons on its faces; one pentagon faces up, and the view is a hemisphere seen
-     from above, so the five pentagons round it show at the rim the way a ball does. */
-  const ph = (1 + Math.sqrt(5)) / 2, un = (v) => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
-  const IV = [[-1, ph, 0], [1, ph, 0], [-1, -ph, 0], [1, -ph, 0], [0, -1, ph], [0, 1, ph], [0, -1, -ph], [0, 1, -ph], [ph, 0, -1], [ph, 0, 1], [-ph, 0, -1], [-ph, 0, 1]], F = [];
-  const near = (a, b) => Math.abs(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) - 2) < 1e-6;
-  for (let i = 0; i < 12; i++) for (let j = i + 1; j < 12; j++) for (let k = j + 1; k < 12; k++) if (near(IV[i], IV[j]) && near(IV[j], IV[k]) && near(IV[i], IV[k])) F.push(un([IV[i][0] + IV[j][0] + IV[k][0], IV[i][1] + IV[j][1] + IV[k][1], IV[i][2] + IV[j][2] + IV[k][2]]));
-  const up = un(IV[5]), ax = un([up[1], -up[0], 0]), ang = Math.acos(up[2]), spin = rad(9);   // turn the ball so pentagon 5 looks straight up, then give it a quarter twist
-  const rot = (v) => { const cA = Math.cos(ang), sA = Math.sin(ang), d = ax[0] * v[0] + ax[1] * v[1] + ax[2] * v[2], cr = [ax[1] * v[2] - ax[2] * v[1], ax[2] * v[0] - ax[0] * v[2], ax[0] * v[1] - ax[1] * v[0]];
-    const w = [v[0] * cA + cr[0] * sA + ax[0] * d * (1 - cA), v[1] * cA + cr[1] * sA + ax[1] * d * (1 - cA), v[2] * cA + cr[2] * sA + ax[2] * d * (1 - cA)], cs = Math.cos(spin), sn = Math.sin(spin); return [w[0] * cs - w[1] * sn, w[0] * sn + w[1] * cs, w[2]]; };
-  const N = IV.map((v) => [rot(un(v)), 1 / 2.32744]).concat(F.map((v) => [rot(v), 1 / 2.26728]));   // face normals, each over its distance from the centre (edge 1)
-  const cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), im = g.createImageData(S, S), D = im.data, sm = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
-  for (let py = 0; py < S; py++) for (let px = 0; px < S; px++) { const x = (px + 0.5) / S * 2 - 1, y = 1 - (py + 0.5) / S * 2, q = x * x + y * y, o = (py * S + px) * 4; if (q > 1.0) { D[o] = 238; D[o + 1] = 235; D[o + 2] = 228; D[o + 3] = 255; continue; }
-    const z = Math.sqrt(1 - q); let b1 = -9, b2 = -9, k1 = 0; for (let k = 0; k < 32; k++) { const n = N[k][0], sc = (n[0] * x + n[1] * y + n[2] * z) * N[k][1]; if (sc > b1) { b2 = b1; b1 = sc; k1 = k; } else if (sc > b2) b2 = sc; }
-    const seam = 1 - sm(0.0035, 0.009, (b1 - b2) / b1 * Math.max(z, 0.25)), pent = k1 < 12, c0 = pent ? [16, 17, 19] : [240, 237, 230];
-    D[o] = lerp(c0[0], 52, seam * (pent ? 0.25 : 0.85)); D[o + 1] = lerp(c0[1], 52, seam * (pent ? 0.25 : 0.85)); D[o + 2] = lerp(c0[2], 56, seam * (pent ? 0.25 : 0.85)); D[o + 3] = 255; }
-  g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+{ const { rb, hc } = BAL_BALL;
+  // Generated offline by scripts/bake-soccer.mjs. Never block the watch on this detail.
+  loadBall = () => {
+    new THREE.TextureLoader().load('textures/soccer.png', texture => {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 8;
+      soccerMat.map = texture;
+      soccerMat.needsUpdate = true;
+      wakeMobileFrames();
+    });
+  };
   /* the dome: a spherical cap, with the hemisphere's picture laid on it from above */
   const Rs = (rb * rb + hc * hc) / (2 * hc), z0 = Rs - hc, pos = [], nor = [], uv = [], ix = [], nr = 12, ns = 56;
   for (let i = 0; i <= nr; i++) { const r = rb * i / nr, z = Math.sqrt(Rs * Rs - r * r) - z0; for (let j = 0; j <= ns; j++) { const a = j / ns * TAU, x = r * Math.cos(a), y = r * Math.sin(a); pos.push(x, y, z); nor.push(x / Rs, y / Rs, (z + z0) / Rs); uv.push(0.5 + x / (2 * rb), 0.5 + y / (2 * rb)); } }
   for (let i = 0; i < nr; i++) for (let j = 0; j < ns; j++) { const a = i * (ns + 1) + j, b = a + ns + 1; ix.push(a, b, a + 1, b, b + 1, a + 1); }
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(ix);
-  soccerGeo = geo; soccerMat = M('rotor', { map: t, metalness: 0, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.1 }); }   // white and black enamel, polished
+  soccerGeo = geo; soccerMat = M('rotor', { metalness: 0, roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.1 }); }   // white and black enamel, polished
 const cbDice = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;   // my own dice, so nobody else's grain moves
 
 /* --- screws and jewels --- */
@@ -1161,7 +1187,8 @@ const mSBStrap = M('bridges', { color: 0x3b4049, metalness: 0.3, roughness: 0.45
 
 /* ---------- under the dial: what the date, the moonphase and the small seconds actually run on.
    These stay with the movement when the dial lifts away. ---------- */
-const gUnder = new THREE.Group(); root.add(gUnder); gUnder.add(dateDisc, moonDisc);
+// The discs must stay visible through the windows even when the train is hidden.
+const gUnder = new THREE.Group(); root.add(gUnder, dateDisc, moonDisc);
 const UZ = 0.7;   // dial side face of the main plate
 const mUSteel = M('mov', { color: 0xdfe2e6, metalness: 0.95, roughness: 0.24, anisotropy: 0.5 });
 const mUBlue = M('mov', { color: 0x1c2f8c, metalness: 1, roughness: 0.14 });
@@ -1192,9 +1219,13 @@ ujewel(SX, 0, 0.46); [[-4.49, -1.31], [-8.88, 3.29], [-PB[0], PB[1]], [-5.18, 6.
 const CK = { x0: -2.5, w: 10.5, y0: 4, h: 12 };
 const CB0 = P(13.0, 86), CKL = Math.hypot(CB0[0] - PBAL[0], CB0[1] - PBAL[1]), CKU = [(CB0[0] - PBAL[0]) / CKL, (CB0[1] - PBAL[1]) / CKL], CQ = (q, v) => [PBAL[0] + CKU[0] * q - CKU[1] * v, PBAL[1] + CKU[1] * q + CKU[0] * v], CKS = CKL - 0.95;
 /* the cock is cut with Indian ornament: a lotus round the balance jewel, three boteh (paisley) down the body, a rosette round the foot screw, and beaded borders like mehndi */
-const cockMap = (bump) => { const t = tex(1024, (g, S) => { const X = (x) => (x - CK.x0) / CK.w * S, Y = (y) => S - (y - CK.y0) / CK.h * S, k = S / CK.w; seed = 2024;
+function* cockMap(bump) {
+    const S = 1024, canvas = document.createElement('canvas'), rnd = cbDice(2024);
+    canvas.width = canvas.height = S;
+    const g = canvas.getContext('2d');
+    const X = (x) => (x - CK.x0) / CK.w * S, Y = (y) => S - (y - CK.y0) / CK.h * S, k = S / CK.w;
     g.fillStyle = bump ? '#a8a8a8' : '#e2dbc6'; g.fillRect(0, 0, S, S);
-    for (let i = 0; i < 22000; i++) { g.fillStyle = bump ? 'rgba(0,0,0,' + rnd() * 0.4 + ')' : 'rgba(70,60,40,' + rnd() * 0.24 + ')'; g.beginPath(); g.arc(rnd() * S, rnd() * S, 1.3, 0, TAU); g.fill(); }
+    for (let i = 0; i < 22000; i++) { if (i && i % 512 === 0) yield; g.fillStyle = bump ? 'rgba(0,0,0,' + rnd() * 0.4 + ')' : 'rgba(70,60,40,' + rnd() * 0.24 + ')'; g.beginPath(); g.arc(rnd() * S, rnd() * S, 1.3, 0, TAU); g.fill(); }
     const L = CKL, Q = CQ;
     const draw = (col, lw, off) => { g.strokeStyle = col; g.fillStyle = col; g.lineCap = g.lineJoin = 'round';
       const path = (pts, close, w = 1) => { g.beginPath(); pts.forEach((p, i) => { const q = Q(p[0], p[1]); i ? g.lineTo(X(q[0]) + off, Y(q[1]) + off) : g.moveTo(X(q[0]) + off, Y(q[1]) + off); }); if (close) g.closePath(); g.lineWidth = lw * w * k; g.stroke(); };
@@ -1213,9 +1244,13 @@ const cockMap = (bump) => { const t = tex(1024, (g, S) => { const X = (x) => (x 
       flower(CKS, 0, 8, 0.86, 0.5, 0.18, 1.46); ring(CKS, 0, 0.8);
       for (let q = 1.95; q < L - 2.6; q += 0.62) [1, -1].forEach((sg) => { const v0 = sg * (hw(q) - 1.0), pts = []; for (let i = 0; i <= 26; i++) { const u = i / 26, a = sg * (0.4 + u * 5.8), r = 0.26 * (1 - 0.8 * u); pts.push([q + r * Math.cos(a), v0 + r * Math.sin(a)]); } path(pts, false, 0.7); });
       [[3.5, 0.95], [5.1, 1.0], [3.6, -1.0], [2.2, 1.05], [4.9, -1.15], [3.55, 0.05], [5.1, -0.05]].forEach((p) => { flower(p[0], p[1], 5, 0.03, 0.16, 0.06, 0); dot(p[0], p[1], 0.045); }); };
-    if (bump) draw('#000', 0.115, 0); else { draw('rgba(255,255,255,.9)', 0.075, 2.2); draw('#2f2513', 0.1, 0); } }, { data: bump });
-  t.repeat.set(1 / CK.w, 1 / CK.h); t.offset.set(-CK.x0 / CK.w, -CK.y0 / CK.h); return t; };
-const mCock = M('bridges', { map: cockMap(false), bumpMap: cockMap(true), bumpScale: 3.2, metalness: 0.52, roughness: 0.42, envMapIntensity: 1.3 });
+    if (bump) draw('#000', 0.115, 0); else { draw('rgba(255,255,255,.9)', 0.075, 2.2); draw('#2f2513', 0.1, 0); }
+  const t = new THREE.CanvasTexture(canvas);
+  t.colorSpace = bump ? THREE.NoColorSpace : THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  t.repeat.set(1 / CK.w, 1 / CK.h); t.offset.set(-CK.x0 / CK.w, -CK.y0 / CK.h); return t;
+}
+const mCock = M('bridges', { bumpScale: 3.2, metalness: 0.52, roughness: 0.42, envMapIntensity: 1.3 });
 const mCBBlack = M('bridges', { color: 0x0a0b0e, metalness: 0, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.06 });   // black enamel: hob, burner cap, tonearm
 const mGrate = M('bridges', { color: 0x464a52, metalness: 0.8, roughness: 0.34 });                                                  // the grate, cast and satin finished
 const ZCK = 4.22, ZCT = 4.92, ZHOB = ZCT + 0.165, GRATE = Math.atan2(CKU[1], CKU[0]) + Math.PI / 4;   // hob face; first grate finger, 45 degrees off the cock
@@ -1383,16 +1418,55 @@ seed = 42485802;   // and the shared dice go on from where the old movement left
 const gBack = LAY.back.g;
 const mBack = M('back', { color: STEEL, metalness: 1, roughness: 0.34, roughnessMap: scuffTex, side: THREE.DoubleSide });
 /* the ring face in one data texture: red is height (letters cut in, a blasted grain on the field), green is roughness (frosted field, brighter cut letters, polished rims) */
-const ringOrm = (() => { const S = 1024, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d', { willReadFrequently: true }); g.scale(S / 2048, S / 2048); ringDraw(true)(g, 2048); g.setTransform(1, 0, 0, 1, 0, 0);
+function* engraveRing() { const S = 1024, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d', { willReadFrequently: true }); g.scale(S / 2048, S / 2048); ringDraw(true)(g, 2048); g.setTransform(1, 0, 0, 1, 0, 0);
   const im = g.getImageData(0, 0, S, S), d = im.data, r = prng(21), k = S / 2 / RO, cut = new Float32Array(S * S);
   for (let i = 0; i < S * S; i++) cut[i] = clamp(1 - d[i * 4] / 128, 0, 1);
-  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = y * S + x, j = i * 4, rr = Math.hypot(x - S / 2 + 0.5, y - S / 2 + 0.5) / k; let c0 = 0; if (rr < RI - 0.2 || rr > RO + 0.2) { d[j] = 205; d[j + 1] = 34; d[j + 2] = 0; d[j + 3] = 255; continue; }
+  for (let y = 0; y < S; y++) {
+    if (y % 12 === 0) yield;
+    for (let x = 0; x < S; x++) { const i = y * S + x, j = i * 4, rr = Math.hypot(x - S / 2 + 0.5, y - S / 2 + 0.5) / k; let c0 = 0; if (rr < RI - 0.2 || rr > RO + 0.2) { d[j] = 205; d[j + 1] = 34; d[j + 2] = 0; d[j + 3] = 255; continue; }
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) c0 += cut[clamp(y + dy, 0, S - 1) * S + clamp(x + dx, 0, S - 1)]; c0 /= 9;
     const rim = rr < RI + 0.3 || rr > RO - 0.3, gr = r(), g2 = r();
     d[j] = clamp(205 - 160 * c0 + (rim ? 0 : (gr - 0.5) * 30 * (1 - c0)), 0, 255); d[j + 1] = rim ? 34 : lerp(150 + (g2 - 0.5) * 36, 84, c0); d[j + 2] = 0; d[j + 3] = 255; }
-  g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; return t; })();
-ringBump.image.width = ringBump.image.height = 1;   // ringOrm carries the engraving now; let the big canvas go
-const mBackFace = M('back', { map: ringTex, bumpMap: ringOrm, bumpScale: 2.6, roughnessMap: ringOrm, metalness: 1, roughness: 1 });
+  }
+  g.putImageData(im, 0, 0); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; t.anisotropy = 8; return t;
+}
+const mBackFace = M('back', { bumpScale: 2.6, metalness: 1, roughness: 1 });
+
+// Keep the running train and dial apertures available immediately. Build the hidden
+// plate and engraved finishes after first paint, installing complete maps together.
+function* finishMovement() {
+  loadBall();
+  yield* millPlate();
+  yield;
+  const map = yield* cockMap(false);
+  const bumpMap = yield* cockMap(true);
+  Object.assign(mCock, { map, bumpMap, needsUpdate: true });
+  yield;
+  const ring = tex(2048, ringDraw(false));
+  yield;
+  const orm = yield* engraveRing();
+  Object.assign(mBackFace, { map: ring, bumpMap: orm, roughnessMap: orm, needsUpdate: true });
+  wakeMobileFrames();
+}
+
+let movementStarted = false;
+function prepareMovement() {
+  if (movementStarted) return;
+  movementStarted = true;
+  const work = finishMovement();
+  function pump(deadline) {
+    const end = performance.now() + 4;
+    do {
+      if (work.next().done) return;
+    } while (performance.now() < end && (!deadline || deadline.didTimeout || deadline.timeRemaining() > 1));
+    schedule();
+  }
+  function schedule() {
+    if (window.requestIdleCallback) window.requestIdleCallback(pump, { timeout: 80 });
+    else requestAnimationFrame(() => setTimeout(pump, 0));
+  }
+  schedule();
+}
 add(gBack, turned([[14.6, ZB - 0.02], [16.0, ZB - 0.02], [16.0, ZB - 1.2], [15.55, ZB - 2.4], [RO, ZB - 2.6], [RI, ZB - 2.6], [13.0, ZB - 2.45], [13.0, ZB - 1.9], [14.6, ZB - 1.9], [14.6, ZB - 0.02]]), mBack);
 { const s = gearShape(150, 16.02, { add: 0.4 }); hole(s, [0, 0], 15.4); add(gBack, ext(s, 0.7, 0.02, 4), M('back', { color: STEEL, metalness: 1, roughness: 0.5, roughnessMap: scuffTex }), 0, 0, ZB - 1.0); }
 add(gBack, new THREE.RingGeometry(RI, RO, 160), mBackFace, 0, 0, ZBACK - 0.02).rotation.y = Math.PI;
@@ -1400,161 +1474,10 @@ add(gBack, new THREE.CircleGeometry(13.05, 96), M('back', Object.assign({}, glas
 
 await bootYield('Fitting the straps…');
 /* ---------- straps: one watch, many jobs ---------- */
-const RAIL = !mobileViewport.matches;   // the straps wait on a pegboard beside the watch. false brings back the row of chips
+const RAIL = !mobileViewport.matches && !shortTouchViewport.matches;   // the straps wait in a tray beside the watch. phones use a drawer with static previews
 if (!RAIL) document.body.classList.add('mobile-selector');
 let natoP = 1;
 const gStrap = LAY.strap.g;
-/* strap surfaces are baked per pixel, in mm: a height field (it becomes the normal map), a colour and a roughness, then the seam and the scratches are drawn on top.
-   A stitched strap has one texture for its whole length (512 x 1024, 26 px per mm) so creases, wear and the box stitch sit where they would on a real one; webbing tiles. */
-const SPX = 512 / 19.7, sSmooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
-const sLat = (() => { const r = prng(9), t = new Float32Array(65536); for (let i = 0; i < 65536; i++) t[i] = r(); return t; })();
-const sNoise = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), x0 = xi & 255, x1 = (xi + 1) & 255, y0 = (yi & 255) << 8, y1 = ((yi + 1) & 255) << 8, a = sLat[x0 + y0], b = sLat[x1 + y0], c = sLat[x0 + y1], d = sLat[x1 + y1]; return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
-const sFbm = (x, y, o) => { let s = 0, a = 0.5, n = 0; for (let i = 0; i < o; i++) { s += a * sNoise(x, y); n += a; x = x * 2.03 + 17.1; y = y * 2.03 + 9.7; a *= 0.5; } return s / n; };
-/* leather grain as a tile of cells: e is 0 on the fine creases between cells, f the distance to the cell's pore, v one value per cell */
-const runG = (g) => { let r; do r = g.next(); while (!r.done); return r.value; };   // runs a baking generator to the end in one go
-const grainMemo = {}, grainTile = (cell, sd) => runG(grainTileG(cell, sd));   // the grain is the same for every piece that asks for it, so it is worked out once
-function* grainTileG(cell, sd) { const key = cell + ',' + sd; if (grainMemo[key]) return grainMemo[key]; const N = 256, n = Math.round(N / cell), r = prng(sd), px = new Float32Array(n * n), py = new Float32Array(n * n), pv = new Float32Array(n * n), e = new Float32Array(N * N), f = new Float32Array(N * N), v = new Float32Array(N * N);
-  for (let i = 0; i < n * n; i++) { px[i] = r(); py[i] = r(); pv[i] = r(); }
-  for (let y = 0; y < N; y++) { if (!(y & 31)) yield; for (let x = 0; x < N; x++) { const gx = x * n / N, gy = y * n / N, ix = Math.floor(gx), iy = Math.floor(gy); let f1 = 9, f2 = 9, id = 0;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const jx = ix + dx, jy = iy + dy, k = ((jx % n + n) % n) + ((jy % n + n) % n) * n, d = Math.hypot(jx + px[k] - gx, jy + py[k] - gy); if (d < f1) { f2 = f1; f1 = d; id = k; } else if (d < f2) f2 = d; }
-    const i = y * N + x; e[i] = f2 - f1; f[i] = f1; v[i] = pv[id]; } }
-  return (grainMemo[key] = { e, f, v }); }
-function* strapBake(H, tile, fill, draw) {   // a generator: it yields every few rows so a strap can be baked a slice per frame (runG bakes it in one go)
-  const W = 512, n = W * H, h = new Float32Array(n), mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
-  const cC = mk(), gC = cC.getContext('2d'), iC = gC.createImageData(W, H), cR = mk(), gR = cR.getContext('2d'), iR = gR.createImageData(W, H), cF = mk(), gF = cF.getContext('2d', { willReadFrequently: true });
-  yield* fill(h, iC.data, iR.data, W, H); yield; gC.putImageData(iC, 0, 0); gR.putImageData(iR, 0, 0); yield;
-  if (draw) { gF.fillStyle = '#808080'; gF.fillRect(0, 0, W, H); draw(gC, gF, gR, W, H); yield; const f = gF.getImageData(0, 0, W, H).data; for (let i = 0; i < n; i++) h[i] += (f[i * 4] - 128) * 0.0016; }   // drawn height: 128 is level, one step is 1.6 microns
-  const cN = mk(), gN = cN.getContext('2d'), iN = gN.createImageData(W, H), d = iN.data;
-  for (let y = 0; y < H; y++) { if (!(y & 31)) yield; const ya = tile ? (y + H - 1) % H : Math.max(0, y - 1), yb = tile ? (y + 1) % H : Math.min(H - 1, y + 1);
-    for (let x = 0; x < W; x++) { const xa = Math.max(0, x - 1), xb = Math.min(W - 1, x + 1), dx = (h[y * W + xb] - h[y * W + xa]) * SPX * 0.5, dy = (h[yb * W + x] - h[ya * W + x]) * SPX * 0.5, l = 127.5 / Math.hypot(dx, dy, 1), j = (y * W + x) * 4; d[j] = 127.5 - dx * l; d[j + 1] = 127.5 - dy * l; d[j + 2] = 127.5 + l; d[j + 3] = 255; } }
-  yield; gN.putImageData(iN, 0, 0); yield;
-  const T = (c, data) => { const t = new THREE.CanvasTexture(c); t.colorSpace = data ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; t.wrapS = THREE.ClampToEdgeWrapping; t.wrapT = tile ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping; t.repeat.set(1, W / H); return t; };
-  return { map: T(cC), normalMap: T(cN, true), roughnessMap: T(cR, true) };
-}
-const sPut = (C, R, i, r, g, b, ro) => { const j = i * 4; C[j] = r; C[j + 1] = g; C[j + 2] = b; C[j + 3] = 255; R[j] = R[j + 1] = R[j + 2] = ro * 255; R[j + 3] = 255; };
-/* creases across the strap where it bends: a soft valley with slightly raised shoulders, wandering, fading at both ends. Each is [mm from the lug, depth mm, width mm, how much it shows in colour] */
-function sCrease(list, sd, h, L, ro, W, H) { const r = prng(sd); list.forEach((c) => { const xa = W * (0.14 + r() * 0.2), xb = W * (0.86 - r() * 0.2), ph = r() * 9, fq = 0.006 + r() * 0.012, am = (0.12 + 0.3 * r()) * SPX, wd = c[2] * SPX;
-  for (let x = xa | 0; x < xb; x++) { const t = clamp((x - xa) / (xb - xa), 0, 1), s = Math.pow(Math.sin(Math.PI * t), 0.6) * (0.55 + 0.9 * sNoise(x / 34, ph * 7)), yc = c[0] * SPX + am * Math.sin(x * fq + ph) + 7 * (sNoise(x / 46, ph * 3) - 0.5), r0 = Math.ceil(wd * 3.2);
-    for (let y = Math.max(0, (yc - r0) | 0); y <= Math.min(H - 1, yc + r0); y++) { const q = (y - yc) / wd, v = Math.exp(-q * q), sh = Math.exp(-(Math.abs(q) - 1.7) * (Math.abs(q) - 1.7) * 1.5), i = y * W + x; h[i] += c[1] * s * (0.4 * sh - v); L[i] += c[3] * s * (0.55 * sh - v); ro[i] += 0.1 * s * v - 0.06 * s * sh; } } }); }
-/* the seam: a row down each side and a box row under the lug, a hole every 3 mm, each stitch leaning a little the way saddle stitching does */
-const SEAM = [2.15 * SPX, 512 - 2.15 * SPX];
-function seam(H, fn, cross) { const r = prng(31), P = 2.8 * SPX, j = () => (r() - 0.5) * 0.12 * SPX;
-  SEAM.forEach((x) => { let a = [x + j(), 3.2 * SPX]; for (let y = 3.2 * SPX + P; y < H + P; y += P) { const b = [x + j(), y + j()]; fn(a, b); a = b; } });
-  [6.0].concat(cross || []).forEach((mm) => { let a = [SEAM[0], mm * SPX]; for (let i = 1; i <= 6; i++) { const b = [lerp(SEAM[0], SEAM[1], i / 6) + (i < 6 ? j() : 0), mm * SPX + (i < 6 ? j() : 0)]; fn(a, b); a = b; } }); }
-function sew(gC, gF, gR, H, col, tw, shade = 1, cross, proud = 1) { const w = tw * SPX, rd = prng(47); [gC, gF, gR].forEach((g) => { g.lineCap = 'round'; });
-  const chan = (g, style, lw) => { g.strokeStyle = style; g.lineWidth = lw; g.beginPath(); SEAM.forEach((x) => { g.moveTo(x, 2.8 * SPX); g.lineTo(x, H); }); [6].concat(cross || []).forEach((mm) => { g.moveTo(SEAM[0], mm * SPX); g.lineTo(SEAM[1], mm * SPX); }); g.stroke(); };
-  chan(gF, 'rgba(0,0,0,.06)', 1.5 * SPX); chan(gF, 'rgba(0,0,0,.08)', 0.9 * SPX); chan(gF, 'rgba(0,0,0,.09)', 0.45 * SPX);     // the channel the thread pulls the leather into
-  chan(gC, 'rgba(0,0,0,' + 0.07 * shade + ')', 1.3 * SPX); chan(gC, 'rgba(0,0,0,' + 0.09 * shade + ')', 0.6 * SPX);
-  seam(H, (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy), ux = dx / l, uy = dy / l, s = 0.06 * SPX, inn = 0.13 * SPX, x0 = a[0] + ux * inn + uy * s, y0 = a[1] + uy * inn - ux * s, x1 = b[0] - ux * inn - uy * s, y1 = b[1] - uy * inn + ux * s;
-    const line = (g, style, lw, o = 0) => { g.strokeStyle = style; g.lineWidth = lw; g.beginPath(); g.moveTo(x0 - uy * o, y0 + ux * o); g.lineTo(x1 - uy * o, y1 + ux * o); g.stroke(); };
-    [a, b].forEach((p) => { [[gF, 'rgba(0,0,0,.4)'], [gC, 'rgba(0,0,0,' + 0.3 * shade + ')']].forEach(([g, c]) => { g.fillStyle = c; g.beginPath(); g.arc(p[0], p[1], 0.19 * SPX, 0, TAU); g.fill(); }); });
-    [[48, 1], [86, 0.62], [114, 0.26]].forEach(([q, k]) => { const v = Math.round(128 + q * proud); line(gF, 'rgb(' + v + ',' + v + ',' + v + ')', w * k); });                                         // a round thread, standing a little proud
-    line(gC, col, w); line(gC, 'rgba(40,28,14,' + (0.04 + 0.16 * rd()) * shade + ')', w); line(gC, 'rgba(0,0,0,.16)', w * 0.3, w * 0.36); line(gC, 'rgba(255,255,255,.12)', w * 0.25, -w * 0.2);
-    const n = Math.max(2, Math.round(Math.hypot(x1 - x0, y1 - y0) / (0.34 * SPX))), ca = Math.cos(1.0), sa = Math.sin(1.0), tx = (ux * ca - uy * sa) * w * 0.5, ty = (ux * sa + uy * ca) * w * 0.5; gC.strokeStyle = 'rgba(0,0,0,.13)'; gC.lineWidth = 1;     // the twist of the thread
-    for (let k = 1; k < n; k++) { const cx = lerp(x0, x1, k / n), cy = lerp(y0, y1, k / n); gC.beginPath(); gC.moveTo(cx - tx, cy - ty); gC.lineTo(cx + tx, cy + ty); gC.stroke(); }
-    line(gR, '#d4d4d4', w); }, cross); }
-/* a few fine scratches: the finish broken to a lighter, duller tone, skipping where the grain dips. Colour and sheen only; nothing deep enough to catch the light */
-function sScratch(gC, gR, H, n, sd, tone) { const r = prng(sd); for (let i = 0; i < n; i++) { const x = 512 * (0.18 + 0.64 * r()), y = H * (0.14 + 0.76 * r()), a = (r() > 0.5 ? 0.9 : 2.2) + (r() - 0.5) * 0.9, l = SPX * (1 + 4.5 * r() * r()), k = (r() - 0.5) * 0.35 * l, al = 0.1 + 0.16 * r(), lw = 1.3 + r() * 1.3, x1 = x + Math.cos(a) * l, y1 = y + Math.sin(a) * l, cx = (x + x1) / 2 - Math.sin(a) * k, cy = (y + y1) / 2 + Math.cos(a) * k, seg = 6 + (r() * 6 | 0);
-  const at = (t) => [(1 - t) * (1 - t) * x + 2 * (1 - t) * t * cx + t * t * x1, (1 - t) * (1 - t) * y + 2 * (1 - t) * t * cy + t * t * y1];
-  for (let q = 0; q < seg; q++) { const fa = al * Math.sqrt(Math.sin(Math.PI * (q + 0.5) / seg)) * (0.5 + 0.5 * r()); if (r() < 0.22) continue; const p0 = at(q / seg), p1 = at((q + 0.92) / seg);
-    [[gC, 'rgba(' + tone + ',' + fa + ')', lw], [gR, 'rgba(255,255,255,' + fa * 0.6 + ')', lw * 1.6]].forEach(([g, c, w]) => { g.strokeStyle = c; g.lineWidth = w; g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke(); }); } } }
-/* buckle holes: punched ovals, 1.8 across by 2.2 along, their rims pressed in and burnished dark. The texture is drawn for a 19.7 mm strap and squeezed onto the 16 mm tail */
-const sHoles = (gC, gF, gR, list, lin) => list.forEach((mm) => { const y = mm * SPX, rx = 0.9 * SPX * 19.7 / 16, ry = 1.1 * SPX; [[gF, 'rgba(0,0,0,.4)', 1.4], [gF, '#000', 1], [gC, 'rgba(0,0,0,.3)', 1.35], [gC, lin ? '#160f08' : '#03050a', 1], [gR, '#f4f4f4', 1]].forEach(([g, c, k]) => { g.fillStyle = c; g.beginPath(); g.ellipse(256, y, rx * k, ry * k, 0, 0, TAU); g.fill(); }); });
-/* leather: fine grain and pores, tone that wanders, pull-up where the padding is rubbed, burnished dark at the edges and at the lug, creased where it bends */
-function* leatherMaps(o) { const T = yield* grainTileG(o.cell, o.sd);
-  return yield* strapBake(o.H || 1024, false, function* (h, C, R, W, H) { const n = W * H, L = new Float32Array(n), wr = new Float32Array(n), ro = new Float32Array(n);
-    const cr = new Float32Array(W); if (o.crown) for (let x = 0; x < W; x++) { const d = x / SPX - 9.85; cr[x] = o.crown * Math.exp(-d * d / 14); }
-    const Q = W >> 2, b1 = new Float32Array(Q), b2 = new Float32Array(Q), bx = new Float32Array(Q), by = new Float32Array(Q);   // the slow-moving terms are worked out once per 4 x 4 block
-    for (let y = 0; y < H; y++) { if (!(y & 7)) yield; const lug = Math.exp(-y / SPX / 2.4); if (!(y & 3)) for (let q = 0; q < Q; q++) { const x = q * 4 + 2; b1[q] = sFbm(x / 64, y / 64, 2); b2[q] = sFbm(x / 190 + 40, y / 190, 2); bx[q] = 6 * (sNoise(x / 26, y / 26) - 0.5); by[q] = 6 * (sNoise(x / 26 + 31, y / 26 + 7) - 0.5); }
-      for (let x = 0; x < W; x++) { const i = y * W + x, q = x >> 2, xm = x / SPX, e = Math.min(xm, 19.7 - xm), ti = ((x + bx[q]) & 255) + (((y + by[q]) & 255) << 8);
-      const val = (1 - sSmooth(T.e[ti] / o.gw)) * sSmooth(sNoise(x / 11 + 3, y / 11 + 8) * 2.6 - 0.75), dome = 1 - Math.min(1, T.f[ti] * T.f[ti] * 3), pore = T.f[ti] < 0.17 && T.v[ti] > 0.45 ? o.pore : 0, n1 = b1[q], n2 = b2[q], mic = sLat[(x * 3 + y * 1021) & 65535] - 0.5, pad = sSmooth((e - 2.4) / 4), edge = 1 - sSmooth(e / 1.7);
-      wr[i] = clamp(o.wear * (0.3 + 1.6 * (n2 - 0.5) + 0.45 * pad + 0.8 * (n1 - 0.5) + cr[x] * (0.5 + n1)) * (1 - 0.55 * val), 0, 1);
-      L[i] = 1 + o.mottle * (n1 - 0.5) + o.mottle * 0.7 * (n2 - 0.5) - o.edge * edge * edge - o.lug * lug - o.gcol * val - 0.3 * pore + 0.04 * mic;
-      h[i] = -o.gh * val + o.gh * 0.5 * dome - 0.035 * pore + 0.004 * mic; ro[i] = o.ro + 0.12 * val - o.shine * wr[i] - 0.1 * lug + 0.06 * mic + 0.06 * (n1 - 0.5); } }
-    yield; sCrease(o.creases, o.sd + 5, h, L, ro, W, H); if (o.growth) sGrowth(o.growth, o.sd + 3, h, L, ro, W, H);
-    for (let i = 0; i < n; i++) { if (!(i & 131071)) yield; const t = wr[i], l = L[i]; sPut(C, R, i, lerp(o.base[0], o.hi[0], t) * l, lerp(o.base[1], o.hi[1], t) * l, lerp(o.base[2], o.hi[2], t) * l, clamp(ro[i], 0.2, 1)); }
-  }, (gC, gF, gR, W, H) => {
-    if (o.line) [1.05 * SPX, W - 1.05 * SPX].forEach((x) => { [[gF, 'rgba(0,0,0,.2)'], [gC, 'rgba(0,0,0,.16)']].forEach(([g, c]) => { g.fillStyle = c; g.fillRect(x - 1.5, 0, 3, H); }); });   // the creased line a dress strap carries inside its edge
-    if (o.foll) sPores(gC, gF, gR, H, o.sd + 13, o.foll[0], o.foll[1]);
-    sew(gC, gF, gR, H, o.thread, 0.4, o.shade, o.cross); if (o.holes) sHoles(gC, gF, gR, o.holes); sScratch(gC, gR, H, o.scratches, o.sd + 9, o.tone); }); }
-/* sailcloth: a tight plain weave over padding. Every thread is a little different, which is what still reads when the weave itself is too fine to see */
-function sailMaps(o) { return strapBake(o.H || 1024, false, function* (h, C, R, W, H) { const n = W * H, L = new Float32Array(n), ro = new Float32Array(n), P = W / 72; let pn = 0.5;
-    for (let y = 0; y < H; y++) { if (!(y & 7)) yield; const lug = Math.exp(-y / SPX / 2.4); for (let x = 0; x < W; x++) { const i = y * W + x, xm = x / SPX, e = Math.min(xm, 19.7 - xm), cx = x / P, cy = y / P, ix = cx | 0, iy = cy | 0, sx = Math.sin(Math.PI * (cx - ix)), sy = Math.sin(Math.PI * (cy - iy)), over = (ix + iy) & 1;
-      const top = over ? sx * (0.5 + 0.5 * sy) : sy * (0.5 + 0.5 * sx), tv = over ? sLat[(ix * 131 + 7) & 65535] : sLat[(iy * 197 + 30011) & 65535], cv = sLat[(ix * 71 + iy * 1237) & 65535], n1 = (x & 3) ? pn : (pn = sFbm(x / 90, y / 90, 2)), pad = sSmooth((e - 2.4) / 4), edge = 1 - sSmooth(e / 1.5);
-      L[i] = (0.7 + 0.36 * top) * (1 + 0.22 * (tv - 0.5) + 0.1 * (cv - 0.5) + 0.14 * (n1 - 0.5) + 0.05 * pad * n1) * (1 - 0.16 * edge * edge - 0.1 * lug);
-      h[i] = 0.04 * top; ro[i] = 0.9 - 0.2 * top - 0.06 * lug; } }
-    yield; sCrease(o.creases, 61, h, L, ro, W, H);
-    for (let i = 0; i < n; i++) { if (!(i & 131071)) yield; sPut(C, R, i, o.base[0] * L[i], o.base[1] * L[i], o.base[2] * L[i], clamp(ro[i], 0.3, 1)); }
-  }, (gC, gF, gR, W, H) => { sew(gC, gF, gR, H, o.thread, 0.4); if (o.holes) { sHoles(gC, gF, gR, o.holes);   // punched hot: the cut threads melt into a narrow, smooth, slightly raised bead round each hole
-      o.holes.forEach((mm) => { const y = mm * SPX, rx = 0.9 * SPX * 19.7 / 16, ry = 1.1 * SPX; [[gC, 'rgba(0,0,0,.3)', 1.4, 0.44], [gC, 'rgba(255,255,255,.07)', 1.46, 0.1], [gF, 'rgba(255,255,255,.3)', 1.42, 0.42], [gF, 'rgba(255,255,255,.3)', 1.42, 0.2], [gR, 'rgba(0,0,0,.5)', 1.42, 0.5]].forEach(([g, c, k, lw]) => { g.strokeStyle = c; g.lineWidth = lw * SPX; g.beginPath(); g.ellipse(256, y, rx * k, ry * k, 0, 0, TAU); g.stroke(); }); }); } }); }
-/* recycled bottle webbing for the upcycled dial: a fine herringbone twill of heathered yarn, baked in neutral grey so the strap takes whatever colour the batch came out, with the odd pale fleck of another bottle */
-function petMaps(o) { return strapBake(o.H || 1024, false, function* (h, C, R, W, H) { const n = W * H, L = new Float32Array(n), ro = new Float32Array(n), P = W / 60; let pn = 0.5;
-    for (let y = 0; y < H; y++) { if (!(y & 7)) yield; const lug = Math.exp(-y / SPX / 2.4); for (let x = 0; x < W; x++) { const i = y * W + x, xm = x / SPX, e = Math.min(xm, 19.7 - xm), cx = x / P, cy = y / P, ix = cx | 0, iy = cy | 0, sx = Math.sin(Math.PI * (cx - ix)), sy = Math.sin(Math.PI * (cy - iy)), band = (ix / 10) | 0, ph = (((band & 1 ? ix : -ix) + iy) % 4 + 4) % 4, over = ph < 2;
-      const top = over ? sx * (0.45 + 0.55 * sy) : sy * (0.45 + 0.55 * sx), tv = over ? sLat[(ix * 131 + 7) & 65535] : sLat[(iy * 197 + 30011) & 65535], cv = sLat[(ix * 71 + iy * 1237) & 65535], fl = sLat[(ix * 53 + iy * 911 + 77) & 65535], n1 = (x & 3) ? pn : (pn = sFbm(x / 110, y / 110, 2)), edge = 1 - sSmooth(e / 1.3), rib = ix % 10 === 0 ? 0.9 : 1;
-      L[i] = (0.62 + 0.4 * top) * (over ? 1.04 : 0.88) * rib * (1 + 0.3 * (tv - 0.5) + 0.12 * (cv - 0.5) + 0.12 * (n1 - 0.5)) * (fl > 0.988 ? 1.5 : fl < 0.01 ? 0.7 : 1) * (1 - 0.2 * edge * edge - 0.1 * lug);
-      h[i] = 0.05 * top * rib; ro[i] = 0.86 - 0.22 * top - 0.05 * lug; } }
-    yield; sCrease(o.creases || [], 71, h, L, ro, W, H);
-    for (let i = 0; i < n; i++) { if (!(i & 131071)) yield; const v = clamp(214 * L[i], 0, 255); sPut(C, R, i, v, v, v, clamp(ro[i], 0.3, 1)); }
-  }, (gC, gF, gR, W, H) => { sew(gC, gF, gR, H, o.thread, 0.4); if (o.holes) { sHoles(gC, gF, gR, o.holes);
-      o.holes.forEach((mm) => { const y = mm * SPX, rx = 0.9 * SPX * 19.7 / 16, ry = 1.1 * SPX; [[gC, 'rgba(0,0,0,.3)', 1.4, 0.44], [gF, 'rgba(255,255,255,.3)', 1.42, 0.42], [gR, 'rgba(0,0,0,.5)', 1.42, 0.5]].forEach(([g, c, k, lw]) => { g.strokeStyle = c; g.lineWidth = lw * SPX; g.beginPath(); g.ellipse(256, y, rx * k, ry * k, 0, 0, TAU); g.stroke(); }); }); } }); }
-/* nylon webbing: ribs across, each one a row of warp ends, the next row set half a step over. Navy / grey / navy with a red pinstripe, woven selvedges */
-function natoMaps() { return strapBake(512, true, function* (h, C, R, W, H) { const cols = [[22, 35, 63], [126, 131, 138], [176, 40, 46]], ribs = 44, ends = 62, rh = H / ribs, cw = W / ends;
-    for (let y = 0; y < H; y++) { if (!(y & 7)) yield; const ry = y / rh, j = ry | 0, sy = Math.pow(Math.sin(Math.PI * (ry - j)), 0.7), rv = sLat[(j * 613 + 11) & 65535];
-      for (let x = 0; x < W; x++) { const cx = x / cw + (j & 1) * 0.5, ix = Math.floor(cx), sx = Math.sin(Math.PI * (cx - ix)), top = sy * (0.6 + 0.4 * sx), en = Math.floor(x / cw * 2), tv = sLat[(en * 389 + 77) & 65535], fz = sLat[(x * 7 + y * 3001) & 65535];
-        const u = (en + 0.5) / (ends * 2), xm = x / SPX, sel = 1 - sSmooth(Math.min(xm, 19.7 - xm) / 0.8), c = cols[Math.abs(u - 0.5) < 0.017 ? 2 : Math.abs(u - 0.5) < 0.125 ? 1 : 0];
-        const l = (0.58 + 0.52 * top) * (1 + 0.16 * (tv - 0.5) + 0.07 * (rv - 0.5) + 0.12 * (fz - 0.5)) * (1 - 0.22 * sel);
-        h[y * W + x] = 0.06 * top * (1 - 0.5 * sel) + 0.035 * sel; sPut(C, R, y * W + x, c[0] * l, c[1] * l, c[2] * l, 0.95 - 0.16 * top - 0.18 * sel); } } }); }
-/* the lining: tan nubuck with the seam coming through, darkened where it sits on the wrist, and a maker's stamp pressed in */
-function* liningMaps(HH = 1024, holes, cross) { let p2 = 0.5; const m = yield* strapBake(HH, false, function* (h, C, R, W, H) {
-    for (let y = 0; y < H; y++) { if (!(y & 7)) yield; const lug = Math.exp(-y / SPX / 4); for (let x = 0; x < W; x++) { const i = y * W + x, xm = x / SPX, e = Math.min(xm, 19.7 - xm), n0 = sLat[(x * 5 + y * 2053) & 65535] - 0.5, n1 = sNoise(x / 7, y / 7) - 0.5, n2 = (x & 3) ? p2 : (p2 = sFbm(x / 150 + 9, y / 150, 3)), pad = sSmooth((e - 1.5) / 5);
-      const l = 0.97 + 0.09 * n0 + 0.1 * n1 - 0.2 * pad * n2 - 0.12 * lug - 0.1 * (1 - sSmooth(e / 1.2));
-      h[i] = 0.02 * n0 + 0.015 * n1; sPut(C, R, i, 178 * l, 151 * l, 112 * l, 0.9); } }
-  }, (gC, gF, gR, W, H) => { sew(gC, gF, gR, H, '#c9b48c', 0.4, 0.8, cross); if (holes) sHoles(gC, gF, gR, holes, true);
-    [[gC, 'rgba(58,38,18,.4)'], [gF, 'rgba(0,0,0,.28)']].forEach(([g, c]) => { g.fillStyle = c; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '600 ' + Math.round(1.3 * SPX) + 'px Georgia, "Times New Roman", serif'; 'KURMALA'.split('').forEach((ch, i) => g.fillText(ch, 256 + (i - 3) * 1.32 * SPX, 16.6 * SPX));
-      g.font = '600 ' + Math.round(1.05 * SPX) + 'px Helvetica, Arial, sans-serif'; g.fillText('20', 256, 18.9 * SPX); g.fillRect(256 - 3.4 * SPX, 18.85 * SPX, 2.2 * SPX, 2); g.fillRect(256 + 1.2 * SPX, 18.85 * SPX, 2.2 * SPX, 2); }); });
-  m.roughnessMap.image.width = m.roughnessMap.image.height = 1; delete m.roughnessMap; return m; }   // the lining is evenly matte: it needs no roughness map
-/* suede: the flesh side of the hide, buffed to a short nap. No pores and no gloss. What reads is the way the nap lies: broad soft strokes where a finger has brushed it one way or the other,
-   fibres at the scale of a pixel, and nap pressed flat and dark wherever something bears on it: along the seam, under the lug, round the buckle holes. Baked in greys, so the material's colour dyes it */
-function suedeMaps(o) { const HO = (o.holes || []).map((mm) => mm * SPX), XC = [6].concat(o.cross || []).map((mm) => mm * SPX), ca = Math.cos(o.ang), sa = Math.sin(o.ang);
-  return strapBake(o.H || 1024, false, function* (h, C, R, W, H) { const n = W * H, L = new Float32Array(n), ro = new Float32Array(n), QW = (W >> 2) + 2, QH = (H >> 2) + 2, B = new Float32Array(QW * QH), Tn = new Float32Array(QW * QH), cS = new Float32Array(W), cI = new Float32Array(W), cE = new Float32Array(W);
-    for (let x = 0; x < W; x++) { const xm = x / SPX, ds = Math.min(Math.abs(x - SEAM[0]), Math.abs(x - SEAM[1])) / SPX; cS[x] = Math.exp(-ds * ds / 0.56); cI[x] = x > SEAM[0] && x < SEAM[1] ? 1 : Math.exp(-ds * ds / 0.5); cE[x] = 1 - sSmooth(Math.min(xm, 19.7 - xm) / 1.5); }   /* what depends only on the distance from the seam and the edge */
-    /* the lie of the nap and the slow drift of tone, worked out on a quarter-size grid and interpolated */
-    for (let qy = 0; qy < QH; qy++) { if (!(qy & 7)) yield; for (let qx = 0; qx < QW; qx++) { const x = qx * 4, y = qy * 4, wx = 46 * (sNoise(x / 120 + 5, y / 120) - 0.5), wy = 46 * (sNoise(x / 120 + 50, y / 120 + 20) - 0.5), u = (x + wx) * ca + (y + wy) * sa, v = (y + wy) * ca - (x + wx) * sa;
-      const s1 = sFbm(u / 250 + 3, v / 62 + 7, 2), s2 = sFbm(u / 120 + 30, v / 30 + 11, 2), s3 = sNoise(v / 240 + 9, u / 70 + 2);
-      B[qy * QW + qx] = 0.62 * sSmooth((s1 - 0.36) / 0.28) + 0.26 * sSmooth((s2 - 0.38) / 0.28) + 0.12 * sSmooth((s3 - 0.4) / 0.25); Tn[qy * QW + qx] = sFbm(x / 170 + 60, y / 170 + 3, 2); } }
-    for (let y = 0; y < H; y++) { if (!(y & 7)) yield; const ym = y / SPX, lug = Math.exp(-ym / 2.6), qy = y >> 2, fy = (y & 3) / 4, r0 = qy * QW, r1 = r0 + QW; let hy = 1e9, xr = 1e9; for (let k = 0; k < HO.length; k++) hy = Math.min(hy, Math.abs(y - HO[k])); for (let k = 0; k < XC.length; k++) xr = Math.min(xr, Math.abs(y - XC[k])); const xh = Math.exp(-xr * xr / (0.75 * SPX * 0.75 * SPX)), sOn = sSmooth((ym - 2.2) / 1.2);
-      for (let x = 0; x < W; x++) { const i = y * W + x, qx = x >> 2, fx = (x & 3) / 4;
-        const br = lerp(lerp(B[r0 + qx], B[r0 + qx + 1], fx), lerp(B[r1 + qx], B[r1 + qx + 1], fx), fy), tn = lerp(lerp(Tn[r0 + qx], Tn[r0 + qx + 1], fx), lerp(Tn[r1 + qx], Tn[r1 + qx + 1], fx), fy);
-        const u = x * ca + y * sa, v = y * ca - x * sa, mic = sLat[(x * 3 + y * 1021) & 65535] - 0.5, lie = br + 0.7 * mic > 0.5, fib = (lie ? sNoise(u / 1.25 + 71, v / 4.4 + 29) : sNoise(u / 4.4 + 13, v / 1.25 + 4)) - 0.5, cl = (lie ? sNoise(u / 3.1 + 5, v / 11 + 40) : sNoise(u / 11 + 21, v / 3.1 + 90)) - 0.5, sk = sNoise(u / 90 + 8, v / 5.5 + 60) - 0.5;   /* the fibres lie one way or the other; where the two meet they are mixed pixel by pixel */
-        const edge = cE[x]; let halo = Math.max(cS[x] * sOn, xh * cI[x]);
-        if (hy < 4.2 * SPX) { const q = Math.hypot((x - 256) / (0.9 * SPX * 19.7 / 16), hy / (1.1 * SPX)); halo = Math.max(halo, 0.85 * Math.exp(-(q - 1) * (q - 1) / 0.5)); }
-        L[i] = (1 + o.brush * (br - 0.5) + o.mottle * (tn - 0.5) + o.fib * fib + o.fib * 0.65 * cl + o.brush * 0.3 * sk + o.fib * 0.55 * mic * (1 + 1.2 * edge)) * (1 - o.press * halo) * (1 - o.edge * edge * edge) * (1 - o.lug * lug);
-        h[i] = o.nh * (fib + 0.7 * cl + 0.4 * mic) * (1 - 0.6 * halo) - 0.045 * halo - 0.02 * lug + 0.006 * (br - 0.5); ro[i] = 0.98 - 0.07 * halo - 0.05 * lug + 0.04 * mic; } }
-    yield; sCrease(o.creases, 71, h, L, ro, W, H);
-    for (let i = 0; i < n; i++) { if (!(i & 131071)) yield; const g = o.base * L[i]; sPut(C, R, i, g, g, g, clamp(ro[i], 0.6, 1)); }
-  }, (gC, gF, gR, W, H) => { sew(gC, gF, gR, H, o.thread, 0.4, o.shade, o.cross, 0.4); if (o.holes) sHoles(gC, gF, gR, o.holes); }); }
-/* cowhide keeps its hair follicles: fine round pores, never evenly spread but gathered in loose groups and short curving rows. Each is a shallow pit, a touch darker, with the faintest raised lip */
-function sPores(gC, gF, gR, H, sd, den, str) { const r = prng(sd), nC = Math.round(H / SPX * den);
-  for (let c = 0; c < nC; c++) { const cx = 512 * (0.16 + 0.68 * r()), cy = H * (0.05 + 0.92 * r()), row = r() < 0.42, m = row ? 3 + (r() * 5 | 0) : 4 + (r() * 9 | 0), a = (r() - 0.5) * 2.4, sp = (0.4 + 0.22 * r()) * SPX, bend = (r() - 0.5) * 0.3, rad = (0.7 + 0.9 * r()) * SPX, s = str * (0.45 + 0.55 * r());
-    for (let k = 0; k < m; k++) { let x, y; if (row) { const t = k - (m - 1) / 2, an = a + bend * t; x = cx + Math.cos(an) * sp * t + (r() - 0.5) * 0.12 * SPX; y = cy + Math.sin(an) * sp * t + (r() - 0.5) * 0.12 * SPX; } else { const an = r() * TAU, d = rad * Math.sqrt(r()); x = cx + Math.cos(an) * d; y = cy + Math.sin(an) * d * 0.8; }
-      const pr = (0.07 + 0.055 * r()) * SPX, k2 = s * (0.6 + 0.4 * r()); if (x < 0.14 * 512 || x > 0.86 * 512) continue;
-      [[gF, 'rgba(255,255,255,' + 0.07 * k2 + ')', pr * 2.1], [gC, 'rgba(255,214,170,' + 0.07 * k2 + ')', pr * 2.0], [gF, 'rgba(0,0,0,' + 0.22 * k2 + ')', pr * 1.25], [gF, 'rgba(0,0,0,' + 0.25 * k2 + ')', pr * 0.7], [gC, 'rgba(34,15,6,' + 0.2 * k2 + ')', pr * 1.2], [gC, 'rgba(24,10,4,' + 0.26 * k2 + ')', pr * 0.65], [gR, 'rgba(255,255,255,' + 0.22 * k2 + ')', pr * 1.2]].forEach(([g, col, q]) => { g.fillStyle = col; g.beginPath(); g.arc(x, y, q, 0, TAU); g.fill(); }); } } }
-/* growth lines: the fine fat wrinkles a hide carries from the animal's neck and belly. Two or three hair-thin strands running across together, slightly aslant, breaking up and coming back. Each is [mm from the lug, depth mm, how much it shows in colour] */
-function sGrowth(list, sd, h, L, ro, W, H) { const r = prng(sd); list.forEach((c) => { const ns = 2 + (r() * 2 | 0), tilt = (r() - 0.5) * 0.22; for (let s = 0; s < ns; s++) { const off = (s - (ns - 1) / 2) * (0.55 + 0.5 * r()) * SPX, ph = r() * 40, wd = (0.07 + 0.05 * r()) * SPX, k = 0.6 + 0.4 * r(), x0 = W * (0.02 + 0.2 * r() * s), x1 = W * (0.98 - 0.2 * r() * s);
-    for (let x = x0 | 0; x < x1; x++) { const t = clamp((x - x0) / (x1 - x0), 0, 1), a = k * Math.pow(Math.sin(Math.PI * t), 0.4) * sSmooth(sNoise(x / 38 + ph, ph) * 2.4 - 0.5), yc = c[0] * SPX + off + tilt * (x - 256) + 9 * (sNoise(x / 70 + ph, 3) - 0.5) + 2.2 * (sNoise(x / 13, ph + 5) - 0.5), r0 = Math.ceil(wd * 3); if (a < 0.02) continue;
-      for (let y = Math.max(0, (yc - r0) | 0); y <= Math.min(H - 1, yc + r0); y++) { const q = (y - yc) / wd, v = Math.exp(-q * q), sh = Math.exp(-(Math.abs(q) - 1.8) * (Math.abs(q) - 1.8) * 1.4), i = y * W + x; h[i] += c[1] * a * (0.35 * sh - v); L[i] += c[2] * a * (0.5 * sh - v); ro[i] += 0.05 * a * v; } } } }); }
-const STRAPS = {
-  consulting: { name: 'Navy suede', base: 0x16213d, back: 0xffffff, rest: rad(-55), rests: [rad(-62), rad(-50)], droop: 0.3, k: 110, c: 15, th: [3.4, 2.2], w: [19.7, 16], len: true, nap: true, sheen: 1, sheenR: 0.55, edgeRo: 0.82,
-    maps: (i) => suedeMaps({ H: Math.ceil(CALF.L[i] * SPX), holes: i ? CALF.holes : null, cross: i ? null : [CALF.L[0] - 4.6], ang: 0.5, base: 204, brush: 0.15, mottle: 0.1, fib: 0.27, nh: 0.016, press: 0.2, edge: 0.2, lug: 0.16, thread: '#e4e4e4', shade: 0.9, creases: [[3.4, 0.03, 0.55, 0.05], [8.7, 0.015, 0.6, 0.03]].concat(i ? [[58.2, 0.03, 0.9, 0.07], [64.6, 0.025, 0.8, 0.05]] : []) }) },
-  engineering: { name: 'Steel bracelet', links: true, dz: 1.3, rest: rad(0), droop: 1.0, k: 182, c: 4.9 },
-  quant: { name: 'Grey sailcloth', base: 0x54585e, back: 0x4b4c50, rest: rad(-45), rests: [rad(-58), rad(-46)], len: true, droop: 0.4, k: 110, c: 14, th: [3.8, 2.4], w: [19.7, 17], sheen: 0.35, sheenC: 0xaab0b8,
-    maps: (i) => sailMaps({ H: Math.ceil(CALF.L[i] * SPX), holes: i ? CALF.holes : null, base: [102, 106, 112], thread: '#b4b7bc', creases: [[3.4, 0.03, 0.4, 0.05], [8.8, 0.02, 0.45, 0.04]] }) },
-  upcycle: { name: 'Recycled bottle webbing', base: 0x1f5482, back: 0x2c3036, rest: rad(-48), rests: [rad(-60), rad(-48)], len: true, droop: 0.45, k: 105, c: 14, th: [3.0, 2.0], w: [19.7, 16], sheen: 0.4, sheenC: 0xd0dae6,
-    maps: (i) => petMaps({ H: Math.ceil(CALF.L[i] * SPX), holes: i ? CALF.holes : null, thread: '#dfe4e8', creases: [[3.4, 0.03, 0.4, 0.05]] }) },
-  banking: { name: 'Brown cowhide', base: 0x5f3319, back: 0xffffff, rest: rad(-75), rests: [rad(-70), rad(-56)], len: true, droop: 0.42, k: 100, c: 16, th: [3.4, 2.0], w: [19.7, 16],
-    maps: (i) => leatherMaps({ H: Math.ceil(CALF.L[i] * SPX), holes: i ? CALF.holes : null, cross: i ? null : [CALF.L[0] - 4.6], sd: 23, cell: 9, gw: 0.3, gh: 0.02, gcol: 0.04, pore: 0.16, foll: [0.7, 1], crown: 0.3, growth: i ? [[17, 0.022, 0.09], [34.5, 0.018, 0.08], [88, 0.018, 0.07]] : [[19.5, 0.022, 0.09], [47, 0.018, 0.08]], base: [112, 62, 33], hi: [158, 99, 56], wear: 0.9, mottle: 0.2, edge: 0.34, lug: 0.2, ro: 0.62, shine: 0.2, thread: '#d2c19c', shade: 1, scratches: 9, tone: '214,160,110', creases: [[3.2, 0.07, 0.34, 0.1], [4.6, 0.05, 0.3, 0.08], [7.9, 0.035, 0.3, 0.06], [9.6, 0.045, 0.4, 0.07], [12.4, 0.03, 0.4, 0.05], [24, 0.03, 0.45, 0.05], [27.5, 0.025, 0.4, 0.04]] }) },
-  writing: { name: 'Striped nylon', base: 0x16233f, rest: rad(-10), droop: 0.85, k: 290, c: 34, under: true, sn: [26, 44], dz: 0.85, dy: 0.95, th: [1.3, 1.3], w: [19.7, 19.7], sheen: 0.3, sheenC: 0x9fb0d0, maps: natoMaps }
-};
 /* the cross-section, as [across, height]: a padded strap is domed between its seams and thin at its edges, webbing is flat with a rolled selvedge. Faces are one smooth sheet; groups are face, lining, edges (with the cut ends) */
 function ribbonGeo(center, width, thick, sy = 1, into, flat) {
   if (into && mobileViewport.matches && !ribbonNeedsUpdate(into, center, width, thick, sy, flat)) return into;
@@ -1581,7 +1504,6 @@ const along = (c, s) => { const n = c.length, sa = (j) => Math.atan2(c[j][1] - c
       return { y: lerp(a[0], b[0], t), z: lerp(a[1], b[1], t), ang }; } d += l; } };
 /* ----- the calf strap is a real two-piece strap: a buckle half of about 72 mm and a hole half of 105 mm. In its box it is buckled round a soft wedge pillow.
    The pillow's cross-section (y toward twelve, z up, its top plane at z = 0) is the hull of a back bolster of radius 18 and a front nose of radius 8.5, both touching the top plane ----- */
-const CALF = { L: [80, 105], n: [80, 105], hole: 60.5, holes: [41, 47.5, 54, 60.5, 67, 73.5, 80], zt0: -4.3, hc: 34, uc: 1.6, tau0: 0, t70: 0.4 };
 const ubk = { on: false, u: -9, lift: 0, free: false, hold: false, fa: 0, tang: 0, rel: 0, relV: 0 };
 const PAXY = -36 / 37.2324, PAXZ = 9.5 / 37.2324, PCB = 9.5 / 37.2324, PCA = Math.sqrt(1 - PCB * PCB);
 function pilSD(y, z) { const dx = y - 18, dz = z + 18, py = dx * PAXY + dz * PAXZ, px = Math.abs(dx * PAXZ - dz * PAXY), k = -PCB * px + PCA * py; if (k < 0) return Math.hypot(px, py) - 18; if (k > PCA * 37.2324) return Math.hypot(px, py - 37.2324) - 8.5; return px * PCA + py * PCB - 18; }
@@ -1669,10 +1591,14 @@ function cBuckle(dt, c, box, sim) { const n = CALF.n[0], tip = c[n], ta = Math.a
   /* a keeper with the tail through it stands open; empty, the loop relaxes flatter against its own strap */
   const full = box ? 1 - sSmooth((ubk.u - 0.05) / 0.3) : 0; gBuckle.position.set(0, tip[0], tip[1]); cKeep.forEach((K) => { const o = along(c, K.s); K.m.position.set(0, o.y - Math.sin(o.ang) * K.b0, o.z + Math.cos(o.ang) * K.b0); K.m.rotation.x = o.ang; K.m.scale.z = lerp(0.6, 1, full); }); }
 /* bracelet: three-row links with satin tops brushed along the bracelet and polished flanks, each link rounded over at its ends, and a solid end link cut to the curve of the case */
-const mLinkB = M('strap', Object.assign({}, brushP, { roughness: 0.9 })), mLinkP = M('strap', { color: STEEL, metalness: 0.9, roughness: 0.3, roughnessMap: scuffTex, envMapIntensity: 1.25 });   // polished flanks: a touch of diffuse so they never read as black holes against the dark backdrop
+const mLinkB = M('strap', Object.assign({}, brushP, { roughness: 0.72, envMapIntensity: 1.04 })), mLinkP = M('strap', { color: STEEL, metalness: 0.9, roughness: 0.24, roughnessMap: scuffTex, envMapIntensity: 1.25 });   // polished flanks: a touch of diffuse so they never read as black holes against the dark backdrop
 mLinkB.normalScale.set(0.24, 0.24);
 const mBar = M('strap', { color: 0xd9dcdf, metalness: 1, roughness: 0.22 });
-const barGeo = new THREE.CylinderGeometry(0.42, 0.42, 20.7, 16).rotateZ(Math.PI / 2), tipGeo = new THREE.CylinderGeometry(0.36, 0.36, 26.12, 12).rotateZ(Math.PI / 2);   // the spring bar, and its pivots showing in the drilled lugs
+// The 19.7 mm strap sits in a 20 mm gap. Keep the barrel inside the
+// narrowest end link. Only the smaller pivots extend into the two lug holes.
+const barrelWidth = 19.5, lugGap = 20, pivotDepth = 0.8;
+const barGeo = new THREE.CylinderGeometry(0.42, 0.42, barrelWidth, 16).rotateZ(Math.PI / 2);
+const tipGeo = new THREE.CylinderGeometry(0.36, 0.36, lugGap + 2 * pivotDepth, 12).rotateZ(Math.PI / 2);
 /* a link is its side profile (rounded over the top at both ends, so the joints read as grooves) pushed across the bracelet; the lids of that extrusion are the polished flanks */
 const mkLink = (w) => { const bev = 0.12, a = 2.12 - bev, b = 1.5 - bev, rt = 0.62, rb = 0.4, s = new THREE.Shape(); s.moveTo(-a + rb, -b); s.lineTo(a - rb, -b); s.quadraticCurveTo(a, -b, a, -b + rb); s.lineTo(a, b - rt); s.quadraticCurveTo(a, b, a - rt, b); s.lineTo(-a + rt, b); s.quadraticCurveTo(-a, b, -a, b - rt); s.lineTo(-a, -b + rb); s.quadraticCurveTo(-a, -b, -a + rb, -b);
   const g = new THREE.ExtrudeGeometry(s, { depth: w - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 1, curveSegments: 5 }); g.translate(0, 0, -(w - 2 * bev) / 2); g.applyMatrix4(xBasis); return g; };
@@ -1684,7 +1610,7 @@ const steel2 = (geo, mats, parent) => { const m = new THREE.Mesh(geo, mats); m.c
 /* ----- the bracelet, whole: an end link and rows of three piece links on each side, and between them a compact folding clasp, a short cover with a flip lock and two thin blades that fold away inside it.
    It is one chain of pins from the end link at twelve to the end link at six: end link, the twelve side's rows, blade 2, the middle hinge, blade 1, the cover, the six side's rows, end link.
    Closed round the wrist the two blades lie folded under the cover; opened they straighten out, and the bracelet becomes a strip. Every way it can lie is the same pins with the joints turned ----- */
-const BRC = { p: 4.4, e: 1.2, nA: 12, nB: 12, Lc: 20.5, Lb: 17, lap: 0.15, up: 0, dn: 0, bd: 0.35, ov: 0.2 };   // link pitch, end link pin, rows each side, cover and blade lengths; how far the cover's end laps over the last row, and how far the two sit proud of and under the line of the links
+const BRC = { p: 4.4, e: 1.2, nA: 12, nB: 12, Lc: 20.5, Lb: 17, lap: 0.15, up: 0.45, dn: 0, bd: 1.25, ov: 0.2 };   // link pitch, end link pin, rows each side, cover and blade lengths; how far the cover's end laps over the last row, and how far the two sit proud of and under the line of the links
 BRC.m = BRC.nA + 2; BRC.S = BRC.nA + BRC.nB + 5;   // the middle hinge's pin, and the number of pieces between pins
 const brWrap = (x) => x - TAU * Math.round(x / TAU);
 /* closed on the wrist: the pins on an oval that leaves each lug in the end link's own line and wraps the wrist; the oval is sized until the six side's end link lands exactly on its lug */
@@ -1719,37 +1645,42 @@ const brSeatP = (lift, Q) => { Q = brCopy(BCL.UP, Q); Q.r[1] -= lift; return Q; 
 /* between two poses: every joint turns with t (in the air the clasp stays open, so nothing of it keeps its own time), and the flip lock with it */
 function brMix(A, B, t, on, Q) { Q.r[0] = lerp(A.r[0], B.r[0], t); Q.r[1] = lerp(A.r[1], B.r[1], t); Q.a = A.a + brWrap(B.a - A.a) * t; Q.fl = lerp(A.fl, B.fl, t);
   for (let j = 1; j < BRC.S; j++) Q.ph[j] = lerp(A.ph[j], B.ph[j], t); return Q; }
-/* ----- putting the bracelet on, as these clasps really go on: it arrives open and its two end links are seated on their spring bars first, the two halves hanging under the case in a U,
-   joined at the bottom by the open folding arm (two thin blades hinged at an elbow), the elbow standing in toward the wrist. The halves swing round under the case; the cover, on the
-   long side, is still standing open, hinged up off the wrist, so the arm is a V pointing inward. Last, the cover is pressed down: the arm folds flat beneath it, the short side's end is
-   drawn up to the cover's end, and it snaps shut with a click. Off, it is the same backwards. cl runs 0 (seated, open) to 1 (shut). Each half turns about its own lug, every segment's
-   direction eased from the U to the shut loop; the arm is worked out each frame from where the two halves and the cover have got to ----- */
+/* Both end links stay seated. The links curl a little ahead of the cover
+   during a single stroke. Leave clearance for the folded blades between
+   the wrist and cover so their hinge never has to reverse sides. */
 const brBuf = (n) => { const b = []; for (let i = 0; i < n; i++) b.push([0, 0]); return b; };   // a chain of n pins, all at the origin
-const BCL = { cl: 1, clTo: 1, fl: 1, gap: 0, in: 0, lift0: 0, out: 1, U12: [], W12: [], U6: [], W6: [], side: 1, UP: null, c: null };
+const BCL = { cl: 1, clTo: 1, fl: 1, gap: 0, in: 0, U12: [], W12: [], U6: [], W6: [], side: 1, UP: null, c: null };
 { const S = BRC.S, m = BRC.m, P = BRSH.pts, L = BRSH.L, unwrap = (arr) => { for (let k = 1; k < arr.length; k++) arr[k] = arr[k - 1] + brWrap(arr[k] - arr[k - 1]); return arr; };
   BCL.W12 = unwrap([...Array(m - 1).keys()].map((j) => brAng(P, j)));   /* segments 0 to m - 2, from the twelve lug out */
   BCL.W6 = unwrap([...Array(S - m - 1).keys()].map((k) => brAng(P, S - 1 - k)));   /* segments S - 1 down to m + 1, from the six lug out */
   const A = P[m - 1], B = P[m + 1], K = P[m]; BCL.side = Math.sign((B[0] - A[0]) * (K[1] - A[1]) - (B[1] - A[1]) * (K[0] - A[0])) || 1;
   const lay = (al) => { const h12 = -Math.PI / 2 - al, h6 = Math.PI / 2 + al; let s = 0; BCL.U12 = BCL.W12.map((w, j) => { const e = sSmooth(s / 14); s += L[j]; return lerp(w, w + brWrap(h12 - w), e); });
     s = 0; BCL.U6 = BCL.W6.map((w, k) => { const e = sSmooth(s / 14); s += L[S - 1 - k]; return lerp(w, w + brWrap(h6 - w), e); }); };
-  { const a = brAng(P, m + 1), Q = P[m + 2], r = (dl) => Math.hypot(Q[0] - L[m + 1] * Math.cos(a + dl), Q[1] - L[m + 1] * Math.sin(a + dl) - BRSH.zc); BCL.out = r(0.2) > r(-0.2) ? 1 : -1; BCL.lift0 = 0.8; }   /* which way the cover swings to stand open, away from the wrist, and how far (radians) */
   const reach = L[m - 1] + L[m], c = brBuf(S + 1); let lo = 0, hi = 1.1;
   for (let it = 0; it < 40; it++) { const md = (lo + hi) / 2; lay(md); BCL.cl = 0; brClose(0, 0, c); const d = Math.hypot(c[m + 1][0] - c[m - 1][0], c[m + 1][1] - c[m - 1][1]); if (d > 0.76 * reach) lo = md; else hi = md; }
   lay(hi); BCL.U = brClose(0, 0, brBuf(S + 1)); BCL.UP = brPose(BCL.U, 0); BCL.c = brBuf(S + 1); BCL.cl = 1; }
 /* the bracelet at cl, lowered by lift; returns its pins */
-function brClose(cl, lift, out) { const S = BRC.S, m = BRC.m, P = BRSH.pts, L = BRSH.L, e = sSmooth(cl / 0.62), cv = BCL.lift0 * sSmooth((cl - 0.25) / 0.3) * (1 - sSmooth((cl - 0.62) / 0.36)) * BCL.out;   /* the halves are round the wrist by 0.62; the cover, held open till then, comes down last */
-  out[0][0] = P[0][0]; out[0][1] = P[0][1]; for (let j = 0; j < m - 1; j++) { const a = lerp(BCL.U12[j], BCL.W12[j], e); out[j + 1][0] = out[j][0] + L[j] * Math.cos(a); out[j + 1][1] = out[j][1] + L[j] * Math.sin(a); }
-  out[S][0] = P[S][0]; out[S][1] = P[S][1]; for (let k = 0; k < S - m - 1; k++) { const j = S - 1 - k, a = lerp(BCL.U6[k], BCL.W6[k], e) + (j === m + 1 ? cv : 0); out[j][0] = out[j + 1][0] - L[j] * Math.cos(a); out[j][1] = out[j + 1][1] - L[j] * Math.sin(a); }
-  /* the blades: from the twelve half's last pin (A) to the hinge under the cover's end (B), blade 2 then blade 1. Of the two ways the elbow between them could bend, it always takes the
-     one toward the inside of the loop, the wrist's side, as a folding clasp's arm does: it stands in toward the wrist while the clasp is open and is folded flat under the cover as
-     the cover is pressed down. BCL.in records how far inside the line from A to B it stands (never negative) */
-  const A = out[m - 1], B = out[m + 1], a = L[m - 1], b = L[m], dx = B[0] - A[0], dy = B[1] - A[1], d = Math.max(1e-6, Math.hypot(dx, dy)), ca = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), ph = Math.acos(ca), t0 = Math.atan2(dy, dx);
-  /* inside means under the cover: of the two, the elbow that lies nearer the cover's far end (it is tucked beneath the cover when shut, and stands in on the wrist's side of it when open) */
-  const C2 = out[m + 2], e1 = Math.hypot(A[0] + a * Math.cos(t0 + ph) - C2[0], A[1] + a * Math.sin(t0 + ph) - C2[1]), e2 = Math.hypot(A[0] + a * Math.cos(t0 - ph) - C2[0], A[1] + a * Math.sin(t0 - ph) - C2[1]), ux0 = C2[0] - B[0], uy0 = C2[1] - B[1], sc0 = Math.sign(ux0 * (BRSH.zc - B[1]) - uy0 * (-B[0])) || 1, sideOf = (g) => (ux0 * (A[1] + a * Math.sin(t0 + g) - B[1]) - uy0 * (A[0] + a * Math.cos(t0 + g) - B[0])) * sc0;
-  let sd = e1 <= e2 ? 1 : -1; if (sideOf(ph * sd) < 0 && sideOf(-ph * sd) > sideOf(ph * sd)) sd = -sd;   /* and never on the outside of the cover: if the nearer one would be, the other is taken */
-  const th = t0 + ph * sd;
-  out[m][0] = A[0] + a * Math.cos(th); out[m][1] = A[1] + a * Math.sin(th); { const ux = C2[0] - B[0], uy = C2[1] - B[1], ul = Math.hypot(ux, uy) || 1, side = (q) => (ux * (q[1] - B[1]) - uy * (q[0] - B[0])) / ul, mid = [-B[0], BRSH.zc - B[1]], sc = Math.sign(ux * mid[1] - uy * mid[0]) || 1; BCL.in = side(out[m]) * sc; }   /* how far the elbow stands on the wrist's side of the cover (a test aid; never meaningfully negative) */ BCL.gap = Math.abs(Math.hypot(B[0] - out[m][0], B[1] - out[m][1]) - b);
-  BCL.fl = sSmooth((cl - 0.82) / 0.16); if (lift) for (let j = 0; j <= S; j++) out[j][1] -= lift; return out; }
+function brClose(cl, lift, out) {
+  const S = BRC.S, m = BRC.m, P = BRSH.pts, L = BRSH.L;
+  // Keep angular velocity continuous. The rows ease into the wrist while
+  // the cover is still moving, without a separate press at the end.
+  const stroke = sSmooth(cl), curl = stroke * (2 - stroke);
+  out[0][0] = P[0][0]; out[0][1] = P[0][1]; for (let j = 0; j < m - 1; j++) { const a = lerp(BCL.U12[j], BCL.W12[j], curl); out[j + 1][0] = out[j][0] + L[j] * Math.cos(a); out[j + 1][1] = out[j][1] + L[j] * Math.sin(a); }
+  out[S][0] = P[S][0]; out[S][1] = P[S][1]; for (let k = 0; k < S - m - 1; k++) { const j = S - 1 - k, a = lerp(BCL.U6[k], BCL.W6[k], j === m + 1 ? stroke : curl); out[j][0] = out[j + 1][0] - L[j] * Math.cos(a); out[j][1] = out[j + 1][1] - L[j] * Math.sin(a); }
+  // Intersect the circles swept by the two rigid blades. The closed pose
+  // determines the folding direction for the entire travel, in either direction.
+  const A = out[m - 1], B = out[m + 1], K = out[m], C = out[m + 2];
+  const a = L[m - 1], b = L[m], dx = B[0] - A[0], dy = B[1] - A[1];
+  const d = Math.max(1e-6, Math.hypot(dx, dy));
+  const along = (a*a + d*d - b*b) / (2*d);
+  const across = BCL.side * Math.sqrt(Math.max(0, a*a - along*along));
+  K[0] = A[0] + (along*dx - across*dy) / d;
+  K[1] = A[1] + (along*dy + across*dx) / d;
+  const ux = C[0] - B[0], uy = C[1] - B[1];
+  const inward = Math.sign(ux * (BRSH.zc - B[1]) + uy * B[0]);
+  BCL.in = inward * (ux * (K[1] - B[1]) - uy * (K[0] - B[0])) / L[m + 1];
+  BCL.gap = Math.abs(Math.hypot(B[0] - K[0], B[1] - K[1]) - b);
+  BCL.fl = stroke; if (lift) for (let j = 0; j <= S; j++) out[j][1] -= lift; return out; }
 /* a clasp plate: w wide, t thick, L between its pins, bowed by sag toward its outer face (local z) to follow the wrist. Brushed faces, polished edges and ends */
 function brPlate(w, L, t, sag, r) { const sec = []; [[1, 1], [-1, 1], [-1, -1], [1, -1]].forEach(([sx, sz], q) => { for (let k = 0; k <= 3; k++) { const f = (q + k / 3) * Math.PI / 2; sec.push([sx * (w / 2 - r) + r * Math.cos(f), sz * (t / 2 - r) + r * Math.sin(f)]); } });
   const ns = sec.length, ny = 16, pos = [], uv = [], iF = [], iE = [], bow = (y) => sag * (1 - 4 * y * y / (L * L)), flat = (k) => Math.abs(Math.abs(sec[k][1]) - t / 2) < 1e-4;
@@ -1760,7 +1691,7 @@ function brPlate(w, L, t, sag, r) { const sec = []; [[1, 1], [-1, 1], [-1, -1], 
 /* seen from the back, whatever of the bracelet lies between the eye and the caseback thins to a faint steel outline, so the back reads through it. A piece that may cover the back wears a twin of its
    material that works this out pixel by pixel: the line of sight through the pixel, carried on to the plane of the caseback, lands inside it or not. Everything else stays solid */
 const GHU = { uGhM: { value: new THREE.Matrix4() }, uGhC: { value: new THREE.Vector3() }, uGhP: { value: new THREE.Vector4(0, ZBACK, 20.5, 3.5) } };   // world to the strap frame; the eye in that frame; [on, the back's plane, its radius, the soft edge]
-const mLinkBG = M('strap', Object.assign({}, brushP, { roughness: 0.9, transparent: true, depthWrite: false })), mLinkPG = M('strap', { color: STEEL, metalness: 0.9, roughness: 0.3, roughnessMap: scuffTex, envMapIntensity: 1.25, transparent: true, depthWrite: false });
+const mLinkBG = M('strap', Object.assign({}, brushP, { roughness: 0.72, envMapIntensity: 1.04, transparent: true, depthWrite: false })), mLinkPG = M('strap', { color: STEEL, metalness: 0.9, roughness: 0.24, roughnessMap: scuffTex, envMapIntensity: 1.25, transparent: true, depthWrite: false });
 mLinkBG.normalScale.set(0.24, 0.24);
 const ghostPatch = (m) => { m.customProgramCacheKey = () => 'brGhost'; m.onBeforeCompile = (s) => { Object.assign(s.uniforms, GHU);
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 uGhM; varying vec3 vGhP;').replace('#include <project_vertex>', '#include <project_vertex>\nvGhP = (uGhM * modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -1777,33 +1708,93 @@ const GHT = new Map([[mLinkB, mLinkBG], [mLinkP, mLinkPG], [mNatoSt, mNatoStG], 
 const edgeTint = tex(4, (g, S) => { g.fillStyle = '#b6b6b6'; g.fillRect(0, 0, S, S); });   // edge paint: the strap's own colour, a good deal darker
 /* the bloom on a napped leather is its own dye, lifted and a little washed out: fibres standing on end scatter light back at grazing angles */
 const napSheen = (out, c) => { const m = Math.max(c.r, c.g, c.b, 0.02), k = 0.75 / m; out.setRGB(lerp(c.r * k, 0.75, 0.35), lerp(c.g * k, 0.75, 0.35), lerp(c.b * k, 0.75, 0.35)); };
-let liningTex = null; const sFlip = (t) => { const c = t.clone(); c.repeat.x = -1; c.offset.x = 1; c.needsUpdate = true; return c; };
-/* baking a strap's surface takes a moment, so a strap is dressed when it is first shown; the rest are done in idle time after the page is up */
-/* a strap's textures are baked by dressG, a generator, and put on all at once at the end. dress() bakes in one go (finishing the background job if it is the same strap);
-   dressPump() bakes in the background a few milliseconds per frame, so the straps not yet seen are ready without ever stalling a frame */
-const bgD = { st: null, g: null, max: 0 };
-function* dressG(st) {
-  if (st.len) { const F = [], B = [];
-    for (let i = 0; i < st.mats.length; i++) { F.push(yield* st.maps(i)); yield; }
-    for (let i = 0; i < st.backs.length; i++) { const t = yield* liningMaps(Math.ceil(CALF.L[i] * SPX), i ? CALF.holes : null, i ? null : [CALF.L[0] - 4.6]); if (i) [t.map, t.normalMap].forEach((x) => { x.repeat.x = -1; x.offset.x = 1; }); B.push(t); yield; }
-    if (st.dressed) return; st.dressed = true;
-    st.mats.forEach((m, i) => { Object.assign(m, F[i]); if (st.nap) m.sheenColorMap = m.map; m.needsUpdate = true; });   /* the bloom follows the colour map, so it is lost in the holes and thins where the nap is pressed down */
-    st.backs.forEach((m, i) => { m.map = B[i].map; m.normalMap = B[i].normalMap; m.needsUpdate = true; }); return; }
-  const f = yield* st.maps(), lt = st.back ? liningTex || (yield* liningMaps()) : null; if (st.dressed) return; st.dressed = true;
-  Object.assign(st.mat, f); st.mat.needsUpdate = true;
-  if (lt) { liningTex = lt; [st.matBack, st.matBackM].forEach((m, i) => { m.map = i ? sFlip(liningTex.map) : liningTex.map; m.normalMap = i ? sFlip(liningTex.normalMap) : liningTex.normalMap; m.needsUpdate = true; }); } }
+// One full-resolution job at a time. Changing straps only changes the queue.
+const bgD = { st: null, priority: null, worker: null, failed: false, g: null, max: 0 };
+let sharedLining = null;
+function applySurface(st, { fronts, backs }) {
+  if (st.dressed) {
+    // A viewport change can complete a mobile texture request first.
+    for (const group of [...fronts, ...backs]) for (const image of Object.values(group)) image.close?.();
+    return;
+  }
+  function textures(group, mirror = false) {
+    const maps = {};
+    for (const [name, image] of Object.entries(group)) {
+      const t = new THREE.CanvasTexture(image);
+      t.colorSpace = name === 'map' ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.flipY = false;
+      t.anisotropy = 8;
+      t.wrapT = st.under ? THREE.RepeatWrapping : THREE.ClampToEdgeWrapping;
+      t.repeat.set(mirror ? -1 : 1, image.width / image.height);
+      if (mirror) t.offset.x = 1;
+      maps[name] = t;
+    }
+    return maps;
+  }
+  if (backs.length) sharedLining = backs.map((group, i) => textures(group, i === 1));
+  fronts.forEach((group, i) => {
+    const mat = st.len ? st.mats[i] : st.mat;
+    Object.assign(mat, textures(group));
+    if (st.nap) mat.sheenColorMap = mat.map;
+    mat.needsUpdate = true;
+    if (st.len) Object.assign(st.backs[i], sharedLining[i], { needsUpdate: true });
+  });
+  st.dressed = true;
+}
+function startSurfaceWorker() {
+  if (bgD.failed || !window.Worker || !window.OffscreenCanvas || location.protocol === 'file:') return;
+  try {
+    const worker = new Worker('./src/strap-worker.mjs?v=38', { type: 'module' });
+    worker.onmessage = ({ data }) => {
+      applySurface(bgD.st, data);
+      bgD.st = null;
+    };
+    worker.onerror = worker.onmessageerror = () => {
+      worker.terminate();
+      bgD.failed = true;
+      bgD.worker = bgD.st = null;
+    };
+    bgD.worker = worker;
+  } catch { bgD.failed = true; }
+}
 function dress(st) { if (st.dressed || !st.maps) return;
-  if (mobileViewport.matches) {
+  if (!RAIL || mobileViewport.matches) {
     const key = Object.keys(STRAPS).find(k => STRAPS[k] === st);
     if (!bakedStraps.apply(key, st)) bakedStraps.prepare(key).then(ready => { if (ready) { bakedStraps.apply(key, st); document.dispatchEvent(new Event('watch-surface-ready')); } }).catch(() => {});
     return; // No synchronous per-pixel leather baking on a phone.
   }
-  if (bgD.st === st) { const g = bgD.g; bgD.st = bgD.g = null; runG(g); } else runG(dressG(st)); }
-function dressPump(ms) { if (mobileViewport.matches || ms <= 0) return;
-  if (!bgD.st) { const R = RSV.find((q) => q.st.maps && !q.st.dressed), st = R ? R.st : Object.values(STRAPS).find((q) => q.maps && !q.dressed); if (!st) return; bgD.st = st; bgD.g = dressG(st); }   // the straps on the rail first, in the order they hang
-  const t0 = performance.now(); let r;
-  do { const t1 = performance.now(); r = bgD.g.next(); bgD.max = Math.max(bgD.max, performance.now() - t1); } while (!r.done && performance.now() - t0 < ms);
-  if (r.done) bgD.st = bgD.g = null; }
+  bgD.priority = st;
+}
+function dressPump(ms) {
+  if (!RAIL || mobileViewport.matches || ms <= 0) return;
+  if (!bgD.st) {
+    const st = bgD.priority && !bgD.priority.dressed ? bgD.priority :
+      RSV.find(q => q.st.maps && !q.st.dressed && (q.st !== STRAPS.upcycle || upGone))?.st;
+    if (!st) {
+      bgD.worker?.terminate();
+      bgD.worker = null;
+      return;
+    }
+    bgD.st = st;
+    if (!bgD.worker) startSurfaceWorker();
+    if (bgD.worker) {
+      const key = Object.keys(STRAPS).find(k => STRAPS[k] === st);
+      bgD.worker.postMessage({ key, lengths: CALF.L, includeLining: !sharedLining });
+    } else bgD.g = bakeStrap(st, !sharedLining);
+  }
+  if (bgD.worker) return;
+  const t0 = performance.now();
+  let r;
+  do {
+    const t1 = performance.now();
+    r = bgD.g.next();
+    bgD.max = Math.max(bgD.max, performance.now() - t1);
+  } while (!r.done && performance.now() - t0 < ms);
+  if (r.done) {
+    applySurface(bgD.st, r.value);
+    bgD.st = bgD.g = null;
+  }
+}
 function makeStrap(st, sy) {
   const g = new THREE.Group(); gStrap.add(g); const bar = add(g, barGeo, mBar), tips = add(g, tipGeo, mBar);
   const seat = (lift) => { bar.position.set(0, sy * (LH[0] + HEAD[0] * lift), LH[1] + HEAD[1] * lift); tips.position.copy(bar.position); tips.visible = lift < 0.05; };
@@ -1900,10 +1891,9 @@ function braceTick(dt) { const o = STRAPS.engineering.objs[0], U = GHU.uGhP.valu
   const mesh = sn.natoMesh; if (backN !== !!sn.gOn) { sn.gOn = backN; mesh.material = backN ? [sn.matG[0], sn.matG[0], sn.matG[1]] : [sn.mat, sn.mat, sn.matEnd]; sn.hw.fold.material = backN ? sn.matG[1] : sn.matEnd; }
   if (backN) sn.matG.forEach((g) => { const x = g.userData.src; g.opacity = LAY.strap.o; g.depthWrite = true; if (g.map !== x.map) { g.map = x.map; g.normalMap = x.normalMap; g.roughnessMap = x.roughnessMap; g.needsUpdate = true; } g.color.copy(x.color); }); }
 seed = 77;   // leave the shared random sequence where the dial expects it
-// A slow texture connection must not hold the watch behind the loader.
-// dress() applies the shared request asynchronously when it arrives.
-await Promise.race([firstStrapMaps, new Promise(resolve => setTimeout(resolve, 800))]);
-dress(STRAPS.consulting);   // the rest are baked in the background by dressPump, a slice per frame
+// Use the base leather immediately. Phones share the in-flight request above.
+// Desktop fills in the original full-resolution leather after first paint.
+dress(STRAPS.consulting);
 let pendTint = null, tintHold = false, strapNow = 'consulting', strapNext = null, swapT = -1, swapHold = false; STRAPS[strapNow].objs.forEach((o) => { o.obj.visible = true; });
 /* the leather takes a new colour only when the strap tool has it off the watch: a dial that brings its own leather asks for it here, and the swap fits it */
 function tintNow() { if (pendTint == null) return; const sc = STRAPS.consulting; sc.mat.color.setHex(pendTint); sc.matEnd.color.setHex(pendTint); pendTint = null; }
@@ -1917,7 +1907,9 @@ let upGone = false;
 const FALL = [], fBox = new THREE.Box3(), fB2 = new THREE.Box3(), fC = new THREE.Vector3(); let fallHold = false;
 function strapFall(objs, push) { objs.forEach((o, i) => { if (!o.visible || !o.parent) return; o.updateWorldMatrix(true, true); fBox.makeEmpty();
     o.traverseVisible((m) => { if (m.isMesh && !(m.material.opacity === 0)) { m.geometry.computeBoundingBox(); fBox.union(fB2.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)); } }); if (fBox.isEmpty()) return; fBox.getCenter(fC);   /* it turns about the middle of what can be seen of it */
-    const ud = []; o.traverse((x) => { if (x.userData.qr) { ud.push([x, x.userData]); x.userData = {}; } }); const pv = new THREE.Group(), c = o.clone(true); ud.forEach(([x, u]) => { x.userData = u; }); scene.add(pv);   /* the release levers' hit spheres point back at themselves: left out of the copy */ pv.position.copy(fC); pv.add(c); o.matrixWorld.decompose(c.position, c.quaternion, c.scale); c.position.sub(fC); pv.userData.railFly = true; o.visible = false;
+    const ud = []; o.traverse((x) => { if (x.userData.qr) { ud.push([x, x.userData]); x.userData = {}; } }); const pv = new THREE.Group(), c = o.clone(true);
+    c.traverse(mesh => { if (mesh.geometry === tipGeo) mesh.visible = false; });
+    ud.forEach(([x, u]) => { x.userData = u; }); scene.add(pv);   /* the release levers' hit spheres point back at themselves: left out of the copy */ pv.position.copy(fC); pv.add(c); o.matrixWorld.decompose(c.position, c.quaternion, c.scale); c.position.sub(fC); pv.userData.railFly = true; o.visible = false;
     if (reduce) { scene.remove(pv); return; }
     FALL.push({ pv, t: 0, p0: fC.clone(), v: [(i ? -0.05 : 0.05) + (push || 0) * 0.3, 0.12 + (push || 0) * 0.05, (push || 0) * 0.3], ax: new THREE.Vector3(0.35 + 0.3 * i, 0.2, 1).normalize(), w: (i ? -1 : 1) * 1.9 }); }); }
 function fallTick(dt) { if (!FALL.length) return; const vh = 2 * camera.position.z * Math.tan(rad(camera.fov / 2));
@@ -1935,7 +1927,7 @@ function upReplace() { if (upGone) return; upGone = true; const sw = STRAPS.upcy
 /* everything that happens once the recycled dial is won: its swatch, the webbing in for the suede, the dial; a beat later the webbing goes on the watch (whatever the dial by then, if the suede was on it) */
 function upUnlocked(bt, animate) { WAYS.upcycle.dotCss = DIALS.upcycle.css(bt); WAYS.upcycle.name = 'Upcycled plastic, ' + bt.name.toLowerCase(); unlockUpcycle(animate); upReplace(); tintHold = true; pickWay('upcycle'); tintHold = false;
   setTimeout(() => { if (strapNow === 'consulting' || way === 'upcycle') pickStrap('consulting'); }, 1700); }
-function setStrap(k) { if (!RAIL && mobileViewport.matches) { swapT = -1; strapNext = null; showStrap(k); return; } if (RAIL && railSet(k)) return; if (k === strapNow && pendTint == null) { strapNext = null; return; } if (snap) { showStrap(k); return; } strapNext = k; if (swapT < 0) swapT = 0; }
+function setStrap(k) { if (!RAIL) { swapT = -1; strapNext = null; showStrap(k); return; } if (RAIL && railSet(k)) return; if (k === strapNow && pendTint == null) { strapNext = null; return; } if (snap) { showStrap(k); return; } strapNext = k; if (swapT < 0) swapT = 0; }
 const SIDES = [1, -1].map((sy) => ({ sy, turn: STRAPS.consulting.rests[sy > 0 ? 0 : 1], v: 0, wob: 0, wv: 0, c: null }));
 /* quick release: every leather and sailcloth half hangs on a spring bar with a little lever that shows through a slot in the lining by the lug. Flick it and that half drops off the watch; a moment later it is clicked back on.
    Built the way the real ones are: a narrow window, 1.1 by 4.5 mm with round ends (the size a 1 x 4.5 mm strap notching punch cuts), is let through the lining over the bar's tunnel. Its cut edge is painted and burnished, standing a hair proud,
@@ -2020,7 +2012,7 @@ function strapPhysics(dt, lift, extra) {
   if (RAIL && railBare()) { qrTick(dt); return; }   // between straps the watch wears nothing: the rail moves them
   const st = STRAPS[strapNow], n = 3, h = dt / n, cal = !!st.len, box = cal && ubk.on;
   if (st.links) { const o = st.objs[0], was = BCL.cl;   /* the bracelet shuts once both end links are on their bars, and opens before they come off */
-    if (!RAIL || snap) BCL.clTo = 1; else if (swapT < 0 || (rs.inK === 'engineering' && rs.arr >= 0 && swapT >= rs.arr + 0.4)) BCL.clTo = 1;
+    if (!RAIL || snap) BCL.clTo = 1; else if (swapT < 0 || (rs.inK === 'engineering' && rs.arr >= 0 && swapT >= rs.arr + 0.26)) BCL.clTo = 1;
     BCL.cl = BCL.hold != null ? BCL.hold : snap || !RAIL ? BCL.clTo : BCL.cl + clamp(BCL.clTo - BCL.cl, -dt / 0.75, dt / 1.15);
     o.onW = true; o.update(brClose(BCL.cl, lift, BCL.c), lift); o.fl = BCL.fl; if (was < 0.985 && BCL.cl >= 0.985 && !snap && RAIL) ping({ f: 4300, q: 5, dur: 0.015, vol: 0.07, sharp: 6, ring: 6200, ringVol: 0.16, ringDur: 0.03 }); qrTick(dt); return; }   /* the bracelet is shut round the wrist: it keeps its shape, and drops away from the case as the bars are drawn */
   SIDES.forEach((S, i) => { const up = st.under && natoP < 0.999 && S.sy > 0, fl = up ? -1 : 1, gu = fl * S.sy * gv.y, gz = fl * gv.z, mag = Math.min(1, Math.hypot(gu, gz)); let dg = Math.atan2(gz, gu) - TH0; dg = ((dg + Math.PI) % TAU + TAU) % TAU - Math.PI; dg = clamp(dg, rad(-170), rad(up ? 130 : 36));
@@ -2073,9 +2065,9 @@ function kStitch(gC, gF, gR, a, b, o) { const w = 0.4 * SPX, dx = b[0] - a[0], d
   for (let k = 1; k < n; k++) { const cx = lerp(x0, x1, k / n), cy = lerp(y0, y1, k / n); gC.beginPath(); gC.moveTo(cx - tx, cy - ty); gC.lineTo(cx + tx, cy + ty); gC.stroke(); }
   line(gR, '#d4d4d4', w); }
 /* bake one keeper strip, P mm round: the face in the strap's own material, the edge paint wrapping over its rounded edges, the lapped joint and its row of stitches */
-function keepMaps(o, P) { const [FH, E0, EH, H] = KV(), W = Math.ceil(P * SPX), n = W * H, h = new Float32Array(n), mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+function* keepMaps(o, P) { const [FH, E0, EH, H] = KV(), W = Math.ceil(P * SPX), n = W * H, h = new Float32Array(n), mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
   const cC = mk(), gC = cC.getContext('2d'), iC = gC.createImageData(W, H), cR = mk(), gR = cR.getContext('2d'), iR = gR.createImageData(W, H), cF = mk(), gF = cF.getContext('2d', { willReadFrequently: true }), C = iC.data, R = iR.data, E = o.edge, K = o.kind;
-  const QW = (W >> 2) + 2, QH = (FH >> 2) + 2, A1 = new Float32Array(QW * QH), A2 = new Float32Array(QW * QH), AX = new Float32Array(QW * QH), AY = new Float32Array(QW * QH), ca = Math.cos(0.5), sa = Math.sin(0.5), T = K === 'leather' ? grainTile(9, 23) : null;
+  const QW = (W >> 2) + 2, QH = (FH >> 2) + 2, A1 = new Float32Array(QW * QH), A2 = new Float32Array(QW * QH), AX = new Float32Array(QW * QH), AY = new Float32Array(QW * QH), ca = Math.cos(0.5), sa = Math.sin(0.5), T = K === 'leather' ? yield* grainTileG(9, 23) : null;
   for (let qy = 0; qy < QH; qy++) for (let qx = 0; qx < QW; qx++) { const x = qx * 4, y = qy * 4, k = qy * QW + qx;   /* the slow terms on a quarter grid, as the strap bakes do */
     if (K === 'suede') { const wx = 46 * (sNoise(x / 120 + 5, y / 120) - 0.5), wy = 46 * (sNoise(x / 120 + 50, y / 120 + 20) - 0.5), u = (x + wx) * ca + (y + wy) * sa, v = (y + wy) * ca - (x + wx) * sa;
       A1[k] = 0.62 * sSmooth((sFbm(u / 250 + 3, v / 62 + 7, 2) - 0.36) / 0.28) + 0.26 * sSmooth((sFbm(u / 120 + 30, v / 30 + 11, 2) - 0.38) / 0.28) + 0.12 * sSmooth((sNoise(v / 240 + 9, u / 70 + 2) - 0.4) / 0.25); A2[k] = sFbm(x / 170 + 60, y / 170 + 3, 2); }
@@ -2083,7 +2075,7 @@ function keepMaps(o, P) { const [FH, E0, EH, H] = KV(), W = Math.ceil(P * SPX), 
     else A1[k] = K === 'sail' ? sFbm(x / 90, y / 90, 2) : sFbm(x / 110, y / 110, 2); }
   const bl = (A, x, y) => { const k = (y >> 2) * QW + (x >> 2), fx = (x & 3) / 4, fy = (y & 3) / 4; return lerp(lerp(A[k], A[k + 1], fx), lerp(A[k + QW], A[k + QW + 1], fx), fy); };
   const fold = W - 6 * SPX, PS = K === 'sail' ? W / 72 : W / 60;
-  for (let y = 0; y < FH; y++) { const vf = y / (FH - 1), eb = 1 - sSmooth((Math.min(vf, 1 - vf) - 0.035) / 0.035);   /* the edge paint wraps over the rounded edge onto the face */
+  for (let y = 0; y < FH; y++) { if (!(y % 4)) yield; const vf = y / (FH - 1), eb = 1 - sSmooth((Math.min(vf, 1 - vf) - 0.035) / 0.035);   /* the edge paint wraps over the rounded edge onto the face */
     for (let x = 0; x < W; x++) { const i = y * W + x, mic = sLat[(x * 3 + y * 1021) & 65535] - 0.5; let c0, c1, c2, hv, rv;
       if (K === 'suede') { const br = bl(A1, x, y), tn = bl(A2, x, y), u = x * ca + y * sa, v = y * ca - x * sa, lie = br + 0.7 * mic > 0.5, fib = (lie ? sNoise(u / 1.25 + 71, v / 4.4 + 29) : sNoise(u / 4.4 + 13, v / 1.25 + 4)) - 0.5, cl = (lie ? sNoise(u / 3.1 + 5, v / 11 + 40) : sNoise(u / 11 + 21, v / 3.1 + 90)) - 0.5, sk = sNoise(u / 90 + 8, v / 5.5 + 60) - 0.5;
         const L = 1 + 0.15 * (br - 0.5) + 0.1 * (tn - 0.5) + 0.27 * fib + 0.27 * 0.65 * cl + 0.045 * sk + 0.27 * 0.55 * mic; c0 = c1 = c2 = 204 * L; hv = 0.016 * (fib + 0.7 * cl + 0.4 * mic) + 0.006 * (br - 0.5); rv = 0.98 + 0.04 * mic; }
@@ -2098,78 +2090,91 @@ function keepMaps(o, P) { const [FH, E0, EH, H] = KV(), W = Math.ceil(P * SPX), 
       if (x > fold) hv += 0.1 * sSmooth((x - fold) / (2 * SPX)) * (K === 'sail' || K === 'pet' ? Math.sqrt(sSmooth((W - x) / (0.3 * SPX))) : 1);   /* the outer end lies over the inner one: skived to a thin step on leather, a soft turned-under fold on cloth */
       sPut(C, R, i, lerp(c0, E[0], eb), lerp(c1, E[1], eb), lerp(c2, E[2], eb), clamp(lerp(rv, o.eRo, eb), 0.2, 1)); h[i] = hv * (1 - eb); } }
   for (let y = FH; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, nn = sNoise(x / 9, y / 4) - 0.5, l = 1 + 0.06 * nn + 0.04 * (sLat[(x * 7 + y * 613) & 65535] - 0.5); sPut(C, R, i, E[0] * l, E[1] * l, E[2] * l, clamp(o.eRo + 0.08 * nn, 0.2, 1)); h[i] = 0.003 * nn; }   /* the edge paint: sanded flat, a little uneven */
-  gC.putImageData(iC, 0, 0); gR.putImageData(iR, 0, 0); gF.fillStyle = '#808080'; gF.fillRect(0, 0, W, H); [gC, gF, gR].forEach((g) => { g.lineCap = 'round'; });
+  yield; gC.putImageData(iC, 0, 0); gR.putImageData(iR, 0, 0); gF.fillStyle = '#808080'; gF.fillRect(0, 0, W, H); [gC, gF, gR].forEach((g) => { g.lineCap = 'round'; });
   const cloth = K === 'sail' || K === 'pet', ec = 'rgb(' + E.join(',') + ')';
   if (cloth) { const gr = gC.createLinearGradient(W - 0.3 * SPX, 0, W, 0); gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,.22)'); gC.fillStyle = gr; gC.fillRect(W - 0.3 * SPX, 0, 0.3 * SPX, FH); }
   else { gC.fillStyle = ec; gC.fillRect(W - 0.11 * SPX, 0, 0.11 * SPX, FH); gR.fillStyle = '#' + Math.round(o.eRo * 255).toString(16).padStart(2, '0').repeat(3); gR.fillRect(W - 0.11 * SPX, 0, 0.11 * SPX, FH); }   /* the cut end of the outer lap, painted */
   { const gs = gC.createLinearGradient(0, 0, 0.35 * SPX, 0); gs.addColorStop(0, 'rgba(0,0,0,.16)'); gs.addColorStop(1, 'rgba(0,0,0,0)'); gC.fillStyle = gs; gC.fillRect(0, 0, 0.35 * SPX, FH); }   /* the lower lap, in the step's shadow */
   { const r = prng(83), xs = W - (cloth ? 2.6 : 3.0) * SPX, ys = [0.19, 0.5, 0.81].map((f) => f * (FH - 1)), pts = ys.map((y, k) => [xs + (k & 1 ? 0.1 : -0.1) * SPX + (r() - 0.5) * 0.08 * SPX, y + (r() - 0.5) * 0.08 * SPX]);   /* sewn through both laps: two stitches across the keeper */
     for (let k = 0; k < pts.length - 1; k++) kStitch(gC, gF, gR, pts[k], pts[k + 1], o); }
-  const f = gF.getImageData(0, 0, W, H).data; for (let i = 0; i < n; i++) h[i] += (f[i * 4] - 128) * 0.0016;
+  yield; const f = gF.getImageData(0, 0, W, H).data; for (let i = 0; i < n; i++) h[i] += (f[i * 4] - 128) * 0.0016;
   const cN = mk(), gN = cN.getContext('2d'), iN = gN.createImageData(W, H), d = iN.data;   /* the normal map wraps round the loop, so the step at the joint is kept */
-  for (let y = 0; y < H; y++) { const ya = Math.max(0, y - 1), yb = Math.min(H - 1, y + 1); for (let x = 0; x < W; x++) { const xa = (x + W - 1) % W, xb = (x + 1) % W, dx = (h[y * W + xb] - h[y * W + xa]) * SPX * 0.5, dy = (h[yb * W + x] - h[ya * W + x]) * SPX * 0.5, l = 127.5 / Math.hypot(dx, dy, 1), j = (y * W + x) * 4; d[j] = 127.5 - dx * l; d[j + 1] = 127.5 - dy * l; d[j + 2] = 127.5 + l; d[j + 3] = 255; } }
+  for (let y = 0; y < H; y++) { if (!(y % 12)) yield; const ya = Math.max(0, y - 1), yb = Math.min(H - 1, y + 1); for (let x = 0; x < W; x++) { const xa = (x + W - 1) % W, xb = (x + 1) % W, dx = (h[y * W + xb] - h[y * W + xa]) * SPX * 0.5, dy = (h[yb * W + x] - h[ya * W + x]) * SPX * 0.5, l = 127.5 / Math.hypot(dx, dy, 1), j = (y * W + x) * 4; d[j] = 127.5 - dx * l; d[j + 1] = 127.5 - dy * l; d[j + 2] = 127.5 + l; d[j + 3] = 255; } }
   gN.putImageData(iN, 0, 0);
   const Tx = (c, data) => { const t = new THREE.CanvasTexture(c); t.colorSpace = data ? THREE.NoColorSpace : THREE.SRGBColorSpace; t.flipY = false; t.anisotropy = 8; t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.ClampToEdgeWrapping; return t; };
   return { map: Tx(cC), normalMap: Tx(cN, true), roughnessMap: Tx(cR, true) }; }
 /* a strap's keeper material: its own bake, and the same cloth response as the strap's face */
-function keepMat(st, o) { const t = keepMaps(o, Math.max(...cKeep.map((K) => K.m.geometry.userData.keep.P))), L = LAY.strap;
+function keepMat(st, o) {
+    if (st.km || st.keeperPending) return;
+    st.keeperPending = true;
+    const work = keepMaps(o, Math.max(...cKeep.map(K => K.m.geometry.userData.keep.P)));
+    function advance() {
+      const end = performance.now() + 2;
+      let step;
+      do { step = work.next(); } while (!step.done && performance.now() < end);
+      if (!step.done) { requestAnimationFrame(advance); return; }
+      finishKeeper(st, step.value);
+      st.keeperPending = false;
+      wakeMobileFrames();
+    }
+    requestAnimationFrame(advance);
+}
+function finishKeeper(st, t) {
+    const L = LAY.strap;
     st.km = M('strap', Object.assign({ color: 0xffffff, map: t.map, normalMap: t.normalMap, roughnessMap: t.roughnessMap, metalness: 0, roughness: 1, envMapIntensity: 0.6 }, st.sheen ? { sheen: st.sheen, sheenRoughness: st.sheenR || 0.5, sheenColor: new THREE.Color(st.sheenC ?? 0xffffff) } : {}), !!st.sheen);
     if (st.nap) st.km.sheenColorMap = t.map; if (L.o < 0.999) { st.km.opacity = L.o; st.km.transparent = true; st.km.depthWrite = L.o > 0.5; } }
 /* every frame on a stitched strap: its keepers wear its own material and take its colour, and the folded end round the buckle bar is the strap itself */
 function keepTick(st) { const o = KEEPS[strapNow]; if (!o || !cKeep.length) return;
   if (!keepTick.fold) { const ml = STRAPS.consulting.ml; keepTick.fold = gBuckle.children.filter((m) => m.material === ml); keepTick.fold.forEach((m) => { const p = m.geometry.attributes.position, uv = m.geometry.attributes.uv; for (let i = 0; i < p.count; i++) uv.setXY(i, (p.getX(i) + m.position.x + 9.85) / 19.7, (0.25 + 2.2 * Math.abs(2 * uv.getX(i) - 1)) / 19.7); uv.needsUpdate = true; }); }
   keepTick.fold.forEach((m) => { if (m.material !== st.mats[0]) m.material = st.mats[0]; });
-  if (strapNow !== 'consulting') keepTick.away = true; if (!st.km) { if (!snap && !keepTick.away) return; keepMat(st, o); }   /* the strap the page opens on waits for idle time; one picked later is baked as it is fitted */
+  if (!st.km) {
+    // Match the selected colour immediately while the keeper stitching is prepared.
+    cKeep.forEach(K => { K.m.material = st.ml; });
+    if (!first) keepMat(st, o);
+    return;
+  }
   st.km.color.copy(st.mat.color); if (st.nap) napSheen(st.km.sheenColor, st.mat.color); cKeep.forEach((K) => { if (K.m.material !== st.km) K.m.material = st.km; }); }
-/* and in idle time once the box is open, starting with the one on the watch: small enough not to wait for the visitor to sit still, as the straps do */
-{ const idle = window.requestIdleCallback ? (f) => window.requestIdleCallback(f, { timeout: 2000 }) : (f) => setTimeout(f, 250), next = () => { if (mobileViewport.matches) return; if (intro.on || jump) { setTimeout(next, 700); return; } const k = [strapNow].concat(Object.keys(KEEPS)).find((q) => KEEPS[q] && STRAPS[q].mats && !STRAPS[q].km); if (k && cKeep.length) { keepMat(STRAPS[k], KEEPS[k]); idle(next); } }; afterInit.push(() => setTimeout(() => idle(next), 1400)); }
+
 
 await bootYield('Setting the display…');
-/* ---------- the strap display: the straps that are not on the watch wait beside it on a workshop pegboard, newest job on the left, oldest on the right: a dark powder coated
-   steel sheet with a grid of round holes, and one single prong hook per strap set in a hole. Every strap hangs as a shop hangs it: a two piece strap by its buckle, the long half slipped
-   through the buckle half's keepers so the pair stays together; the NATO by its buckle, full length; the bracelet, clasp open, folded once over a small printed cradle. A strap is only
-   ever in one place: on the watch, in the air, or on its hook. Everything here is in mm, in the display's own frame (x along the board, y up, z toward the visitor, the hooks' prongs
-   at y = 0); the group is scaled to the page. RAIL, at the top of the straps section, switches it all off ---------- */
+// Straps share one physical model between the lined drawer and the wrist.
 const RJ = (() => { const def = ['consulting', 'quant', 'engineering', 'writing', 'banking'], o = Array.isArray(CT.jobOrder) ? CT.jobOrder.filter((k, i, a) => def.includes(k) && a.indexOf(k) === i) : [];
   def.forEach((k) => { if (!o.includes(k)) o.push(k); });
   const yrs = { consulting: '2023 to now', engineering: '[years]', quant: '[years]', banking: '[years]', writing: '2019' }; if (CT.jobs) def.forEach((k) => { const y = CT.jobs[k] && CT.jobs[k].years; if (typeof y === 'string' && y.trim()) yrs[k] = y.trim(); });
   return { order: o, years: yrs }; })();
-/* the board: an industrial pegboard, a dark powder coated steel sheet with round holes on a square grid, stood a little off the wall on four screws. top and drop are how far it runs above
-   and below the row of holes' hooks (every strap hangs at full length, so the longest, the NATO, sets the drop); z is its back, t its thickness, hy how far the hooks' holes sit above
-   the prongs. PAIR: where a hung buckle's strap tip lies under the prong, how far the long half's tip stops short of the buckle bar, and how far it slides to come out of the keepers */
-const RB = { top: 13, drop: 171, z: -8.4, t: 1.6, hy: 5 }, PAIR = { tip: -7.5, gap: 3, D: 30 }, BRY = 2.5;   // BRY: the height of the cradle's saddle edge
-const mBoard = new THREE.MeshStandardMaterial({ color: 0x2c3138, metalness: 0.45, roughness: 0.62, envMapIntensity: 0.55 });
-/* the printed cradle: matte, with the fine ridges a printer's layers leave */
-const mCradle = new THREE.MeshStandardMaterial({ color: 0x8a8f96, metalness: 0, roughness: 0.82, envMapIntensity: 0.35, bumpScale: 0.6, bumpMap: (() => { const c = document.createElement('canvas'); c.width = 4; c.height = 64; const g = c.getContext('2d'); for (let y = 0; y < 64; y++) { const v = Math.round(128 + 100 * Math.sin(y / 8 * TAU)); g.fillStyle = 'rgb(' + v + ',' + v + ',' + v + ')'; g.fillRect(0, y, 4, 1); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })() });
-const mSteelR = new THREE.MeshStandardMaterial({ color: 0xcfd1d4, metalness: 1, roughness: 0.3, envMapIntensity: 1.15 }), RFURN = [mSteelR, mBoard, mCradle];
+// The longest strap sets the height of the drawer. The surface is behind
+// the folded halves, with room to cast a soft contact shadow.
+const RB = { top: 17, drop: 175, z: -8.4, t: 1.6 };
+const PAIR = { tip: -7.5, gap: 3, D: 30 }, BRY = 2.5;
 const railG = new THREE.Group(); railG.visible = false; if (RAIL) scene.add(railG);
-const rF = new THREE.Group(); railG.add(rF);   // rF: the furniture, rebuilt only when the block on the page changes size
+const tray = RAIL ? createTray() : null;
+if (tray) railG.add(tray);
 const rl = { op: -1, opDirty: true, t: 0, inCh: false, jt: -1, desk: false, gx: 0, drop: 0, s: 0.3, ppm: 2, vis: 0, el: null, btns: [], key: '', rodL: 100, force: false, slots: [], cw: 0, ch: 0, top: 10, mobBg: '' };
 const R_LATCH = 1.1, N_IN = 2.4, N_OUT = 2.3, N_LATCH = 1.75;   /* when the next strap is fetched; how long the NATO takes to come in and to go back; when the next strap is fetched after a NATO */
 const rs = { dep: 0, inK: null, arr: -1, arrAt: 0, click: false, latch: R_LATCH, nOut: false, nIn: false, toolIn: -1 };   // the swap in progress: 1 once the old strap has left, 2 if it goes straight back on; the strap coming in; when it reached the watch
 const rsReset = () => { rs.dep = 0; rs.inK = null; rs.arr = -1; rs.click = false; rs.latch = R_LATCH; rs.nOut = false; rs.nIn = false; rs.toolIn = -1; };
 const RS = {}, RSV = [];   // per strap: its slot, its halves and where it is ('worn', 'hang', 'out' going back, 'in' coming to the watch)
 const bHold = new THREE.Group(); bHold.visible = false; gStrap.add(bHold);   // the one real buckle waits here while no calf strap is on the watch
-/* a single prong peg hook, bent from steel wire: out of its hole, down the face of the board, forward as the prong, its tip turned up */
-const gHookWire = (() => { const zf = RB.z + RB.t, P = [[RB.hy, RB.z - 1.2], [RB.hy, zf + 1.0], [RB.hy - 1.6, zf + 2.2], [1.3, zf + 2.3], [0, zf + 3.7], [0, 4.5], [0.4, 6.8], [1.9, 8]].map((q) => new THREE.Vector3(0, q[0], q[1]));
-  return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P, false, 'centripetal'), 48, 1.1, 10, false); })();
-/* the bracelet's cradle, printed: a plate screwed to the board, two cheeks standing out from it, and between them a thin wedge whose top edge the clasp's middle hinge rests on. The blades
-   lie down its two faces and the bracelet hangs straight on either side. ya is the height of that edge */
-function rCradle(g, ya) { const zf = RB.z + RB.t, put = (geo, x, y, z) => { const m = new THREE.Mesh(geo, mCradle); m.position.set(x, y, z); g.add(m); return m; }, uvy = (geo, k) => { const u = geo.attributes.uv, q = geo.attributes.position; for (let i = 0; i < u.count; i++) u.setXY(i, q.getX(i) / 9, q.getY(i) / k); return geo; };
-  put(uvy(new RoundedBoxGeometry(25, 19, 2.4, 2, 0.8), 0.42), 0, ya - 5, zf + 1.2);
-  [-1, 1].forEach((sx) => put(uvy(new RoundedBoxGeometry(2.2, 14, 4.4 - zf, 2, 0.7), 0.42), sx * 9.8, ya - 4.5, (zf + 4.4) / 2));
-  const w = new THREE.Shape(); w.moveTo(0, -0.55); w.lineTo(1.25, -10.5); w.lineTo(-1.25, -10.5); w.closePath();
-  const wg = new THREE.ExtrudeGeometry(w, { depth: 18.6, bevelEnabled: false }); wg.translate(0, 0, -9.3); wg.rotateY(Math.PI / 2); uvy(wg, 0.42); put(wg, 0, ya, 0);
-  [[-6.5, -11], [6.5, -11]].forEach(([x, y]) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 0.8, 14).rotateX(Math.PI / 2), mSteelR); m.position.set(x, ya + y, zf + 2.6); g.add(m); }); }   // two screw heads
-/* the furniture: the pegboard (the sheet with its holes, four screws) (slab, lands between the channels, rim, lining, and a pair of bushings at each end of every channel) */
-function rFurn(len, xs) { const t0 = performance.now(); rF.children.slice().forEach((m) => { rF.remove(m); m.geometry.dispose(); });
-  const put = (g, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); rF.add(o); return o; };
-  { const p0 = xs.length > 1 ? xs[1] - xs[0] : 50, px = p0 / Math.max(1, Math.round(p0 / 25.4)), x0 = -len / 2, x1 = len / 2, y1 = RB.top, y0 = -RB.drop, cr = 3.5, sh = new THREE.Shape();   /* the holes' pitch divides the straps' pitch, so every hook sits in a real hole */
-    sh.moveTo(x0 + cr, y0); sh.lineTo(x1 - cr, y0); sh.quadraticCurveTo(x1, y0, x1, y0 + cr); sh.lineTo(x1, y1 - cr); sh.quadraticCurveTo(x1, y1, x1 - cr, y1); sh.lineTo(x0 + cr, y1); sh.quadraticCurveTo(x0, y1, x0, y1 - cr); sh.lineTo(x0, y0 + cr); sh.quadraticCurveTo(x0, y0, x0 + cr, y0);
-    for (let x = xs[0] - px * Math.floor((xs[0] - x0 - 7) / px); x < x1 - 6.5; x += px) for (let y = RB.hy; y > y0 + 7; y -= px) { const h = new THREE.Path(); h.absarc(x, y, 2.3, 0, TAU, true); sh.holes.push(h); }
-    put(new THREE.ExtrudeGeometry(sh, { depth: RB.t - 0.4, bevelEnabled: true, bevelThickness: 0.2, bevelSize: 0.2, bevelSegments: 1, curveSegments: 10 }), mBoard, 0, 0, RB.z + 0.2);
-    [-1, 1].forEach((sx) => [y1 - 6, y0 + 6].forEach((y) => put(new THREE.CylinderGeometry(2.1, 2.1, 0.9, 16).rotateX(Math.PI / 2), mSteelR, sx * (len / 2 - 6), y, RB.z + RB.t + 0.4)));
-    rl.furnMs = performance.now() - t0; return; }
+function rFurn(len, centers) {
+  const t0 = performance.now(), height = RB.top + RB.drop;
+  tray.material.uniforms.size.value.set(len, height);
+  tray.material.uniforms.centers.value.set(centers);
+  tray.position.set(0, (RB.top - RB.drop)/2, RB.z + RB.t);
+  tray.scale.set(len + 32, height + 32, 1);
+  rl.furnMs = performance.now() - t0;
+}
+// A feathered contact shadow follows each pivot without another shadow-map pass.
+function strapShadowMap() {
+  return tex(256, g => {
+    // Soft cast shadow below a narrower, darker contact edge.
+    for (const [blur, alpha, w, h] of [[16, .78, 154, 222], [5, .92, 138, 217]]) {
+      g.filter = 'blur(' + blur + 'px)';
+      g.fillStyle = 'rgba(0,0,0,' + alpha + ')';
+      g.beginPath();
+      g.roundRect(128-w/2, 128-h/2, w, h, 9);
+      g.fill();
+    }
+  });
 }
 /* a chain is a list of [y, z] points in a half's own frame: its start point, then the angle and length of each segment. Two chains are blended by angle, so a strap
    bends from one shape into the other without stretching. The angles are unwrapped along the chain, so a curl stays a curl */
@@ -2289,10 +2294,9 @@ function natoHome(R) { const st = R.st, n = NT.n; R.slot.piv.add(st.natoG); st.n
   for (let i = 0; i < n; i++) { NT.rP[i].copy(NT.disp[i]); NT.rX[i].set(1, 0, 0); NT.rG[i] = 1; } ribbon3(NT.rP, NT.rX, NT.rG, st.w[0], st.th[0], st.geo); natoHard(st, true); NT.q = 0; NT.bars = false; natoBarsSet(0); }
 /* its spring bars are fitted to the watch by the tool before it is threaded, and taken out after it has gone */
 function natoBarsSet(lift) { const st = STRAPS.writing; st.objs.forEach((o) => { o.obj.visible = NT.bars; if (o.obj.parent !== gStrap) gStrap.add(o.obj); o.obj.position.set(0, 0, 0); o.obj.quaternion.identity(); o.obj.scale.set(1, 1, 1);
-  const sy = o.sy, b = o.obj.children[0], t = o.obj.children[1]; b.position.set(0, sy * (LH[0] + HEAD[0] * lift), LH[1] + HEAD[1] * lift); t.position.copy(b.position); t.visible = true; }); }
+  const sy = o.sy, b = o.obj.children[0], t = o.obj.children[1]; b.position.set(0, sy * (LH[0] + HEAD[0] * lift), LH[1] + HEAD[1] * lift); t.position.copy(b.position); t.visible = lift < 0.05; }); }
 function natoGo(dir, T) { const R = RS.writing; if (!R) return;
   if (R.state === 'worn') { NT.c12 = SIDES[0].c.map((p) => p.slice()); NT.c6 = SIDES[1].c.map((p) => p.slice()); NT.q = 1; }
-  else if (dir === 'in' && R.state === 'hang' && !reduce) R.slot.hkV -= 0.5;   // drawing it off the block sets the block swinging
   if (R.state === 'hang' || R.state === 'worn') { scene.attach(R.st.natoG); R.st.natoG.position.set(0, 0, 0); R.st.natoG.quaternion.identity(); R.st.natoG.scale.set(1, 1, 1); }
   if (dir === 'in') NT.c12 = null; NT.q0 = NT.q; NT.t0 = T; NT.to = dir === 'in' ? 1 : 0; R.state = dir === 'in' ? 'in' : 'out'; railSwapMats(R, true); railVis(R); }
 /* every frame of a NATO on its way: lay it along the path; at the end, hand it to the watch or leave it in its place */
@@ -2300,17 +2304,22 @@ function natoTick(T, sy0) { const R = RS.writing; if (!R || (R.state !== 'in' &&
   const q = NT.q = natoQ(T); natoLay(R, q, T, sy0); natoBarsSet(sy0);
   if (q !== NT.to) return;
   if (R.state === 'in') { if (rs.inK === 'writing' && rs.arr < 0) { natoArrive(); rs.arr = T; rs.nIn = true; natoCheck(sy0); } return; }
-  railHang('writing'); if (!reduce) R.slot.phV += 0.16; ping({ f: 2400, q: 3, dur: 0.03, vol: 0.03, sharp: 3 }); }
+  railHang('writing'); ping({ f: 2400, q: 3, dur: 0.03, vol: 0.03, sharp: 3 }); }
 /* a test aid: how far, in mm, the webbing the watch takes over lies from where the path left it (the watch's own shape at the hand over, before the physics moves it) */
 function natoCheck(lift) { const st = STRAPS.writing, v = nV[0]; st.cs = { 1: strapCenter(SIDES[0].turn, 0, lift, st.dz, st.dy, st.sn[0]), [-1]: strapCenter(SIDES[1].turn, 0, lift, st.dz, st.dy, st.sn[1]) }; const W = st.loop(lift); gStrap.updateWorldMatrix(true, false); let g = 0; W.forEach((p, i) => { v.set(0, p[0], p[1]).applyMatrix4(gStrap.matrixWorld); g = Math.max(g, v.distanceTo(NT.rP[i])); }); NT.gap = g / nV[1].setFromMatrixColumn(gStrap.matrixWorld, 0).length(); }
 /* threaded: the watch takes it over exactly as it is, the side at twelve still held up, and the physics lets it fall */
 function natoArrive() { const R = RS.writing, a = natoAim(R.slot.piv); railPutOn('writing'); strapNow = 'writing'; SIDES.forEach((S, i) => { S.turn = i ? natoTurn(S.sy, false) : a; S.v = 0; S.wob = 0; S.wv = 0; }); if (RS.upcycle) railVis(RS.upcycle); }
 /* set every strap up: its slot, its halves, a buckle and keepers of its own for when it is off the watch */
-function railInit() { const home = railG;
-  RJ.order.forEach((job, j) => { const h = new THREE.Group(), hook = new THREE.Group(), piv = new THREE.Group(); home.add(h); h.add(hook); h.add(piv); const st0 = STRAPS[job], kind = st0.links ? 'brace' : st0.under ? 'nato' : 'len';
-    const S = { job, j, h, hook, piv, kind, drape: kind !== 'len', ph: 0, phV: 0, hk: 0, hkV: 0, w0: [3.45, 3.12, 3.82, 3.3, 3.62][j % 5], p0: [0.4, 2.3, 4.4, 1.3, 5.3][j % 5], e0: [0.19, 0.27, 0.15, 0.23, 0.31][j % 5] };
-    if (kind === 'brace') rCradle(hook, BRY); else hook.add(new THREE.Mesh(gHookWire, mSteelR));
-    S.amp = rad(kind === 'brace' ? 0.25 : kind === 'nato' ? 1.0 : 1.4); rl.slots.push(S); });
+function railInit() { const home = railG, shadowMap = strapShadowMap();
+  RJ.order.forEach((job, j) => { const h = new THREE.Group(), piv = new THREE.Group(); home.add(h); h.add(piv); const st0 = STRAPS[job], kind = st0.links ? 'brace' : st0.under ? 'nato' : 'len';
+    const S = { job, j, h, lift:0, piv, kind };
+    const length = kind === 'brace' ? 94 : kind === 'nato' ? 160 : 116;
+    const shade = new THREE.Mesh(new THREE.PlaneGeometry(34, length + 14),
+      new THREE.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false, opacity: 0 }));
+    shade.position.set(2.4, -length / 2 - 3, RB.z + RB.t + .69);
+    piv.add(shade);
+    S.shade = shade;
+    rl.slots.push(S); });
   Object.keys(STRAPS).forEach((k) => { const st = STRAPS[k], slot = rl.slots[RJ.order.indexOf(k === 'upcycle' ? 'consulting' : k)], yaw = rad([-3, 2.5, -1.5, 3, -2][slot.j % 5]);
     const R = RS[k] = { k, st, slot, state: 'hang', halves: [], aux: null, buck: null, keeps: [], mlR: null };
     if (st.under) natoInit(st);
@@ -2350,6 +2359,7 @@ function railShow(k) { const old = strapNow; dress(STRAPS[k]); if (STRAPS[k].lin
   RS.upcycle && railVis(RS.upcycle); const S0 = STRAPS[k]; SIDES.forEach((S, i) => { S.turn = S0.rests ? S0.rests[i] : S0.rest; S.v = 0; S.wob = 0; S.wv = 0; }); }
 /* a click while the tool is busy: queue it, or turn back the strap already on its way */
 function railSet(k) { if (snap && !rl.force) return false; rl.force = false;
+  dress(STRAPS[k]);
   if (swapT < 0) { if (k === strapNow && pendTint == null) { strapNext = null; return true; } strapNext = k; swapT = 0; rsReset(); return true; }
   if (rs.inK) { strapNext = k === rs.inK ? null : k; return true; }
   if (rs.dep === 1) { strapNext = k; return true; }
@@ -2365,7 +2375,6 @@ function railFly(k, to, T, lift0) { const R = RS[k], toRail = to === 'rail';
     else if (old) { chainCopy(H.buf, H.c0); tr.l0 = old.l; tr.rel0 = old.rel || 0; }
     else { chainCopy(H.hang, H.c0); tr.l0 = 0; }
     anchorOf(H, H.c0, tr.l0, tr.A0); obj.localToWorld(tr.A0); });
-  if (!toRail) { const S = R.slot; if (!reduce) S.hkV += (S.drape ? 0.18 : 0.75) * -1; }   // lifting it off leaves the block swinging
   railVis(R); if (RS.upcycle) railVis(RS.upcycle); }
 /* the suede, replaced, comes off the watch and falls; the one real buckle and its keepers go back to waiting */
 function railDrop(k) { const R = RS[k], o = R.st.objs[0].obj; strapFall(R.halves.map((H) => H.o.obj), 0); if (gBuckle.parent === o) { bHold.add(gBuckle); cKeep.forEach((K) => bHold.add(K.m)); } R.halves.forEach((H) => { H.tr = null; }); R.state = 'gone'; railVis(R); }
@@ -2411,7 +2420,7 @@ function railFlights(T, sy0) { let any = false;
       const pw = tr.pair ? (toR ? sSmooth((u - 0.5) / 0.28) : 1 - sSmooth((u - 0.2) / 0.3)) : 0, pq = toR ? 1 - sSmooth((u - 0.62) / 0.38) : sSmooth(u / 0.42), ec = tr.pair ? (toR ? sSmooth(u / 0.52) : sSmooth((u - 0.3) / 0.62)) : sSmooth((u - 0.06) / 0.78);
       flyPath(tr.A0, rT.A, e, toR, rA); tr.vx = rT.A.x - tr.A0.x;
       if (tr.pair) { const hop = Math.sin(Math.PI * clamp(toR ? (u - 0.72) / 0.28 : u / 0.3, 0, 1)) * rl.s; rA.y += 5 * hop; }
-      /* everything leaves the board by coming straight out of it toward the visitor, unhooked, and only then travels; going back it comes in from the front and is hung last. Never behind the board */
+      // Lift clear of the drawer rim before crossing to the watch.
       if (tr.from === 'hang' || toR) rA.z += 90 * rl.s * (toR ? sSmooth((u - 0.04) / 0.46) * (1 - sSmooth((u - 0.84) / 0.16)) : sSmooth(u / 0.15) * (1 - sSmooth((u - 0.5) / 0.48)));
       obj.quaternion.slerpQuaternions(tr.q0, rT.q, er); const es = tr.to === 'rail' ? sSmooth(u * 1.3) : sSmooth((u - 0.22) / 0.78), s = tr.s0 * Math.pow(rT.s / tr.s0, es); obj.scale.setScalar(s);   // it shrinks as it leaves, and grows as it comes, so size reads as distance
       if (H.kind === 'brace') { brMix(H.P0, H.Pt, ec, tr.to !== 'rail', H.Pb); brPts(H.Pb, H.buf); H.o.fl = H.Pb.fl; } else { chainMix(H.c0, H.tgt, ec, H.buf); if (H.kind === 'len' && !reduce) { const b = Math.sin(Math.PI * u) * (1 - pw); chainFlex(H.buf, -0.55 * b * (H.i ? 1.15 : 1), 0.22 * b, 7 * u); } if (tr.pair && !H.i) { R.kf = [1 - sSmooth(pq * 2.4 - 1.2), 1 - sSmooth(pq * 2.4 - 0.2)]; R.tang = 0.35 * (toR ? e : 1 - e); } }   /* the clasp snaps shut; a strap bows as it flies */ tr.l = lerp(tr.l0, H.tl, e); tr.rel = tr.rel0 * (1 - e); shapeHalf(R, H, H.buf, tr.l, tr.rel);
@@ -2419,17 +2428,17 @@ function railFlights(T, sy0) { let any = false;
       if (tr.pair && H.i && pw > 0 && R.rel) { const o0 = R.halves[0].o.obj; o0.updateMatrix(); rM.copy(o0.matrix).multiply(rM2.makeTranslation(0, 0, -pq * PAIR.D)).multiply(R.rel).decompose(rA, rQ2, rB); obj.position.lerp(rA, pw); obj.quaternion.slerp(rQ2, pw); obj.scale.lerp(rB, pw); }
       tr.done = u >= 1; if (!tr.done) all = false; });
     if (!all) continue;
-    if (R.state === 'out') { const S = R.slot, vx = R.halves[0].tr ? R.halves[0].tr.vx : 1; railHang(R.k); if (!reduce) S.phV += (S.drape ? 0.12 : 0.42) * Math.sign(vx || 1); ping({ f: 3900, q: 6, dur: 0.02, vol: 0.035, sharp: 5, ring: 5600, ringVol: 0.12, ringDur: 0.05 }); }
+    if (R.state === 'out') { railHang(R.k); ping({ f: 3900, q: 6, dur: 0.02, vol: 0.035, sharp: 5, ring: 5600, ringVol: 0.12, ringDur: 0.05 }); }
     else if (R.state === 'in' && rs.inK === R.k && rs.arr < 0) { railArrive(R.k); rs.arr = swapT; } }
   return any; }
 /* the new strap has reached the lugs: hand it to the watch exactly as it is, the physics holding the same curve */
 function railArrive(k) { const R = RS[k], st = R.st; if (st.links) { BCL.cl = 0; BCL.clTo = 0; BCL.fl = 0; } railPutOn(k); strapNow = k; if (k === 'consulting' && pendTint != null) tintNow(); SIDES.forEach((S, i) => { S.turn = wornTurn(st, i, S.sy); S.v = 0; S.wob = 0; S.wv = 0; }); if (RS.upcycle) railVis(RS.upcycle); }
 /* the page tells the display where to be: the empty block under the heading, with one button per strap. Each strap's job and years are set under it; the one on the watch is marked */
 function railDom() { const p = panels.find((q) => q.dataset.ch === '1'); if (!p) return; p.classList.add('railed');
-  const box = document.createElement('div'); box.className = 'rail3d'; box.id = 's-rail'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Straps on their board, newest first. Choose one to wear it');
+  const box = document.createElement('div'); box.className = 'rail3d'; box.id = 's-rail'; box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Strap drawer, newest first. Choose an experience');
   RJ.order.forEach((k) => { const b = document.createElement('button'), j = CT.jobs && CT.jobs[k], chip = (j && j.chip) || { consulting: 'Consulting', engineering: 'Engineering', quant: 'Quant', banking: 'Banking', writing: 'Journalism' }[k];
     b.dataset.strap = k; b.dataset.rail = k; b.innerHTML = '<span class="rj"></span><span class="ry"></span>'; b.children[0].textContent = chip; b.children[1].textContent = RJ.years[k]; b.setAttribute('aria-label', chip + ', ' + RJ.years[k] + ', ' + STRAPS[k].name.toLowerCase());
-    b.addEventListener('pointerenter', (e) => railNudge(k, e.movementX || 1, 1)); b.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') railNudge(k, e.movementX, 0.25); }); b.addEventListener('pointerdown', () => railNudge(k, 1, 1.4)); box.appendChild(b); rl.btns.push(b); });
+    box.appendChild(b); rl.btns.push(b); });
   box.addEventListener('keydown', (e) => { const i = rl.btns.indexOf(document.activeElement); if (i < 0) return; let n = -1; if (e.key === 'ArrowRight' || e.key === 'ArrowDown') n = Math.min(rl.btns.length - 1, i + 1); if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') n = Math.max(0, i - 1); if (e.key === 'Home') n = 0; if (e.key === 'End') n = rl.btns.length - 1; if (n >= 0) { e.preventDefault(); e.stopPropagation(); rl.btns[n].focus(); } });
   const ch = p.querySelector('.chips'); ch.parentNode.insertBefore(box, ch.nextSibling); rl.el = box;
   strapDrawerInit(p, box);
@@ -2437,18 +2446,18 @@ function railDom() { const p = panels.find((q) => q.dataset.ch === '1'); if (!p)
 const strapDrawer = { dialog: null, surface: null, trigger: null, mobile: false, closing: false, timer: 0, pending: null, overflow: '' };
 function strapDrawerInit(panel, board) {
   const D = strapDrawer, trigger = document.createElement('button');
-  trigger.id = 'strap-drawer-tab'; trigger.type = 'button'; trigger.innerHTML = 'Straps <span aria-hidden="true">‹</span>';
+  trigger.id = 'strap-drawer-tab'; trigger.type = 'button'; trigger.innerHTML = '<span aria-hidden="true">‹</span> Roles <small class="count"></small><img class="strap-peek" alt="" hidden>';
   trigger.setAttribute('aria-haspopup', 'dialog'); trigger.setAttribute('aria-controls', 'strap-drawer'); trigger.setAttribute('aria-expanded', 'false');
-  panel.appendChild(trigger); D.trigger = trigger;
+  panel.appendChild(trigger); D.trigger = trigger; rl.trigger = trigger;
   const dialog = document.createElement('dialog'); dialog.id = 'strap-drawer'; dialog.setAttribute('aria-labelledby', 'strap-drawer-title');
   dialog.innerHTML = '<div class="strap-drawer-shade" aria-hidden="true"></div><div class="strap-drawer-surface"><header><div><h2 id="strap-drawer-title">Straps</h2><p>Choose an experience</p></div><button type="button" id="strap-drawer-close" autofocus aria-label="Close straps">×</button></header><div id="strap-drawer-board"></div><footer><span aria-hidden="true">↖</span> Pick a strap to wear it.</footer></div>';
   document.body.appendChild(dialog); D.dialog = dialog; D.surface = dialog.querySelector('.strap-drawer-surface');
   const marker = document.createComment('strap board desktop position'); board.before(marker);
   const media = matchMedia('(max-width:800px)');
-  const sync = () => { strapDrawerClose(null, true); D.mobile = media.matches; if (D.mobile) dialog.querySelector('#strap-drawer-board').appendChild(board); else marker.after(board); rl.cw = -1; };
+  const sync = () => { strapDrawerClose(null, true); D.mobile = !RAIL || media.matches; if (D.mobile) dialog.querySelector('#strap-drawer-board').appendChild(board); else marker.after(board); rl.cw = -1; };
   media.addEventListener('change', sync); sync();
   trigger.addEventListener('click', () => {
-    if (!D.mobile || dialog.open || swapT >= 0) return;
+    if (!D.mobile || dialog.open || (RAIL && swapT >= 0)) return;
     D.closing = false; D.pending = null; D.surface.inert = false; dialog.showModal();
     D.overflow = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden';
     document.body.classList.add('strap-drawer-open'); trigger.setAttribute('aria-expanded', 'true');
@@ -2456,6 +2465,36 @@ function strapDrawerInit(panel, board) {
     void D.surface.offsetWidth; dialog.classList.add('open');
     $('strap-drawer-close').focus({ preventScroll: true });
   });
+  // Swipe the handle inward, or swipe the open tray back towards the edge.
+  function swipe(element, direction, action) {
+    let start;
+    element.addEventListener('pointerdown', e => {
+      if (!e.isPrimary || e.button !== 0 || e.pointerType === 'mouse') return;
+      if (element === panel && e.target.closest('button,a')) return;
+      start = { x:e.clientX, y:e.clientY, id:e.pointerId };
+    });
+    element.addEventListener('pointercancel', () => { start = null; });
+    element.addEventListener('pointermove', e => {
+      if (!start || e.pointerId !== start.id) return;
+      const dx = (e.clientX - start.x) * direction, dy = Math.abs(e.clientY - start.y);
+      if (dy > 20 && dy > dx) start = null;
+      else if (dx > 32 && dx > dy * 1.4) { start = null; action(); }
+    });
+    element.addEventListener('pointerup', () => { start = null; });
+  }
+  swipe(trigger, -1, () => trigger.click());
+  if (!RAIL) {
+    // The header stays swipeable as shorter roles move the text lower.
+    const step = delta => {
+      const index = RJ.order.indexOf(rl.role);
+      const next = RJ.order[index + delta];
+      if (next) pickStrap(next);
+    };
+    swipe(panel, -1, () => step(1));
+    swipe(panel, 1, () => step(-1));
+    dialog.querySelector('footer').textContent = 'You can also swipe across a role to change straps.';
+  }
+  swipe(D.surface, 1, () => strapDrawerClose());
   $('strap-drawer-close').addEventListener('click', () => strapDrawerClose());
   dialog.querySelector('.strap-drawer-shade').addEventListener('click', () => strapDrawerClose());
   dialog.addEventListener('cancel', (e) => { e.preventDefault(); strapDrawerClose(); });
@@ -2476,7 +2515,6 @@ function strapDrawerClose(next = null, immediate = false) {
   D.pending = next; D.closing = true; D.surface.inert = true; D.dialog.classList.remove('open');
   if (immediate || reduce) strapDrawerFinish(); else { clearTimeout(D.timer); D.timer = setTimeout(strapDrawerFinish, 340); }
 }
-function railNudge(k, dx, g) { if (reduce || !rl.vis) return; const S = rl.slots[RJ.order.indexOf(k)]; if (!S) return; S.phV += clamp(dx * 0.02, -0.09, 0.09) * g * (S.drape ? 0.4 : 1); }
 /* where the display is on the page and how big, in the scene: from the block's box, at the plane of the watch. Its size only changes when the block does */
 function railLayout(visW, visH, slide) {
   const mobile = W <= 800, el = rl.el, sr = stage.getBoundingClientRect();
@@ -2498,8 +2536,7 @@ function railLayout(visW, visH, slide) {
 /* phones: the sheet is opaque, except for a window where the display is */
 function railSheet(mob) { const p = rl.el.parentNode; let v = ''; if (mob) { const a = rl.el.offsetTop - p.scrollTop, b = a + rl.el.offsetHeight; v = Math.round(a) + 'px,' + Math.round(b) + 'px'; } if (v === rl.mobBg) return; rl.mobBg = v;
   if (!mob) { p.style.removeProperty('--rh0'); p.style.removeProperty('--rh1'); return; } const ab = v.split(','); p.style.setProperty('--rh0', ab[0]); p.style.setProperty('--rh1', ab[1]); }
-/* every frame, while the strap chapter is anywhere near (or a strap is in the air): place the display, swing what hangs, fly what flies */
-let railDressAt = 0;
+/* every frame, while the strap chapter is anywhere near (or a strap is in the air): place the drawer, lift the hovered strap, fly what flies */
 function railTick(dt, pe, je, sy0, mob, visW, visH) { if (!rl.el) return;
   const o = jump ? (jump.i === 1 ? clamp(je * 3 - 2, 0, 1) : clamp(1 - je * 3, 0, 1) * (rl.vis > 0.004 ? 1 : 0)) : clamp(1 - Math.abs(pe - 1) * 2.4, 0, 1), vis = intro.on ? 0 : o, busy = swapT >= 0;
   const drawerVisible = !mob || strapDrawer.dialog.open;
@@ -2511,22 +2548,24 @@ function railTick(dt, pe, je, sy0, mob, visW, visH) { if (!rl.el) return;
   rl.vis = vis; if (vis < 0.004 && !busy) { if (railG.visible) railG.visible = false; return; }
   railG.visible = vis > 0.004; const dir = jump ? (jump.i === 1 ? 1 : -1) : (pe < 1 ? 1 : -1), slide = (1 - sSmooth(vis)) * 30 * dir;   // it fades in with the page, drifting up a little, and leaves the same way
   if (!mob) railSheet(false); railLayout(visW, visH, slide); rl.desk = !mob; rl.gx = 0.02 * visW; rl.drop = 0.04 * visH;   // the gutter at 56vw, just left of the text column
-  const op = sSmooth(vis), tr = op < 0.999; RFURN.forEach((m) => { m.opacity = op; if (m.transparent !== tr) { m.transparent = tr; m.needsUpdate = true; } });
+  const op = sSmooth(vis), tr = op < 0.999;
+  tray.material.uniforms.fade.value = op;
   if (Math.abs(op - rl.op) > 1e-4 || rl.opDirty) { rl.op = op; rl.opDirty = false; railFade(rl.rsh || (rl.rsh = [...RSH.values()]), op); for (let ri = 0; ri < RSV.length; ri++) if (RSV[ri].state === 'hang' || RSV[ri].state === 'out') railFade(RSV[ri].own, op); }
-  rl.t += dt; const t = rl.t;
-  /* scrolling into the chapter disturbs what hangs: each strap is set swinging about a fifth wider than its usual sway, each a little differently, and settles in two or three seconds */
-  if (vis > 0.5 && !rl.inCh) { rl.inCh = true; rl.jt = reduce ? -1 : t; } else if (vis < 0.08) rl.inCh = false;
-  for (let si = 0; si < rl.slots.length; si++) { const S = rl.slots[si]; let loaded = false; for (let ri = 0; ri < RSV.length; ri++) if (RSV[ri].slot === S && RSV[ri].state === 'hang') loaded = true;
-    const tj = rl.jt >= 0 ? t - rl.jt : 99, jig = tj < 7 ? 1.5 * S.amp * (0.85 + 0.3 * Math.abs(Math.sin(S.p0 * 3))) * (si & 1 ? -1 : 1) * Math.exp(-tj / 1.3) * Math.sin(S.w0 * 1.1 * tj + 0.25 * si) : 0,   /* scrolled into: a swing about twice the usual, dying away over three or four seconds */
-      idle = reduce ? 0 : S.amp * (loaded ? 1 : 0.35) * (0.62 + 0.38 * Math.sin(t * S.e0 * S.w0 + S.p0 * 1.7)) * Math.sin(S.w0 * t + S.p0) + jig, w = S.w0, wh = 4.6, n = 3, h = dt / n;
-    for (let q = 0; q < n; q++) { S.phV += (-w * w * S.ph - 2 * 0.11 * w * S.phV) * h; S.ph += S.phV * h; S.hkV += (-wh * wh * S.hk - 2 * 0.09 * wh * S.hkV) * h; S.hk += S.hkV * h; }
-    /* whatever hangs from a prong swings on it as one pendulum (the hook itself is fixed in the board) */
-    S.piv.rotation.z = idle + S.ph + 0.5 * S.hk; }
+  rl.t += dt;
+  for (let si = 0; si < rl.slots.length; si++) { const S = rl.slots[si]; let loaded = false; for (let ri = 0; ri < RSV.length; ri++) if (RSV[ri].slot === S && RSV[ri].state === 'hang' && (RSV[ri].k !== 'upcycle' || upGone)) loaded = true;
+    const raised = loaded && !reduce && rl.btns[si].matches(':hover,:focus-visible');
+    S.lift = lerp(S.lift, raised ? 1 : 0, 1-Math.exp(-17*dt));
+    const centerOffset = S.kind === 'nato' ? 0 : S.kind === 'brace' ? -31 : -18;
+    S.piv.position.y = centerOffset + S.lift * 5;
+    S.shade.position.y = -S.shade.geometry.parameters.height / 2 + 4 - S.lift * 9;
+    S.shade.position.x = 2 + 3 * S.lift;
+    S.shade.material.opacity = lerp(S.shade.material.opacity, loaded ? .83 - S.lift * .31 : 0, reduce ? 1 : 1 - Math.exp(-14 * dt));
+    S.shade.visible = S.shade.material.opacity > .01 && !tr;
+  }
   railG.updateMatrixWorld(true);
   for (let ri = 0; ri < RSV.length; ri++) { const R = RSV[ri], st = R.st; if (st.len && R.state !== 'worn') { st.mats[1].color.copy(st.mat.color); if (st.nap) st.mats.forEach((m) => napSheen(m.sheenColor, st.mat.color)); if (R.k === 'consulting' || R.k === 'upcycle') R.mlR.color.copy(st.mat.color).multiplyScalar(0.6); else R.mlR.color.setHex(st.base).multiplyScalar(0.8); R.mlR.roughness = st.nap ? 0.95 : 0.52; } }
   if (RS.upcycle && RS.upcycle.state === 'hang' && RS.upcycle.halves[0].o.obj.visible !== upGone) railVis(RS.upcycle);
   if (pendTint != null && railOff('consulting')) { const sc = STRAPS.consulting, tc = tintC.setHex(pendTint), k = 1 - Math.exp(-dt * 5); sc.mat.color.lerp(tc, k); sc.matEnd.color.lerp(tc, k); if (Math.abs(sc.mat.color.r - tc.r) + Math.abs(sc.mat.color.g - tc.g) + Math.abs(sc.mat.color.b - tc.b) < 0.004) tintNow(); }
-  if (vis > 0.3 && railDressAt >= 0 && performance.now() > railDressAt) { let st = null; for (let ri = 0; ri < RSV.length; ri++) { const R = RSV[ri]; if (R.state === 'hang' && (!R.halves[0] || R.halves[0].o.obj.visible) && R.st.maps && !R.st.dressed) st = R; } if (st) { dress(st.st); railDressAt = performance.now() + 120; } else if (RSV.every((R) => !R.st.maps || R.st.dressed)) railDressAt = -1; }   // anything still undressed when the display first shows is dressed here, one per beat
   railFlights(swapT, sy0); natoTick(swapT, sy0); }
 const tintC = new THREE.Color();
 /* phones: the watch's own strap can reach down behind the sheet's window. The window is drawn once more on its own, with nothing in it but the display and what is flying to or from it */
@@ -2632,7 +2671,7 @@ const snd = {
   // seconds hand stepped: one very short, bright click
   sec: () => ping({ f: 6800, q: 3, dur: 0.008, vol: 0.07, sharp: 8, ring: 7600, ringVol: 0.2, ringDur: 0.006 }),
   // the box: a magnetic catch lets go, then the lid settles on its stays
-  lid: () => { ping({ f: 2300, q: 2.5, dur: 0.018, vol: 0.07, sharp: 6 }); ping({ when: 0.9, f: 420, q: 1.2, dur: 0.09, vol: 0.09, sharp: 3, thump: 95 }); },
+  lid: () => { ping({ f: 2300, q: 2.5, dur: 0.018, vol: 0.07, sharp: 6 }); ping({ when: .08, f: 310, q: 1.1, dur: .35, vol: .045, sharp: 1.4 }); ping({ when: 0.9, f: 420, q: 1.2, dur: 0.09, vol: 0.09, sharp: 3, thump: 95 }); },
   // the box shaken with a watch inside: soft knocks on the table, and a muffled clink of steel against the cushion
   rattle: (n) => { const k = n > 1 ? 9 : 6, g = n > 1 ? 1.25 : 1; for (let i = 0; i < k; i++) { const d = 1 - i / k, t = i * 0.075 + Math.random() * 0.02; ping({ when: t, f: 600 + Math.random() * 400, q: 1.3, dur: 0.05, vol: 0.07 * g * d, sharp: 3, thump: 95 + Math.random() * 30 }); if (i % 2 === 0) ping({ when: t + 0.018, f: 4400 + Math.random() * 1400, q: 5, dur: 0.012, vol: 0.022 * g * d, sharp: 6, ring: 5800, ringVol: 0.15, ringDur: 0.02 }); } },
   // a pin buckle let go: the tang lifts out of its hole, the frame knocks the leather
@@ -2663,16 +2702,17 @@ const STOP = ['moon', 'sec', 'date'], S0 = 3, stopCh = (k) => S0 + STOP.indexOf(
    usual order, so scrolling on from it still passes through all three before the caseback. Back at the dial, the usual order returns */
 const WORK0 = ['moon', 'sec', 'date'], WNAME = { moon: 'Coding projects', sec: 'Writing', date: 'Film' }, RNAME = { moon: 'Coding projects', sec: 'Writing', date: 'Film' }, seenW = new Set();
 // z: [crystal, hands, dial, movement, back]   o: ORDER   sy: how far the straps have come off
-const KD = { rx: -10, ry: 0, rz: 0, sc: 1.08, sy: 16, f: [0, 0, 6], z: [22, 11, 11, 0, 0], o: [0, 1, 1, 1, 1, 1, 1, 1, 0] };
+const KD = { rx: -10, ry: 0, rz: 0, sc: 1.08, sy: 16, f: [0, 0, 6], z: RAIL ? [22, 11, 11, 0, 0] : [22, 0, 0, 0, 0], o: [0, 1, 1, 1, 1, 1, 1, 1, 0] };
 const K = [
   { rx: -16, ry: 24, rz: 0, sc: 0.92, sy: 0, f: [0, 0, -2], z: [0, 0, 0, 0, 0], o: [1, 1, 1, 1, 1, 1, 1, 1, 1] },
-  { rx: -34, ry: -36, rz: 8, sc: 0.84, sy: 0, f: [0, 0, -6], z: [0, 0, 0, 0, 0], o: [1, 1, 1, 1, 1, 1, 1, 1, 1] },
+  // On phones the dial faces the reader so the hidden train stays out of the render.
+  { rx: RAIL ? -34 : -29, ry: RAIL ? -36 : -30, rz: 8, sc: 0.84, sy: 0, f: [0, 0, -6], z: [0, 0, 0, 0, 0], o: [1, 1, 1, 1, 1, 1, 1, 1, 1] },
   KD, KD, KD, KD,
   { rx: 14, ry: 180, rz: 0, sc: 1.1, sy: 16, f: [0, 0, -2], z: [0, 0, 0, 0, 0], o: [1, 1, 1, 1, 1, 1, 1, 1, 0] },
   { rx: -16, ry: 384, rz: 0, sc: 0.92, sy: 0, f: [0, 0, -2], z: [0, 0, 0, 0, 0], o: [1, 1, 1, 1, 1, 1, 1, 1, 1] }];
 const BG = NAMES.map(() => [13, 17, 23]);   // the room stays the same; only the watch moves
 const track = $('track'), rail = $('rail'), panels = [...document.querySelectorAll('.panel')], hots = [...document.querySelectorAll('.hot')], scrim = $('scrim');
-/* once a dot or handle has been tried, it turns from pink to brass for the rest of the visit */
+/* Keep track of visited parts for the movement and its index. */
 ['pointerdown', 'click'].forEach((ev) => document.addEventListener(ev, (e) => { const h = e.target.closest && e.target.closest('.hot'); if (h) h.classList.add('done'); }, true));
 /* SNAP: each chapter is a stop the browser itself settles on (CSS scroll snap, one stop per flick, wheel notch or key), so nothing ever holds the page back.
    false brings back free scrolling with the old detents. The stops sit one pitch apart; the pitch is set once from the screen height and only
@@ -2962,14 +3002,32 @@ function filmTogglePause() {
 }
 /* the film for the project in the window (or none). Its file is only asked for now, never when the page loads */
 function filmFor(it) { if (it) fEl.dataset.film = '1'; else delete fEl.dataset.film;
-  if (!it) { filmDisarm(); if (FILM.it) { FILM.it = null; FILM.held = false; FILM.scrub = false; FILM.hoverFrac = -1; filmV.muted = true; if (FILM.open) theaterClose(true); filmV.pause(); filmPausePaint(); wakeMobileFrames(); } if (loupeEl) { loupeEl.style.opacity = '0'; loupeEl.classList.remove('on', 'paused', 'scrubbing', 'scrub-hover'); loupeEl.setAttribute('aria-hidden', 'true'); } return; }
+  if (!it) { filmDisarm(); if (FILM.it) { FILM.it = null; FILM.held = false; FILM.scrub = false; FILM.hoverFrac = -1; filmV.muted = true; if (FILM.open) theaterClose(true); filmV.pause(); filmPausePaint(); wakeMobileFrames(); } if (loupeEl) { loupeEl.style.opacity = '0'; loupeEl.classList.remove('on', 'paused', 'scrubbing', 'scrub-hover'); loupeEl.inert = true; loupeEl.setAttribute('aria-hidden', 'true'); } return; }
   if (FILM.it === it) return;
   if (FILM.open) theaterClose(true);
   FILM.it = it; FILM.held = false; FILM.sound = mobileViewport.matches || !muted; FILM.scrub = false; FILM.hoverFrac = -1; FILM.capKey = ''; filmSoundPaint(); filmPausePaint();
-  const src = !mobileViewport.matches && it.videoHD ? it.videoHD : it.video;
+  const connection = navigator.connection;
+  const light = !RAIL || mobileViewport.matches || connection?.saveData || /^(slow-2g|2g|3g)$/.test(connection?.effectiveType);
+  const src = !light && it.videoHD ? it.videoHD : it.video;
   if (FILM.src !== src) { FILM.src = src; FILM.ready = false; FILM.dur = 0; FILM.poster = null; filmV.pause(); filmV.muted = false; filmV.loop = true; filmV.controls = false; filmV.preload = 'auto'; if (it.poster) filmV.poster = it.poster; else filmV.removeAttribute('poster'); filmV.src = src; filmV.load();
-    if (it.poster) { const im = new Image(); im.onload = () => { if (FILM.src === src) { FILM.poster = im; if (!FILM.dur) FILM.asp = im.naturalWidth / im.naturalHeight; filmPosterDraw(im); } }; im.src = it.poster; } }
+    if (it.poster) { const im = new Image(); im.onload = () => { if (FILM.it === it) { FILM.poster = im; if (!FILM.dur) FILM.asp = im.naturalWidth / im.naturalHeight; filmPosterDraw(im); } }; im.src = it.poster; } }
   wakeMobileFrames(); if (reduce) filmDisarm(); else filmArm(); }
+filmV.addEventListener('error', () => {
+  const it = FILM.it;
+  if (!it || !filmV.error) return;
+  if (FILM.src === it.videoHD && it.video && it.video !== it.videoHD) {
+    FILM.src = it.video;
+    FILM.ready = false;
+    filmV.src = it.video;
+    filmV.load();
+    if (!reduce && !FILM.held) filmArm();
+    return;
+  }
+  filmDisarm();
+  $('f-note').textContent = 'The demo couldn’t load. The project description is still available.';
+  $('f-note').hidden = false;
+  FILM.src = '';
+});
 filmV.addEventListener('loadedmetadata', () => { if (filmV.videoWidth) FILM.asp = filmV.videoWidth / filmV.videoHeight; FILM.dur = isFinite(filmV.duration) ? filmV.duration : 0; thBox.style.setProperty('--asp', FILM.asp); FILM.capKey = ''; filmRateApply(); wakeMobileFrames(); });
 filmV.addEventListener('playing', () => { if (!FILM.ready) { FILM.ready = true; filmAmbDraw(filmV); FILM.ambAt = performance.now(); } filmPausePaint(); wakeMobileFrames(); });
 filmV.addEventListener('pause', () => { filmPausePaint(); wakeMobileFrames(); });
@@ -3120,7 +3178,7 @@ function filmTick() {
   }
   if (!loupeEl) return;
   if (!vis || FILM.open) {
-    if (loupeEl.style.opacity !== '0') { loupeEl.style.opacity = '0'; loupeEl.classList.remove('on', 'scrubbing', 'scrub-hover'); loupeEl.setAttribute('aria-hidden', 'true'); }
+    if (loupeEl.style.opacity !== '0') { loupeEl.style.opacity = '0'; loupeEl.classList.remove('on', 'scrubbing', 'scrub-hover'); loupeEl.inert = true; loupeEl.setAttribute('aria-hidden', 'true'); }
     return;
   }
   const c = filmCircle(), showUi = c.rx > 24;
@@ -3129,10 +3187,12 @@ function filmTick() {
   loupeEl.style.top = c.cy.toFixed(1) + 'px';
   loupeEl.style.setProperty('--lrx', c.rx.toFixed(1) + 'px');
   loupeEl.style.setProperty('--lry', c.ry.toFixed(1) + 'px');
-  loupeEl.classList.toggle('speed-in', c.cy + c.ry * 1.14 + 37 > innerHeight);   // no room under the collar: the speed pusher moves inside the window
+  const lowerEdge = mobileViewport.matches && mobL.pt > 0 ? mobL.pt : innerHeight;
+  loupeEl.classList.toggle('speed-in', c.cy + c.ry * 1.14 + 37 > lowerEdge);   // no room under the collar: the speed pusher moves inside the window
   loupeEl.style.opacity = showUi ? a.toFixed(3) : '0';
   const interactive = showUi && a > 0.65;
   loupeEl.classList.toggle('on', interactive);
+  if (loupeEl.inert === interactive) loupeEl.inert = !interactive;
   loupeEl.setAttribute('aria-hidden', String(!interactive));
   const prog = FILM.scrub ? FILM.scrubFrac : (FILM.dur > 0 ? clamp(filmV.currentTime / FILM.dur, 0, 1) : 0);
   if (loupeSweep) loupeSweep.style.strokeDashoffset = (LOUPE_CIRC * (1 - prog)).toFixed(2);
@@ -3146,7 +3206,7 @@ function filmTick() {
 }
 /* ---------- Writing: the small seconds opens into a loupe of the watch each article is about. The other articles' watches sit round the rim at 60, 15, 30 and 45,
    and the seconds hand rides the rim from one to the next. Like the projects Loupe it is a page overlay laid over the subdial's projected circle, scaled from it ---------- */
-const WR = { el: $('wr-ui'), a: 0, vis: false, front: 0, cur: -1, land: 0, chips: [], labs: [], imgs: [], R: 0 };
+const WR = { requested: false, el: $('wr-ui'), a: 0, vis: false, front: 0, cur: -1, land: 0, chips: [], labs: [], imgs: [], R: 0 };
 const wrOn = () => !!WR.el && DATA.sec.items.length > 1 && DATA.sec.items.every((it) => it.image);
 if (wrOn()) {
   const items = DATA.sec.items, n = items.length;
@@ -3157,7 +3217,7 @@ if (wrOn()) {
     $('wr-track').innerHTML = t + '<circle r="256" fill="none" stroke="#14161a" stroke-width="5"/>'; }
   items.forEach((it, i) => { const deg = i * 360 / n, b = document.createElement('button'), im = document.createElement('img');
     b.type = 'button'; b.className = 'wr-chip'; b.style.setProperty('--a', deg + 'deg'); b.setAttribute('aria-label', (it.short || 'Article ' + (i + 1)) + ': ' + it.t);
-    im.src = it.image; im.alt = ''; im.decoding = 'async'; b.appendChild(im); b.addEventListener('click', (e) => { e.stopPropagation(); audioOn(); wrGo(i); });
+    im.dataset.src = it.image; im.alt = ''; im.decoding = 'async'; b.appendChild(im); b.addEventListener('click', (e) => { e.stopPropagation(); audioOn(); wrGo(i); });
     $('wr-chips').appendChild(b); WR.chips.push(b);
     const l = document.createElement('span'), a = deg * Math.PI / 180, x = Math.sin(a) * 1.06, y = -Math.cos(a) * 1.06, tx = Math.cos(a), ty = Math.sin(a), sec = Math.round(i * 60 / n) || 60;
     l.className = 'wr-lab'; const num = document.createElement('b'); num.textContent = String(sec); l.append(num, it.short || '');
@@ -3190,7 +3250,7 @@ function wrGo(i) { if (focus !== 'sec') return; const n = DATA.sec.items.length,
 function wrTick() {
   if (!wrOn()) return;
   const want = focus === 'sec' ? 1 : 0; WR.a += (want - WR.a) * (snap ? 1 : 0.1);
-  if (WR.a < 0.01) { if (WR.vis) { WR.vis = false; WR.el.style.opacity = '0'; WR.el.classList.remove('on'); WR.el.setAttribute('aria-hidden', 'true'); } return; }
+  if (WR.a < 0.01) { if (WR.vis) { WR.vis = false; WR.el.style.opacity = '0'; WR.el.classList.remove('on'); WR.el.inert = true; WR.el.setAttribute('aria-hidden', 'true'); } return; }
   const c = secCircle(), left = mobileViewport.matches ? innerWidth : (WR.colX || innerWidth * 0.59);
   /* half again the subdial, but never into the text column, off the top, or under the bottom edge; and never smaller than the subdial it covers */
   let R = Math.min(c.r * 1.46, (left - 24 - c.cx) / 1.19, (left - 90 - c.cx) / 1.04, (c.cx - 86) / 1.04, (c.cy - 70) / 1.2, (innerHeight - c.cy - 36) / 1.24);
@@ -3200,25 +3260,87 @@ function wrTick() {
   WR.vis = true; WR.R = R;
   WR.el.style.left = c.cx.toFixed(1) + 'px'; WR.el.style.top = c.cy.toFixed(1) + 'px'; WR.el.style.setProperty('--R', R.toFixed(1) + 'px');
   const a = c.r > 24 ? WR.a : 0; WR.el.style.opacity = a.toFixed(3);
-  const on = a > 0.65; if (on !== WR.el.classList.contains('on')) { WR.el.classList.toggle('on', on); WR.el.setAttribute('aria-hidden', String(!on)); } }
+  const on = a > 0.65; if (on !== WR.el.classList.contains('on')) { WR.el.classList.toggle('on', on); WR.el.inert = !on; WR.el.setAttribute('aria-hidden', String(!on)); } }
 { const colX = () => { const t = $('f-title'), rl = $('rail'); if (!t || mobileViewport.matches) return; const r = t.getBoundingClientRect(); if (r.width) WR.colX = r.left; if (rl) { const q = rl.getBoundingClientRect(); WR.nav = q.width ? q : null; } };
   addEventListener('resize', () => { WR.colX = 0; requestAnimationFrame(colX); }); fEl.addEventListener('transitionend', colX); setInterval(() => { if (focus === 'sec' && !WR.colX) colX(); }, 500); }
 function paint() {
   const D = DATA[focus], n = D.items.length, it = D.items[idx[focus]];
   fEl.dataset.work = focus;
+  fEl.scrollTop = 0;
   $('f-kicker').textContent = '02 / Selected work / ' + WNAME[focus]; $('f-title').textContent = it.t; $('f-body').textContent = it.d;
   { const fx = $('f-fact'), fact = focus === 'sec' && it.fact || ''; fx.hidden = !fact; fx.textContent = fact; }
   if (focus === 'sec') wrPaint(idx.sec);
   { const fm = $('f-media'), src = focus === 'moon' && !it.video && it.image; fm.hidden = !src; if (src && fm.dataset.src !== src) { fm.dataset.src = src; fm.replaceChildren(); const m = document.createElement('img'); m.src = src; m.alt = it.t; fm.appendChild(m); } }
   filmFor(focus === 'moon' && it.video ? it : null);
-  const l = $('f-link'); l.style.display = it.link && it.url ? 'inline-block' : 'none'; if (it.url) { l.textContent = it.link; l.href = it.url; l.target = '_blank'; l.rel = 'noopener'; }   // no button until there is somewhere to go
+  const l = $('f-link'); l.hidden = !(it.link && it.url); if (it.url) { l.textContent = focus === 'sec' ? 'Read article ↗' : it.link; l.href = it.url; l.target = '_blank'; l.rel = 'noopener'; }   // no button until there is somewhere to go
   $('f-note').textContent = D.note || ''; $('f-note').hidden = !D.note; $('f-count').textContent = (idx[focus] + 1) + ' of ' + n; $('f-hint').textContent = '';
   stopsPaint();
 }
+// Keep the controls and article link in reach before long summaries on phones.
+function positionProjectControls() {
+  const bar = fEl.querySelector('.fbar'), link = $('f-link');
+  if (mobileViewport.matches) {
+    fEl.prepend(bar);
+    bar.append(link);
+  } else {
+    $('f-note').before(link);
+    $('f-note').after(bar);
+  }
+}
+positionProjectControls();
+mobileViewport.addEventListener('change', positionProjectControls);
+// Use the same film index as the date wheel. Only mount the full-resolution
+// image on demand, and return to the frame the visitor last viewed.
+const viewer = $('film-view');
+function showFrame() {
+  const frame = DATA.date.items[idx.date];
+  const photo = $('frame-photo');
+  photo.alt = frame.t;
+  photo.src = 'photos/' + (frame.file || String(idx.date+1).padStart(2,'0') + '.jpg');
+  $('frame-title').textContent = frame.t;
+  $('frame-count').textContent = (idx.date+1) + ' / ' + DATA.date.items.length;
+}
+$('view-frame').onclick = () => { showFrame(); viewer.showModal(); };
+$('frame-close').onclick = () => viewer.close();
+viewer.onclose = () => $('frame-photo').removeAttribute('src');
+$('frame-prev').onclick = () => stepFocus(-1);
+$('frame-next').onclick = () => stepFocus(1);
+viewer.addEventListener('keydown', e => {
+  e.stopPropagation();
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    stepFocus(e.key === 'ArrowLeft' ? -1 : 1);
+  }
+});
+let photoSwipe;
+viewer.addEventListener('pointerdown', e => {
+  photoSwipe = e.isPrimary && e.target.id === 'frame-photo' ? {x:e.clientX, y:e.clientY, id:e.pointerId} : null;
+});
+viewer.addEventListener('pointercancel', () => { photoSwipe = null; });
+viewer.addEventListener('pointerup', e => {
+  const start = photoSwipe;
+  photoSwipe = null;
+  if (!start || start.id !== e.pointerId) return;
+  const dx = e.clientX - start.x;
+  if (Math.abs(dx) > Math.max(42, Math.abs(e.clientY - start.y)*1.5)) stepFocus(dx < 0 ? 1 : -1);
+});
+let projectSwipe;
+fEl.addEventListener('pointerdown', e => {
+  projectSwipe = mobileViewport.matches && e.isPrimary && e.pointerType === 'touch' &&
+    !e.target.closest('button,a,input') ? {id:e.pointerId, x:e.clientX, y:e.clientY, focus} : null;
+});
+fEl.addEventListener('pointercancel', () => { projectSwipe = null; });
+fEl.addEventListener('pointerup', e => {
+  const start = projectSwipe;
+  projectSwipe = null;
+  if (!start || start.id !== e.pointerId || start.focus !== focus) return;
+  const dx = e.clientX - start.x;
+  if (Math.abs(dx) > Math.max(48, Math.abs(e.clientY - start.y) * 1.6)) stepFocus(dx < 0 ? 1 : -1);
+});
 function stepFocus(dir) {
   if (!focus || slide) return; const n = DATA[focus].items.length; idx[focus] = (idx[focus] + dir + n) % n;
-  if (focus === 'date') { loadPhotos(idx.date); photoB.material.map = photos[idx.date]; photoB.visible = true; slide = { t: 0, dir }; snd.date(); }
-  if (focus === 'moon') { moonTarget += -dir * TAU / NPROJ; snd.moon(); }
+  if (focus === 'date') { if (viewer.open) showFrame(); loadPhotos(idx.date); photoB.material.map = photos[idx.date]; photoB.visible = true; slide = { t: 0, dir }; snd.date(); }
+  if (focus === 'moon') { moonTarget += -dir * TAU / NPROJ; if (reduce) moonRot = moonTarget; snd.moon(); }
   if (focus === 'sec') { secSteps += dir > 0 ? dir : n + dir; snd.sec(); }   // a seconds hand only goes forward: back is most of a turn on
   paint();
 }
@@ -3229,7 +3351,7 @@ function enterStop(k) {
   paint();
   if (!fEl.contains(document.activeElement)) fEl.focus({ preventScroll: true });
 }
-function leaveStop() { if (!focus) return; focus = null; document.body.classList.remove('focused'); filmFor(null); }
+function leaveStop() { if (!focus) return; if (viewer.open) viewer.close(); focus = null; document.body.classList.remove('focused'); filmFor(null); }
 function openFocus(k) { goWork(k); }
 function closeFocus() { if (focus) jumpTo(CD); }
 $('f-prev').onclick = () => { audioOn(); stepFocus(-1); }; $('f-next').onclick = () => { audioOn(); stepFocus(1); };
@@ -3277,6 +3399,7 @@ if (CT.jobs) Object.keys(ROLES).forEach((k) => { const j = CT.jobs[k]; if (!j) r
 if (RAIL) railDom();
 /* The phone selector follows the same chronology as the desktop board. */
 const mobileChips = document.querySelector('.panel[data-ch="1"] .chips');
+if (!RAIL && mobileChips) strapDrawerInit(mobileChips.closest('.panel'), mobileChips);
 if (!RAIL && mobileChips) RJ.order.forEach(k => { const button = mobileChips.querySelector('[data-strap="' + k + '"]'); if (button) mobileChips.appendChild(button); });
 const chips = [...document.querySelectorAll('[data-strap]')];
 if (!RAIL) {
@@ -3292,18 +3415,31 @@ if (!RAIL) {
 }
 let strapRequest = 0;
 async function pickStrap(k) { const request = ++strapRequest, sk = k === 'consulting' && upGone ? 'upcycle' : k;
-  if (mobileViewport.matches && STRAPS[sk].maps && !STRAPS[sk].dressed && !bakedStraps.isPrepared(sk)) {
+  chips.forEach((c) => c.setAttribute('aria-pressed', c.dataset.strap === k));
+  const fill = () => { const R = ROLES[k], sl = $('s-link'); $('s-title').textContent = R[0]; $('s-place').textContent = R[4] || ''; $('s-years').textContent = RJ.years[k] || ''; $('s-body').textContent = R[1];
+    sl.hidden = !R[3]; if (R[3]) { sl.textContent = R[2] || R[3]; sl.href = R[3]; }
+    const pl = typeof document !== 'undefined' && document.querySelector && document.querySelector(RAIL ? '.panel.railed .plate' : '.panel[data-ch="1"]'); if (pl) pl.scrollTop = 0; };
+  const instant = !RAIL || !rl.cardK || rl.cardK === k + sk;
+  rl.role = k; rl.cardK = k + sk;
+  if (instant) fill(); else plateSwap(fill);
+  if (!RAIL && rl.trigger) {
+    const trigger = rl.trigger;
+    trigger.setAttribute('aria-label', 'Choose an experience. ' + ROLES[k][0] + ' selected');
+    const peek = trigger.querySelector('.strap-peek');
+    const next = RJ.order[(RJ.order.indexOf(k) + 1) % RJ.order.length];
+    peek.dataset.src = 'photos/straps/' + next + '.webp';
+    trigger.querySelector('.count').textContent = (RJ.order.indexOf(k) + 1) + '/' + RJ.order.length;
+  }
+  // Role copy is local. The material request only controls which strap is fitted.
+  if ((!RAIL || mobileViewport.matches) && STRAPS[sk].maps && !STRAPS[sk].dressed && !bakedStraps.isPrepared(sk)) {
     const button = chips.find(c => c.dataset.strap === k); if (button) button.setAttribute('aria-busy', 'true');
     try { await bakedStraps.prepare(sk); }
     catch (error) { console.warn('Strap surface unavailable; keeping the current strap.', error); return; }
     finally { if (button) button.removeAttribute('aria-busy'); }
     if (request !== strapRequest) return; // A later tap owns the selection.
   }
-  setStrap(sk); chips.forEach((c) => c.setAttribute('aria-pressed', c.dataset.strap === k));
-  const fill = () => { const R = ROLES[k], sl = $('s-link'); $('s-title').textContent = R[0]; $('s-place').textContent = R[4] || ''; $('s-years').textContent = RJ.years[k] || ''; $('s-body').textContent = R[1];
-    sl.hidden = !R[3]; if (R[3]) { sl.textContent = R[2] || R[3]; sl.href = R[3]; }
-    const pl = typeof document !== 'undefined' && document.querySelector && document.querySelector('.panel.railed .plate'); if (pl) pl.scrollTop = 0; };
-  if (!RAIL || !rl.cardK || rl.cardK === k + sk) { rl.cardK = k + sk; fill(); return; } rl.cardK = k + sk; plateSwap(fill); }   // the plate changes on the click, not when the strap lands
+  setStrap(sk);
+}
 /* the plate's change: the old lines lift a hair and fade together, then the new ones rise into place one after another (title, place and years, paragraph, link).
    A later click takes over from wherever the lines are. Reduced motion: a short crossfade and nothing moves. PL.hold (tests) freezes the new lines at that many ms in */
 const PL = { gen: 0, hold: null }, PLD = [0, 40, 80, 120];
@@ -3313,7 +3449,11 @@ function plateSwap(fill) { const g = ++PL.gen, ls = plateLines(), rm = reduce; i
     return el.animate([{ opacity: o, transform: tf }, { opacity: 0, transform: rm ? 'none' : 'translateY(-4px)' }], { duration: rm ? 60 : 140, easing: 'ease-in', fill: 'forwards' }); });
   out[0].finished.then(() => { if (g !== PL.gen) return; fill();
     ls.forEach((el, i) => { el.getAnimations().forEach((a) => a.cancel()); const a = el.animate([{ opacity: 0, transform: rm ? 'none' : 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: rm ? 60 : 320, delay: rm ? 0 : PLD[i], easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'backwards' }); if (PL.hold != null) { a.pause(); a.currentTime = PL.hold; } }); }).catch(() => {}); }
-chips.forEach((c) => c.addEventListener('click', () => { if (strapDrawer.mobile && strapDrawer.dialog.open) strapDrawerClose(c.dataset.strap); else pickStrap(c.dataset.strap); })); pickStrap('consulting');
+chips.forEach((c) => c.addEventListener('click', () => { if (strapDrawer.mobile && strapDrawer.dialog.open) {
+  if (RAIL) return strapDrawerClose(c.dataset.strap);
+  strapDrawerClose();
+}
+pickStrap(c.dataset.strap); })); pickStrap('consulting');
 /* the pen: a beat after the strap copy comes into view, "straps" gets struck out and "caps" written over it */
 const fixEl = $('fix'); let fixT = 0, fixDone = !fixEl; if (fixEl && reduce) { fixEl.classList.add('on'); fixDone = true; }
 function fixTick(dt) { if (fixDone) return; const p = panels.find((q) => q.dataset.ch === '1'); if (p && p.classList.contains('live')) { fixT += dt; if (fixT > (SNAP ? 0.6 : 1.4)) { fixDone = true; fixEl.classList.add('on'); snd.scribble(); } } else fixT = 0; }
@@ -3584,7 +3724,16 @@ const intPins = [...document.querySelectorAll('.hot[data-int]')], cbPanel = docu
 function footFix(on) { const t = $('int-t'); t.style.paddingTop = on ? '1.45em' : ''; if (!on) return; t.innerHTML = '<span class="sr">Football</span><span aria-hidden="true" class="fix" id="fixf"><span class="was">Soccer</span><svg class="strike" viewBox="0 0 100 20" preserveAspectRatio="none"><path pathLength="1" vector-effect="non-scaling-stroke" d="M1 12.5C18 11 36 14 54 11S84 8.5 99 9.5"/></svg><span class="now">Football</span></span>'; const f = $('fixf'); if (reduce || footFix.done) { f.classList.add('on'); return; } setTimeout(() => { f.classList.add('on'); if (!footFix.done) { footFix.done = true; snd.scribble(); } }, 900); }
 /* the four parts in a fixed round, for the Next button: wherever the visitor started, it goes on to the next and comes back to the first (r[0], the old line over each title, is no longer shown) */
 const INT_LOOP = ['soccer', 'cooking', 'snow', 'music'], INT_NAME = { soccer: 'Soccer', cooking: 'Cooking', snow: 'Snowboarding', music: 'Music' };
-function pickInt(k) { seenI.add(k); menuNudge(); zbLabel('Zoom out'); document.body.classList.add('dotted'); selInt = zoomK = k; const r = INTS[k]; cbPanel.classList.add('zoomed'); document.body.classList.add('zoomed'); $('int-d').hidden = false; $('int-t').textContent = r[1]; { const nx = INT_LOOP[(INT_LOOP.indexOf(k) + 1) % INT_LOOP.length], nb = $('int-next'); if (nb) { nb.textContent = 'Next: ' + INT_NAME[nx]; nb.dataset.next = nx; } } footFix(k === 'soccer'); $('int-b').textContent = r[2]; $('int-l').textContent = r[3];
+const partLabels = { music: '01 / Record player', soccer: '02 / Balance wheel', cooking: '03 / Skillet', snow: '04 / Escapement' };
+for (const pin of intPins) {
+  const item = document.querySelector('[data-interest="' + pin.dataset.int + '"]');
+  for (const source of [pin,item]) {
+    const peer = source === pin ? item : pin;
+    const sync = () => peer.classList.toggle('linked', source.matches(':hover,:focus-visible'));
+    for (const type of ['pointerenter','pointerleave','focus','blur']) source.addEventListener(type,sync);
+  }
+}
+function pickInt(k) { $('alpine').hidden = k !== 'snow'; $('int-mechanism').textContent = partLabels[k]; seenI.add(k); menuNudge(); zbLabel('Zoom out'); document.body.classList.add('dotted'); selInt = zoomK = k; const r = INTS[k]; cbPanel.classList.add('zoomed'); document.body.classList.add('zoomed'); $('int-d').hidden = false; $('int-t').textContent = r[1]; { const nx = INT_LOOP[(INT_LOOP.indexOf(k) + 1) % INT_LOOP.length], nb = $('int-next'); if (nb) { nb.textContent = 'Next: ' + INT_NAME[nx]; nb.dataset.next = nx; } } footFix(k === 'soccer'); $('int-b').textContent = r[2]; $('int-l').textContent = r[3];
   const ol = $('int-list'); ol.className = r[6] ? 'num' : ''; ol.hidden = !r[4].length; $('int-l').hidden = !r[4].length || !r[3]; ol.replaceChildren(...r[4].map((t) => { const li = document.createElement('li'); const item = typeof t === 'string' ? { name: t } : t; const url = item.url || ''; if (/^https:\/\//i.test(url)) { const a = document.createElement('a'); a.textContent = item.name; a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; li.appendChild(a); } else li.textContent = item.name; return li; }));
   $('int-ph').replaceChildren(...r[5].map((p) => { const im = document.createElement('img'); im.src = p.src; im.alt = p.alt || ''; im.loading = 'lazy'; return im; }));
   intPins.forEach((p) => p.classList.toggle('sel', p.dataset.int === k)); $('int-deck').hidden = k !== 'music'; document.body.classList.toggle('deck', k === 'music'); document.body.classList.toggle('cook', k === 'cooking'); document.body.classList.toggle('pitch', k === 'soccer'); $('int-score').hidden = k !== 'soccer'; { const cb = $('pit-curl'); if (cb) cb.hidden = k !== 'soccer'; } soccerBoard.show(k === 'soccer'); if (!musicAcrossSite && k !== 'music') setNeedle(false); spotShow(k === 'music'); }
@@ -3668,17 +3817,17 @@ function zoomApply(dt, sc, cx, cy, act) {
 
 /* ---------- unboxing & recycling Easter egg: on a desktop the first visit of the day opens with the box (index.html decides and sets body.intro); BOX_ENABLED = false hides box, pillow and bin everywhere ---------- */
 const BOX_ENABLED = true, BOX_EGG = false;   // BOX_EGG: the box and the recycling bin staying in the room afterwards. Off for now: the box shrinks away as it leaves, and nothing is built or drawn for it on a visit without the unboxing
-const intro = { on: BOX_ENABLED && document.body.classList.contains('intro'), open: false, t: 0, hold: null, tries: 0, need: 2, lastTry: -1e9, shake: null, idleT: 0, nextTw: 1.4 };
+const intro = { on: BOX_ENABLED && document.body.classList.contains('intro'), open: false, t: 0, hold: null, idleT: 0 };
 let upDone = false;   // every visit starts fresh: the recycled dial only appears once the box goes in the bin
 const gBox = new THREE.Group(); gBox.visible = false; scene.add(gBox);
 const BW = 104, BH = 56, BL = 18, BWT = 4;   // footprint, base height, lid height, wall (mm, the watch's own scale)
-const boxGrain = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, 256, 256);
+const boxGrain = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#dadada'; g.fillRect(0, 0, 256, 256);
   for (let i = 0; i < 14000; i++) { g.fillStyle = 'rgba(' + (Math.random() > 0.5 ? '255,255,255' : '0,0,0') + ',' + Math.random() * 0.22 + ')'; g.fillRect(Math.random() * 256, Math.random() * 256, 1.6, 1.6); }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(6, 6); return t; })();
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1.5, 1.5); return t; })();
 /* plain grained leatherette in a midnight blue, a shade lighter than the page so the box still reads at the back of the room. A soft sheen on the grain
    lifts the faces turned away from the light, and a thin satin lacquer gives the edges a highlight */
-const BOXC = 0x26304a, mBoxOut = new THREE.MeshPhysicalMaterial({ color: BOXC, roughness: 0.5, metalness: 0, bumpMap: boxGrain, bumpScale: 0.6, clearcoat: 0.45, clearcoatRoughness: 0.35, sheen: 0.35, sheenColor: new THREE.Color(0x7d8fb8), sheenRoughness: 0.55, envMapIntensity: 1.4 });
-const mBoxIn = new THREE.MeshStandardMaterial({ color: 0x12151b, roughness: 1, metalness: 0, bumpMap: boxGrain, bumpScale: 0.3 });
+const BOXC = 0x14223b, mBoxOut = new THREE.MeshPhysicalMaterial({ color: BOXC, roughness: 0.5, metalness: 0, map: boxGrain, bumpMap: boxGrain, bumpScale: 0.85, clearcoat: 0.22, clearcoatRoughness: 0.35, sheen: 0.35, sheenColor: new THREE.Color(0x7d8fb8), sheenRoughness: 0.55, envMapIntensity: 1.4 });
+const mBoxIn = new THREE.MeshStandardMaterial({ color: 0xc5b69f, roughness: 1, metalness: 0, map: boxGrain, bumpMap: boxGrain, bumpScale: 0.3 });
 /* the pillow's cloth is a short napped microfibre. One tile of it, 20 mm square: every fibre is laid as a little ramp that rises from root to tip along the local nap,
    and the nap swirls slowly, so patches of it are brushed different ways. The relief becomes a normal map; the colour is lighter on the fibre tips and darker between them */
 function makePillowTextures() { const S = 512, r = prng(909), h = new Float32Array(S * S), tn = new Float32Array(S * S), hb = new Float32Array(S * S), k = TAU / S;
@@ -3855,6 +4004,42 @@ function ensurePillow() {
 if (typeof BOX_ENABLED !== 'undefined' && BOX_ENABLED && intro.on) ensurePillow();
 /* the lid is two leaves, each on a piano hinge along its outer edge, like the doors of a fine watch box: they rise together on soft stays, the left a breath ahead, and stop just past upright */
 const doorAxis = new THREE.Vector3(0, 0, 1), DOOR = rad(106), mHinge = new THREE.MeshStandardMaterial({ color: 0xc9a45c, metalness: 1, roughness: 0.28 });
+function finishPresentationBox() {
+  const stitching = tex(512, (g,n) => {
+    g.scale(2,1);
+    g.lineWidth = 1.35;
+    g.setLineDash([5,4]);
+    g.strokeStyle = '#9aabbd88';
+    g.beginPath(); g.roundRect(9,10,238,n-20,10); g.stroke();
+  });
+  for (const {piv, sd} of doors) {
+    const skin = new THREE.Mesh(new THREE.PlaneGeometry(BW/2,BW),
+      new THREE.MeshBasicMaterial({map:stitching,transparent:true,depthWrite:false}));
+    skin.rotation.x = -Math.PI/2;
+    skin.position.set(-sd*BW/4,BL+.05,0); piv.add(skin);
+    // Half of the recessed thumb catch travels with each leaf.
+    const catchPlate = new THREE.Mesh(new RoundedBoxGeometry(9.6,3.2,1.5,3,.65),mHinge);
+    catchPlate.position.set(-sd*(BW/2-5.35),3.5,BW/2+.48); piv.add(catchPlate);
+  }
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(195,195),new THREE.MeshBasicMaterial({
+    transparent:true,depthWrite:false,map:tex(256,g=>{
+      g.filter='blur(17px)';g.fillStyle='#000c';g.fillRect(57,57,142,142);
+    })
+  }));
+  shadow.rotation.x=-Math.PI/2; shadow.position.set(4,-BH-.6,3); gBox.add(shadow);
+  // Slide one soft reflection over the actual crystal as it turns towards the viewer.
+  const sheen = new THREE.Mesh(new THREE.CircleGeometry(15.9,64),new THREE.MeshBasicMaterial({
+    transparent:true,opacity:0,depthWrite:false,blending:THREE.AdditiveBlending,
+    map:tex(256,g=>{
+      const band=g.createLinearGradient(90,0,166,0);
+      band.addColorStop(0,'#fff0');band.addColorStop(.45,'#ffefd8');band.addColorStop(1,'#fff0');
+      g.fillStyle=band;g.fillRect(0,0,256,256);
+    })
+  }));
+  sheen.position.z=ZTOP+.08; sheen.rotation.z=-.45; sheen.renderOrder=9;
+  LAY.crystal.g.add(sheen);
+  return {shadow,sheen};
+}
 const lidHalves = [];
 const doors = [-1, 1].map((sd) => { const piv = new THREE.Group(); piv.position.set(sd * BW / 2, 0, 0); gBox.add(piv);
   const half = new THREE.Mesh(new RoundedBoxGeometry(BW / 2 + 0.1, BL, BW + 0.6, 3, 1.6), mBoxOut); half.position.set(-sd * (BW / 4 - 0.25), BL / 2, 0); half.castShadow = half.receiveShadow = true; piv.add(half); lidHalves.push(half);
@@ -3865,10 +4050,10 @@ const doors = [-1, 1].map((sd) => { const piv = new THREE.Group(); piv.position.
 { const h = BW / 2 + 0.35, rc = 1.9, pts = [], C = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
   C.forEach((c, i) => { for (let k = 0; k <= 5; k++) { const a = (i + k / 5) * Math.PI / 2; pts.push(new THREE.Vector3(c[0] * (h - rc) + rc * Math.cos(a), 0, c[1] * (h - rc) + rc * Math.sin(a))); } const n = C[(i + 1) % 4], a1 = (i + 1) * Math.PI / 2, p0 = [c[0] * (h - rc) + rc * Math.cos(a1), c[1] * (h - rc) + rc * Math.sin(a1)], p1 = [n[0] * (h - rc) + rc * Math.cos(a1), n[1] * (h - rc) + rc * Math.sin(a1)]; for (let k = 1; k < 12; k++) pts.push(new THREE.Vector3(lerp(p0[0], p1[0], k / 12), 0, lerp(p0[1], p1[1], k / 12))); });
   const pipe = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, true, 'centripetal'), 240, 0.65, 8, true), mHinge); pipe.position.y = -1.05; gBox.add(pipe); }
+const presentation = intro.on ? finishPresentationBox() : null;
 const soft = (t, k = 4.6) => t <= 0 ? 0 : 1 - Math.exp(-k * t) * (1 + k * t);
 const qTw = new THREE.Quaternion(), vTw = new THREE.Vector3(1, 0, 0);
 const setDoors = (dl, dr, tw = 0) => { doors[0].piv.quaternion.setFromAxisAngle(doorAxis, DOOR * dl).multiply(qTw.setFromAxisAngle(vTw, tw)); doors[1].piv.quaternion.setFromAxisAngle(doorAxis, -DOOR * dr).multiply(qTw.setFromAxisAngle(vTw, -tw * 0.7)); };
-const spring = (t, w = 11, z = 6) => t <= 0 ? 0 : 1 - Math.exp(-z * t) * Math.cos(w * t);
 const smo = (x) => { x = clamp(x, 0, 1); return x * x * x * (x * (x * 6 - 15) + 10); };
 const backOut = (x) => { x = clamp(x, 0, 1); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
 
@@ -3920,31 +4105,23 @@ const vX1 = new THREE.Vector3(1, 0, 0), vY1 = new THREE.Vector3(0, 1, 0), qPl = 
    and from TU + 2.2 the watch travels to its place while the empty box closes and drifts off */
 const TU = 1.95, STAGE = { rock: 25, yaw: 36, zoom: 2.6, fx: 0, fy: 26, fz: 4, hov: 58 };
 function introPose(dt, visW, visH, mob, scHero, cx, cy) {
-  if (!RAIL && mob) {
-    const elapsed = intro.open ? (performance.now() - intro.mobileOpenedAt) / 1000 : 0;
-    const reveal = sSmooth((elapsed - 0.18) / 0.7);
-    const sb = Math.min(visW * 0.5, visH * 0.46) / (BW * 1.25);
-    ubk.on = false; intro.shake = null;
-    gBox.visible = true; gBox.position.set(0, visH * 0.06 - reveal * visH * 0.35, -reveal * 150);
-    eBox.set(rad(46), rad(-20), 0, 'YXZ'); gBox.quaternion.setFromEuler(eBox); gBox.scale.setScalar(sb * (1 - reveal * 0.5));
-    setDoors(sSmooth(elapsed / 0.45), sSmooth((elapsed - 0.04) / 0.45));
-    root.scale.setScalar(scHero * Math.max(0.001, reveal)); root.position.set(cx, cy - (1 - reveal) * 8, 0);
-    if (elapsed >= 1.05) { finishIntro(); gBox.visible = false; }
-    return {s: root.scale.x, lc:[cx, cy]};
+  // Only the presentation clock changes speed. Buckle cues and cushion motion
+  // stay on the same timeline, including on phones that explicitly request #intro.
+  if (intro.hold === null) {
+    if (intro.open) intro.t += dt * 1.14;
+    else if (!reduce) intro.idleT += dt;
   }
-  if (intro.open && intro.hold === null) intro.t += dt; const T = intro.hold !== null ? intro.hold : intro.open ? intro.t : 0, idle = intro.open ? 0 : performance.now() / 1000;
-  const sb0 = Math.min(visW * 0.5, visH * 0.46) / (BW * 1.25); let bx0 = 0, by0 = visH * (mob ? 0.06 : 0.02);
-  eBox.set(rad(46 + Math.sin(idle * 0.7) * 1.2), rad(lerp(-20, -6, smo(T / 1.1)) + Math.sin(idle * 0.45) * 3), 0, 'YXZ'); qBox.setFromEuler(eBox);   // tipped toward you, turned a little and breathing while it waits; it squares up as the lids open so the two halves match
-  /* a go at the lid: the box rocks, hops and skitters, and the lids jump against the catch. Before anyone tries, it twitches now and then, as if something inside moved */
-  let sx = 0, sy = 0, lid = 0;
-  if (!intro.open && document.body.classList.contains('ready')) { intro.idleT += dt; if (!intro.shake && intro.tries === 0 && intro.idleT > intro.nextTw) { intro.shake = { t: 0, d: 0.5, a: 0.055, lid: 0.025 }; intro.nextTw = intro.idleT + 2 + Math.random() * 0.6; } }
-  if (intro.shake) { const S = intro.shake; S.t += dt; const u = S.t / S.d; if (u >= 1 || intro.open) intro.shake = null; else { const env = Math.min(1, S.t / 0.04) * (1 - u) * (1 - u), w = S.t * TAU;
-    qT.setFromAxisAngle(vZ, S.a * Math.sin(w * 8.5) * env); qBox.premultiply(qT); sx = S.a * 0.3 * Math.sin(w * 11) * env; sy = S.a * 0.6 * Math.abs(Math.sin(w * 4.25)) * env; lid = S.lid * Math.abs(Math.sin(w * 6.5)) * env; } }
-  bx0 += sx * BW * sb0; by0 += sy * BW * sb0;
-  const u = T - TU, stg = smo((T - 0.95) / 0.75), back = smo((u - 1.75) / 0.8), rock = rad(STAGE.rock) * stg * (1 - back), yaw = rad(STAGE.yaw) * stg * (1 - back), pz = stg * (1 - smo((u - 1.55) / 1.0)), sb = sb0 * lerp(1, STAGE.zoom, pz);
+  const T = intro.hold ?? (intro.open ? intro.t : 0);
+  const rest = 1 - smo(T / 1.2);
+  const sb0 = Math.min(visW * (mob ? 0.69 : 0.5), visH * 0.46) / (BW * 1.25);
+  const bx0 = 0, by0 = visH * (mob ? 0.06 : 0.02);
+  eBox.set(rad(46 + Math.sin(intro.idleT * 0.7) * rest),
+    rad(-6 - 14 * rest + Math.sin(intro.idleT * 0.45) * 2 * rest), 0, 'YXZ');
+  qBox.setFromEuler(eBox);
+  const u = T - TU, stg = smo((T - 0.82) / 1.08), back = smo((u - 1.75) / 0.8), rock = rad(STAGE.rock) * stg * (1 - back), yaw = rad(STAGE.yaw) * stg * (1 - back), pz = stg * (1 - smo((u - 1.55) / 1.0)), sb = sb0 * lerp(1, mob ? 2.2 : STAGE.zoom, pz);
   /* the watch carries its pillow up off the platform by the strap, so the tail has room to swing underneath. As the strap runs out of the buckle the pillow sinks out of the loop,
      and once the tail is clear it drops the rest of the way back onto its plate; then the platform goes down into the box */
-  const dl = soft(T), dr = soft(T - 0.1), lift = cLift(u), sink = 44 * smo((u - 2.3) / 0.55), plat = 16 * spring(T - 0.5, 13, 7) + 28 * smo((T - 0.85) / 0.6) - sink;
+  const dl = soft(T), dr = soft(T - 0.1), lift = cLift(u), sink = 44 * smo((u - 2.3) / 0.55), plat = 16 * soft(T - 0.5, 9) + 28 * smo((T - 0.85) / 0.6) - sink;
   const hh = STAGE.hov * stg - (STAGE.hov - 48) * smo((u - 0.95) / 1.0), ph = hh - lift - 2 * smo((u - CALF.uc - 0.05) / 0.5), sep = hh - ph + sink;
   const inBox = boxS.mode === 'intro' || boxS.mode === 'fly';
   ubk.on = inBox && strapNow === 'consulting' && u < 3.3; ubk.u = u; ubk.lift = sep;
@@ -3956,7 +4133,7 @@ function introPose(dt, visW, visH, mob, scHero, cx, cy) {
     if (!(c & 4) && u > 1 && ubk.free) { intro.cue |= 4; ping({ f: 2600, q: 3, dur: 0.02, vol: 0.035, sharp: 5, ring: 3800, ringVol: 0.12, ringDur: 0.02 }); ping({ when: 0.05, f: 1500, q: 1.6, dur: 0.05, vol: 0.03, sharp: 3, thump: 130 }); buzz(5); } }
   vF.set(STAGE.fx, STAGE.fy + ph + 0.55 * lift, STAGE.fz).multiplyScalar(sb).applyQuaternion(qBox); pBox.set(bx0 - pz * vF.x, by0 - pz * vF.y, -pz * vF.z);
   pilPlace(rock); gPil.position.y += ph; gYaw.rotation.y = yaw;
-  if (boxS.mode === 'intro') { gBox.visible = true; gBox.position.copy(pBox); gBox.position.z -= 260 * smo((u - 2.25) / 0.6); gBox.quaternion.copy(qBox); gBox.scale.setScalar(sb); setDoors(Math.max(dl, lid), Math.max(dr, lid * 0.85)); gPlat.position.y = plat;
+  if (boxS.mode === 'intro') { gBox.visible = true; gBox.position.copy(pBox); gBox.position.z -= 260 * smo((u - 2.25) / 0.6); gBox.quaternion.copy(qBox); gBox.scale.setScalar(sb); setDoors(dl, dr); gPlat.position.y = plat;
     if (u >= 2.85) { boxS.mode = 'fly'; boxS.t = u - 2.85; boxS.hold = intro.hold !== null ? u - 2.85 : null; boxS.from = { p: gBox.position.clone(), q: qBox.clone(), s: sb, dl, dr, plat }; } }
   if (inBox) pilShape(dt, intro.hold !== null, u, sep);
   /* the watch sits on the pillow with its dial up, twelve toward the back, and goes wherever the pillow goes; unbuckled, it lifts off along its own dial normal */
@@ -3967,34 +4144,48 @@ function introPose(dt, visW, visH, mob, scHero, cx, cy) {
   root.position.set(a * a * pIn.x + 2 * a * k * pUp.x + k * k * pHero.x, a * a * pIn.y + 2 * a * k * pUp.y + k * k * pHero.y, a * a * pIn.z + 2 * a * k * pUp.z + k * k * pHero.z);
   root.quaternion.slerpQuaternions(qIn, qHero, smo((k - 0.06) / 0.94)); const s = lerp(sb, scHero, smo(k)); root.scale.setScalar(s);
   gravW.set(0, -1, 0).applyQuaternion(qBox).lerp(vT.set(0, -1, 0), k).normalize();   // in the box, down is the floor of the box
-  if (u > 2.95) document.body.classList.remove('intro');
+  if (presentation) {
+    const {shadow, sheen} = presentation, phase = clamp((u - 2.65) / 1.04, 0, 1);
+    shadow.material.opacity = 1 - smo((T - .55) / .8);
+    shadow.visible = shadow.material.opacity > .01;
+    sheen.visible = phase > 0 && phase < 1;
+    sheen.material.map.offset.x = .76 - phase * 1.52;
+    sheen.material.opacity = .21 * Math.sin(Math.PI * phase);
+  }
+  if (u > 3.43) document.body.classList.remove('intro');
   if (u > 3.75 && intro.hold === null) finishIntro();
   return { s, lc: [lerp(bx0, cx, k), lerp(by0, cy, k)] };
 }
-function openBox() { if (!intro.on || intro.open) return; intro.open = true; intro.mobileOpenedAt = performance.now(); intro.t = 0; audioOn(); snd.lid(); document.body.classList.add('opening'); }
-/* the lid sticks: the first go shakes the box and something inside rattles, the second opens it */
+function openBox() { if (!intro.on || intro.open) return; intro.open = true; intro.t = 0; audioOn(); snd.lid(); document.body.classList.add('opening'); }
 /* a buzz in the hand: phones that support vibration get a pattern; iPhones get the one tick Safari allows, from a hidden switch, and only inside a tap */
 const hapt = (() => { try { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'checkbox'; i.setAttribute('switch', ''); l.appendChild(i); l.style.cssText = 'position:fixed;left:-99px;top:-99px;opacity:0;pointer-events:none'; l.setAttribute('aria-hidden', 'true'); document.body.appendChild(l); return l; } catch (e) { return null; } })();
 function buzz(p, tap) { try { if (navigator.vibrate) navigator.vibrate(p); else if (tap && hapt) hapt.click(); } catch (e) {} }
-function tryOpen() { if (!intro.on || intro.open) return; if (mobileViewport.matches) { intro.shake = null; buzz(18, true); openBox(); return; } const now = performance.now(); if (now - intro.lastTry < 380) return; intro.lastTry = now; audioOn(); intro.tries++;
-  if (intro.tries >= intro.need) { buzz([18, 50, 70], true); openBox(); return; }
-  const n = intro.tries; buzz(n === 1 ? [22, 40, 22, 40, 30] : [28, 35, 28, 35, 28, 35, 45], true); intro.shake = { t: 0, d: n === 1 ? 0.7 : 0.85, a: n === 1 ? 0.1 : 0.15, lid: n === 1 ? 0.05 : 0.1 }; snd.rattle(n);
- }
+function tryOpen() {
+  if (!intro.on || intro.open) return;
+  buzz(18, true);
+  openBox();
+}
+function skipIntro() {
+  if (!intro.on) return;
+  boxS.mode = 'gone';
+  gBox.visible = false;
+  finishIntro();
+}
 let introCool = 0;
-function finishIntro() { intro.on = false; try { localStorage.setItem('unboxed', new Date().toDateString()); } catch (e) {}   /* once a day is enough */ ubk.on = false; gravW.set(0, -1, 0); document.body.classList.remove('intro', 'opening'); if (scrollY > 1) scrollTo(0, 0); document.documentElement.style.overflow = ''; introCool = performance.now() + 1200; }   // land on the start, and let a trackpad's leftover momentum die out
+function finishIntro() { if (presentation) { presentation.sheen.visible = false; presentation.shadow.visible = false; } intro.on = false; try { localStorage.setItem('unboxed', new Date().toDateString()); } catch (e) {}   /* once a day is enough */ ubk.on = false; gravW.set(0, -1, 0); document.body.classList.remove('intro', 'opening'); if (scrollY > 1) scrollTo(0, 0); document.documentElement.style.overflow = ''; introCool = performance.now() + (boxS.mode === 'gone' ? 0 : 220); }   // land on the start, and let a trackpad's leftover momentum die out
 function introAt(T) { intro.on = true; document.body.classList.add('intro'); boxS.mode = 'intro'; boxS.hold = null; binIn = 0; if (T < 0) { intro.open = false; intro.hold = null; document.body.classList.remove('opening'); } else { intro.open = true; intro.hold = T; document.body.classList.add('opening'); } }
 if (intro.on) { document.documentElement.style.overflow = 'hidden'; scrollTo(0, 0);
-  $('i-open').textContent = ''; $('i-open').setAttribute('aria-label', 'Open the box');
+  $('i-skip').addEventListener('click', skipIntro);
+  $('i-open').textContent = 'Open the box'; $('i-open').setAttribute('aria-label', 'Open the box');
   $('i-open').addEventListener('click', tryOpen);
   let pdx = 0, pdy = 0; canvas.addEventListener('pointerdown', (e) => { pdx = e.clientX; pdy = e.clientY; });
   const onBox = (e) => { const r = canvas.getBoundingClientRect(), rc = onBox.r || (onBox.r = new THREE.Raycaster()), v2 = onBox.v || (onBox.v = new THREE.Vector2()); v2.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); rc.setFromCamera(v2, camera); gBox.updateMatrixWorld(true); return rc.intersectObject(gBox, true).length > 0; };
   canvas.addEventListener('pointerup', (e) => { if (intro.on && !intro.open && Math.hypot(e.clientX - pdx, e.clientY - pdy) < 12 && onBox(e)) tryOpen(); });   // a tap on the box itself, not the end of a swipe and not the empty page
   canvas.addEventListener('pointermove', (e) => { if (!intro.on || intro.open || e.pointerType !== 'mouse') { if (canvas.style.cursor === 'pointer' && !intro.on && !FILM.hover) canvas.style.cursor = ''; return; } const now = performance.now(); if (now - (onBox.t || 0) < 90) return; onBox.t = now; canvas.style.cursor = onBox(e) ? 'pointer' : ''; });   // a tap, not the end of a swipe
-  let wheelAt = 0, touchNew = true;   // one go per gesture: a trackpad flick sends dozens of wheel events
-  addEventListener('wheel', (e) => { const now = performance.now(); if (intro.on || now < introCool) { e.preventDefault(); const fresh = e.timeStamp - wheelAt > 320; wheelAt = e.timeStamp; } }, { passive: false });
-  addEventListener('touchstart', () => { touchNew = true; }, { passive: true });
-  addEventListener('touchmove', (e) => { if (intro.on || performance.now() < introCool) { e.preventDefault(); } }, { passive: false });
-  addEventListener('keydown', (e) => { if (intro.on && !intro.open && ['Enter', ' ', 'ArrowDown', 'PageDown'].includes(e.key)) { e.preventDefault(); tryOpen(); } }); }
+  const blockIntroScroll = e => { if (intro.on || performance.now() < introCool) e.preventDefault(); };
+  addEventListener('wheel', blockIntroScroll, { passive: false });
+  addEventListener('touchmove', blockIntroScroll, { passive: false });
+  addEventListener('keydown', (e) => { if (intro.on && e.key === 'Escape') return skipIntro(); if (e.target !== $('i-skip') && intro.on && !intro.open && ['Enter', ' ', 'ArrowDown', 'PageDown'].includes(e.key)) { e.preventDefault(); tryOpen(); } }); }
 
 
 /* ---------- the Easter egg: find the box, throw it about, get it in the bin. It unlocks a dial made of recycled plastic ---------- */
@@ -4195,18 +4386,18 @@ function throwBox(vx, vy, w) { if (boxS.mode === 'gone' || boxS.mode === 'intro'
 
 /* ---------- frame ---------- */
 let W = 0, H = 0, last = performance.now(); const v = new THREE.Vector3(), e = new THREE.Euler();
-let prCap = 2, slowN = 0, fastN = 0;
+const motionQuality = createMotionQuality();
+let quality = 1;
 ['wheel', 'pointerdown', 'pointermove', 'keydown', 'touchstart', 'scroll'].forEach((ev) => addEventListener(ev, () => { window.__act = performance.now(); if (ev !== 'pointermove') window.__actK = window.__act; }, { passive: true, capture: true }));   // __actK leaves out a mouse merely passing over
-/* keep it smooth: if frames run long, render at a slightly lower resolution; nobody sees the difference in motion, everybody feels the stutter */
-function pace(raw) { if (mobileViewport.matches || snap || document.hidden || raw > 0.25) return; if (raw > 1 / 45) { slowN++; fastN = 0; } else { fastN++; if (fastN > 20) slowN = 0; } if (slowN > 24 && prCap > 1) { prCap = Math.max(1, prCap - 0.25); slowN = 0; W = -1; } }
 let sizeH = 0, sizeAt = 0;
 function size() { const w = stage.clientWidth, h = stage.clientHeight;
-  const ratio = w <= 800 ? mobilePixelRatio(w, h, devicePixelRatio) : Math.min(devicePixelRatio || 1, prCap);
+  const native = !RAIL || w <= 800 ? mobilePixelRatio(w, h, devicePixelRatio) : Math.min(devicePixelRatio || 1, 2);
+  const ratio = Math.max(1, native * quality);
   if (w === W && h === H && ratio === renderer.getPixelRatio()) return;
-  if (w === W && w <= 800 && H > 0 && Math.abs(h - H) < 140) { const now = performance.now(); if (h !== sizeH) { sizeH = h; sizeAt = now; } if (now - sizeAt < 140) return; }   /* a phone's toolbar sliding away changes the height a little on every frame: wait for it to stop, then resize once */
-  W = w; H = h; mobL.n = 0; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
-let dialOff = false, first = true, bodyBg = '', mobileMovementHidden = false, shadowAt = -Infinity;
-const mobileView = new THREE.Vector3(); const spot = $('spot');
+  if (w === W && w <= 800 && h !== H && H > 0 && Math.abs(h - H) < 140) { const now = performance.now(); if (h !== sizeH) { sizeH = h; sizeAt = now; } if (now - sizeAt < 140) return; }   /* a phone's toolbar sliding away changes the height a little on every frame: wait for it to stop, then resize once */
+  W = w; H = h; mobL.n = 0; renderer.setDrawingBufferSize(w, h, ratio); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+let dialOff = false, first = true, bodyBg = '', movementHidden = false, shadowAt = -Infinity;
+const viewDirection = new THREE.Vector3(); const spot = $('spot');
 /* phones: the text is a sheet at the bottom, as tall as its words, and the watch takes the room that is left above it. Where each chapter's sheet
    begins is read from the page (it changes with the screen, the fonts and what is open), and the watch eases between them as the chapters turn */
 const mobL = { t: new Array(N).fill(-1), top: 48, pt: -1, n: 0, more: false }, moreEl = $('more'), topEl = $('top');
@@ -4230,6 +4421,14 @@ if (document.fonts) document.fonts.ready.then(() => { mobL.n = 0; wakeMobileFram
 moreEl.addEventListener('click', () => { const lp = focus ? fEl : panels.find((q) => q.classList.contains('live')); if (lp) lp.scrollBy({ top: lp.clientHeight * 0.7, behavior: reduce ? 'auto' : 'smooth' }); });
 async function frame(now) {
   if (document.hidden) { last = now; requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); }); return; }
+  // Limit redraws on settled reading screens. Input, flights, games and media stay responsive.
+  const reading = !mobileViewport.matches && !first && !snap && !intro.on && !jump && !down &&
+    swapT < 0 && !focus && !zoomK && !slide && !burst.on && boxS.mode === 'gone' &&
+    (cur < 1.01 || cur > N - 1.01) && now - (window.__act || 0) > 2000;
+  if (reading && now - last < 1000 / 20 - 0.5) {
+    requestAnimationFrame(time => frame(time).catch(watchBootFailed));
+    return;
+  }
   // Skip the whole scene update while a front-facing phone watch is settled.
   // The open movement keeps running at 30 Hz; actual manipulation and shots use 60 Hz.
   if (mobileViewport.matches && !mobileFrames.shouldFrame(now, {
@@ -4241,7 +4440,11 @@ async function frame(now) {
       Math.abs(cur - mobileChapter) > 0.002 ||
       Math.abs(tx) + Math.abs(ty) + Math.abs(dragX - tx) + Math.abs(dragY - ty) + Math.abs(hy - heroYaw) + Math.abs(hp - heroPitch) > 0.02
   })) { requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); }); return; }
-  pace((now - last) / 1000); const dt = clamp((now - last) / 1000, 0, 0.05), motionDt = mobileViewport.matches ? clamp((now - last) / 1000, 0, 0.25) : dt; last = now; size();   // clamped: the first frame's timestamp can be earlier than the moment the script finished
+  // Deliberate idle gaps aren't dropped frames. Restore full detail once motion stops.
+  const moving = !snap && !reduce && (jump || down || swapT >= 0 || intro.on || slide || armDrag ||
+    PAN.tgt || (zoomK === 'soccer' && (PIT.aim || PIT.mode === 'fly')) || now - (window.__actK || -Infinity) < 200);
+  quality = motionQuality(now, now - last, moving);
+  const dt = clamp((now - last) / 1000, 0, 0.05), motionDt = mobileViewport.matches ? clamp((now - last) / 1000, 0, 0.25) : dt; last = now; size();   // clamped: the first frame's timestamp can be earlier than the moment the script finished
   if (intro.on) { if (scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' }); cur = 0; sPrev = 0; }
   brakeCheck(); let target = mobileViewport.matches ? mobileChapter : cur;
   if (!mobileViewport.matches && !SNAP) target = settle(clamp(scrollY / total(), 0, 1) * (N - 1));
@@ -4257,14 +4460,23 @@ async function frame(now) {
     P = { rx: lerp(A.rx, B.rx, je), ry: lerp(A.ry, B.ry, je), rz: lerp(A.rz, B.rz, je), sc: lerp(A.sc, B.sc, je) * (1 - 0.1 * Math.sin(Math.PI * je) * clamp(jump.far / 3, 0, 1)), sy: lerp(A.sy, B.sy, je), f: mix(A.f, B.f, je), z: mix(A.z, B.z, je), o: mix(A.o, B.o, je), bg: mix(A.bg, B.bg, je), pe: jump.i };
     cv = lerp(jump.c0, jump.i, je); jump.cv = cv; if (x >= 1) { const th = jump.then; jump = null; cur = Math.round(cv); if (th) th(); } }
   lastPose = P; const pe = P.pe, act = Math.round(pe);
-  if (act === CD) document.querySelectorAll('.wfilm img[data-src]').forEach(image => {
-    image.src = image.dataset.src;
-    image.removeAttribute('data-src');
-  });
+  if (act === stopCh('sec') && !WR.requested) {
+    WR.requested = true;
+    WR.chips.forEach(button => { const image = button.firstElementChild; image.src = image.dataset.src; });
+  }
+  if (!iconsStarted && act === stopCh('moon')) prepareProjectIcons();
+  if (act === CD && !mobileViewport.matches && !navigator.connection?.saveData && !filmWarmed) {
+    filmWarmed = true;
+    loadPhotos();
+  }
+  if (act === 1 && !RAIL && rl.trigger) {
+    const peek = rl.trigger.querySelector('.strap-peek');
+    if (peek.getAttribute('src') !== peek.dataset.src) { peek.src = peek.dataset.src; peek.hidden = false; }
+  }
   if (strapDrawer.dialog?.open && (act !== 1 || jump || intro.on)) strapDrawerClose(null, true);
-  if (strapDrawer.mobile) strapDrawer.trigger.disabled = swapT >= 0;
+  if (RAIL && strapDrawer.mobile) strapDrawer.trigger.disabled = swapT >= 0;
   tickGain = 0.35 + 0.65 * clamp(1 - Math.abs(pe - CB) / 0.8, 0, 1);
-  if ((!mobileViewport.matches || !mobileMovementHidden) && typeof caseFX === 'function') caseFX(now / 1000, dt, (selInt === 'music' && !needle) || (selInt === 'cooking' && !(PAN.flare > 0.55)) ? null : selInt); snowTick(now / 1000, dt); panTick(dt);
+  if (!movementHidden && typeof caseFX === 'function') caseFX(now / 1000, dt, (selInt === 'music' && !needle) || (selInt === 'cooking' && !(PAN.flare > 0.55)) ? null : selInt); snowTick(now / 1000, dt); panTick(dt);
   if (armDrag && armDrag.t != null) armOff += (armDrag.t - armOff) * Math.min(1, dt * 18); else armOff += ((zoomK === 'music' && !needle ? 1 : 0) - armOff) * Math.min(1, dt * 3.5);
   gTone.rotation.z = TONE0 + ARMSWING * armOff; armAt(anchors['i-arm'], armOff); armTag(!needle && !armDrag);   // off the record, the arm swings out to its rest   // the flame flickers, the record turns   // a faint tick out front; you hear it properly at the back, with the movement in view
   let sk, fe, tf = 1;
@@ -4280,8 +4492,8 @@ async function frame(now) {
   /* whole turns the visitor spun in are dropped while they can't be seen (fully free or fully hidden), so leaving Home or Experience never unwinds several turns at once */
   if (!down) { tx *= 0.93; ty *= 0.93; if (freeW > 0.999 || freeW < 0.001) { const k = 360 * Math.round(hy / 360); if (k) { hy -= k; heroYaw -= k; } } }
   dragX += (tx - dragX) * 0.2; dragY += (ty - dragY) * 0.2; hy += (heroYaw - hy) * 0.18; hp += (heroPitch - hp) * 0.18;
-  const swayT = snap || mobileViewport.matches ? 0 : (act === 0 || act === N - 1) ? 1 : (act === CB || act === 1 ? 1 : 0.3) * (1 - fe) * (1 - 0.8 * cz);
-  swayS = snap || mobileViewport.matches ? 0 : swayS + (swayT - swayS) * (1 - Math.exp(-dt * 3));   // the idle sway eases between chapters instead of switching in one frame
+  const swayT = reduce || mobileViewport.matches ? 0 : (act === 0 || act === N - 1) ? 1 : (act === CB || act === 1 ? 1 : 0.3) * (1 - fe) * (1 - 0.8 * cz);
+  swayS = reduce || mobileViewport.matches ? 0 : swayS + (swayT - swayS) * (1 - Math.exp(-dt * 3));   // the idle sway eases between chapters instead of switching in one frame
   const s = now / 1000, sway = swayS;
   if (BOX_ENABLED && intro.on && W > 800 && !pillowReady) ensurePillow();
   const mob = W <= 800, visH = 2 * camera.position.z * Math.tan(rad(camera.fov / 2)), visW = visH * camera.aspect;
@@ -4294,8 +4506,9 @@ async function frame(now) {
     // Short readers can sit near the rail without dragging the dial into the copy.
     if (act === 0) mobileCenter = Math.min(mobileCenter, H * 0.43);
     // Keep the top buckle below the dial selector in the full-watch views.
-    mobileCenter += Math.min(36, H * 0.05) * (1 - fe) * (1 - cz);
+    mobileCenter += Math.min(36, H * 0.05) * (1 - fe) * (1 - cz) * (1 - clamp(cv - 1, 0, 1));
     if (act === 1) mobileCenter += 20 * (1 - cz);
+    if (act === N - 1) mobileCenter += Math.min(24, H * .03);
   }
   const fit = mob ? Math.min(visW * 0.96, visH * mH / H * 1.25) : Math.min(visH * 0.7, visW * 0.5), unit = fit / 50;
   let sc = P.sc * unit * (mob ? 0.9 : 1);
@@ -4306,12 +4519,14 @@ async function frame(now) {
     focusScale = Math.min(focusScale * 0.66, bandLimit);
   }
   sc = sc > 0 && focusScale > 0 ? sc * Math.pow(focusScale / sc, fe) : lerp(sc, focusScale, fe);
-  const pan = snap || mob ? 0 : cz;   // in close, the camera never quite sits still: a slow pan round the part
+  const pan = reduce || mob ? 0 : cz;   // in close, the camera never quite sits still: a slow pan round the part
   e.set(rad(lerp(P.rx, -6, fe) + dragY + hp * freeW + Math.sin(s * 0.5) * 1.5 * sway + ZSIGN * zTilt[0] + Math.sin(s * 0.31) * 2.5 * pan), rad(P.ry + dragX + hy * freeW + Math.sin(s * 0.33) * 4 * sway + zTilt[1] + Math.sin(s * 0.23 + 1) * 6 * pan), rad(P.rz + zTilt[2]), 'XYZ');
   root.quaternion.setFromEuler(e); root.scale.setScalar(sc);
   const fc = FZ.c;
   v.set(lerp(P.f[0], fc[0], fe), lerp(P.f[1], fc[1], fe), lerp(P.f[2], ZD + P.z[2] * (1 - fe), fe)).multiplyScalar(sc).applyQuaternion(root.quaternion);
-  const cx = mob ? 0 : -visW * 0.2, cy = mob ? visH * (0.5 - mobileCenter / H) : 0;
+  // Leave room for the left navigation and writing labels on landscape phones.
+  const landscapeShift = !mob && W <= 1000 && H <= 540 ? 0.041 * fe : 0;
+  const cx = mob ? 0 : visW * (landscapeShift - 0.2), cy = mob ? visH * (0.5 - mobileCenter / H) : 0;
   root.position.set(cx - v.x, cy - v.y, -v.z); glow.position.x = cx; glow.position.y = cy;
   zoomApply(dt, sc, cx, cy, act);
   let lc = [cx, cy], scU = sc; if (intro.on) { const r = introPose(dt, visW, visH, mob, sc, cx, cy); lc = r.lc; scU = r.s; glow.position.x = lc[0]; glow.position.y = lc[1]; }
@@ -4325,9 +4540,14 @@ async function frame(now) {
     if (mob && n === 'strap') opacity *= 1 - clamp(P.sy / 12, 0, 1);
     setOpacity(n, opacity);
   });
-  mobileView.copy(camera.position).sub(root.position).applyQuaternion(qi.copy(root.quaternion).invert());
-  mobileMovementHidden = movementIsCovered(mob, mobileView.z / mobileView.length(), gDial.position.z, gMov.position.z, LAY.dial.o, LAY.case.o);
-  gMov.visible = LAY.mov.o > 0.01 && !mobileMovementHidden;
+  viewDirection.copy(camera.position).sub(root.position).applyQuaternion(qi.copy(root.quaternion).invert());
+  const facing = viewDirection.z / viewDirection.length();
+  movementHidden = movementIsCovered(facing, gDial.position.z, gMov.position.z, LAY.dial.o, LAY.case.o);
+  gMov.visible = LAY.mov.o > 0.01 && !movementHidden;
+  gUnder.visible = !movementHidden;
+  // The opaque case and seated dial hide the back only from nearly straight on.
+  gBack.visible = LAY.back.o > 0.01 && !(movementHidden && facing > 0.82 && Math.abs(gBack.position.z) < 0.1);
+  if (!movementStarted && (!movementHidden || jump?.i === CB)) prepareMovement();
   rotorPhysics(dt);
   let so = 0; natoP = 1;
   if (swapT >= 0 && RAIL) { const was = swapT; if (!swapHold) swapT += dt; so = railStep(was, swapT, P.sy); }
@@ -4342,26 +4562,16 @@ async function frame(now) {
   strapPhysics(snap ? 0.05 : dt, P.sy + so * 12, -so * 0.9);
   wDate += ((focus === 'date' ? 1 : 0) - wDate) * (snap ? 1 : 0.14); wMoon += ((focus === 'moon' ? 1 : 0) - wMoon) * (snap ? 1 : 0.09);
   filmTick(); wrTick(); mCover.opacity = 1 - wMoon; moonCover.visible = wMoon < 0.99; photoA.material.opacity = photoB.material.opacity = wDate; photoA.visible = wDate > 0.01;
-  if (slide) { slide.t += dt / 0.22; const x = clamp(slide.t, 0, 1), se = x * x * (3 - 2 * x); photoA.position.y = -slide.dir * 2.75 * se; photoB.position.y = slide.dir * 2.75 * (1 - se);   /* clockwise, like a date disc at three: Next brings the new frame down from the top, Back up from below */ if (x >= 1) { photoA.material.map = photoB.material.map; photoA.position.y = 0; photoB.visible = false; slide = null; } }
-  const half = clamp(30 * scU, 14, 64); const sh = key.shadow.camera; sh.left = -half; sh.right = half; sh.top = half; sh.bottom = -half; sh.updateProjectionMatrix();
+  if (slide) { slide.t += reduce ? 1 : dt / 0.22; const x = clamp(slide.t, 0, 1), se = x * x * (3 - 2 * x); photoA.position.y = -slide.dir * 2.75 * se; photoB.position.y = slide.dir * 2.75 * (1 - se);   /* clockwise, like a date disc at three: Next brings the new frame down from the top, Back up from below */ if (x >= 1) { photoA.material.map = photoB.material.map; photoA.position.y = 0; photoB.visible = false; slide = null; } }
+  const half = intro.on ? clamp(78 * scU, 32, 132) : clamp(30 * scU, 14, 64); const sh = key.shadow.camera; sh.left = -half; sh.right = half; sh.top = half; sh.bottom = -half; sh.updateProjectionMatrix();
+  // A low side reflection defines the edges of the leather and brushed links.
+  rim.intensity = 0.7 + 0.42 * Math.max(0, 1 - Math.abs(pe - 1));
   key.target.position.set(lc[0], lc[1], 0); key.position.set(lc[0] - 70, lc[1] + 110, 190); key.shadow.normalBias = 0.05 * scU;
   scene.background.setRGB(P.bg[0] / 255, P.bg[1] / 255, P.bg[2] / 255, THREE.SRGBColorSpace);
   const bgHex = '#' + scene.background.getHexString(); if (bgHex !== bodyBg) { bodyBg = bgHex; document.body.style.background = bgHex; }
-  if (first && !mob) {
-    await bootYield('Winding the movement…');
-    const hidden = [], textures = new Set();
-    (BOX_ENABLED ? [gMov, gBin, gBox, boxShadow, snow, gBuckle, filmBg] : [gMov, snow, gBuckle, filmBg]).forEach((object) => { if (object && !object.visible) { object.visible = true; hidden.push(object); } });
-    try {
-      await renderer.compileAsync(scene, camera);
-      scene.traverse((object) => { const materials = object.material ? (Array.isArray(object.material) ? object.material : [object.material]) : [];
-        materials.forEach((material) => ['map', 'normalMap', 'roughnessMap', 'bumpMap', 'alphaMap', 'emissiveMap'].forEach((key) => { if (material[key] && material[key].image) textures.add(material[key]); })); });
-      let chunkStarted = performance.now();
-      for (const texture of textures) { renderer.initTexture(texture); if (performance.now() - chunkStarted >= 8) { await bootYield(); chunkStarted = performance.now(); } }
-    } finally { hidden.forEach((object) => { object.visible = false; }); }
-    last = performance.now();
-  }
-  renderer.shadowMap.autoUpdate = !mob;
-  if (shadowUpdateDue(mob, now, shadowAt, first)) { renderer.shadowMap.needsUpdate = true; shadowAt = now; }
+  // render() compiles visible objects only. compileAsync(scene) also walks hidden sections.
+  renderer.shadowMap.autoUpdate = false;
+  if (reading ? now - shadowAt >= 100 : shadowUpdateDue(mob, now, shadowAt, first)) { renderer.shadowMap.needsUpdate = true; shadowAt = now; }
   renderer.render(scene, camera); if (RAIL) railOverlay(mob);
   panels.forEach((p) => { const k = +p.dataset.ch; let o, ty2 = 0; if (jump) o = k === jump.i ? clamp(je * 3 - 2, 0, 1) : clamp(1 - je * 3, 0, 1) * (parseFloat(p.style.opacity) > 0.01 ? 1 : 0); else { o = clamp(1 - Math.abs(pe - k) * 2.4, 0, 1); ty2 = (k - pe) * 40; }
     o *= (k === CD ? 1 - fe : 1); p.style.opacity = o; p.style.transform = 'translateY(' + ty2 + 'px)'; p.classList.toggle('live', k === act && !jump && !(k === CD && focus)); p.style.visibility = o < 0.01 ? 'hidden' : 'visible'; });
@@ -4392,7 +4602,7 @@ async function frame(now) {
     rail.style.setProperty('--p', clamp(q, 0, 1).toFixed(4)); }
   if (!intro.on && cueY0 == null) cueY0 = scrollY; if (!cueGone && cueY0 != null && (Math.abs(scrollY - cueY0) > 8 || jump)) cueGone = true; cueEl.classList.toggle('off', cueGone || act >= N - 1);   /* the arrow is only an invitation: the first scroll or move puts it away for the visit */
   const near = !jump && Math.abs(pe - act) < 0.15 && !focus && fe < 0.2;
-  hots.forEach((h) => { const on = near && +h.dataset.ch === act; h.classList.toggle('on', on); if (on) { anchors[h.dataset.k].getWorldPosition(v).project(camera); h.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * W) + 'px,' + ((-v.y * 0.5 + 0.5) * H) + 'px)'; } });
+  hots.forEach((h) => { const on = near && +h.dataset.ch === act && !(zoomK && h.dataset.int); h.classList.toggle('on', on); if (h.inert === on) h.inert = !on; if (on) { anchors[h.dataset.k].getWorldPosition(v).project(camera); h.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * W) + 'px,' + ((-v.y * 0.5 + 0.5) * H) + 'px)'; } });
   pullTick(W, H);
   $('hint').style.opacity = cv < 0.3 && !intro.on ? 1 : 0;
   scrim.style.opacity = fe; renderer.toneMappingExposure = 1 - 0.36 * fe;
@@ -4401,18 +4611,40 @@ async function frame(now) {
   if (first) {
     first = false;
     // A real rendered frame, followed by a paint opportunity, is the only success signal.
-    requestAnimationFrame(() => setTimeout(() => { if (window.__watchBoot) window.__watchBoot.ready(); else document.body.classList.add('ready'); }, 0));
-    if (!mobileViewport.matches) { const lp = () => { if (intro.on) setTimeout(lp, 400); else setTimeout(loadPhotos, 1500); }; setTimeout(lp, 2500); }
+    requestAnimationFrame(() => setTimeout(() => {
+      if (window.__watchBoot) window.__watchBoot.ready();
+      else document.body.classList.add('ready');
+      if (RAIL && !mobileViewport.matches) prepareMovement();
+      if (!reduce) warmWatch({
+        renderer, camera, scene, strap: gStrap, movement: [gMov, gBack, gUnder],
+        busy: () => intro.on || jump || down || swapT >= 0 || zoomK || performance.now() - (window.__actK || 0) < 240
+      });
+      const destinations = ['home', 'experience', 'projects', 'coding', 'writing', 'film', 'interests', 'contact'];
+      function followSection() {
+        const slug = location.hash.slice(1).toLowerCase();
+        const project = slug ? DATA.moon.items.findIndex(item => String(item.t).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') === slug) : -1;
+        const index = project >= 0 ? stopCh('moon') : destinations.indexOf(slug);
+        if (project >= 0) {
+          moonTarget -= (project - idx.moon) * TAU / NPROJ;
+          idx.moon = project;
+          if (focus === 'moon') paint();
+        }
+        if (index >= 0) jumpTo(index);
+      }
+      addEventListener('hashchange', followSection);
+      followSection();
+    }, 0));
+
   }
   requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); });
 }
 if (SKIP) { boxS.mode = 'gone'; burst.done = true; binIn = 0; } else if (!BOX_EGG) burst.done = true;   // and no box to throw or bin to throw it in
 requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); });
-window.__watch = { railTest: (k) => { rl.force = true; pickStrap(k); }, brace: () => ({ k: +BRSH.k.toFixed(4), res: +BRSH.res.toFixed(4), a: +BRSH.a.toFixed(2), b: +BRSH.b.toFixed(2), zc: +BRSH.zc.toFixed(2), sag: +BRSH.sag.toFixed(2), L: BRSH.L.map((x) => +x.toFixed(2)), ph: [BRWP.ph[BRC.m - 1], BRWP.ph[BRC.m], BRWP.ph[BRC.m + 1], BRWP.ph[BRC.m + 2]].map((x) => +(x * 180 / Math.PI).toFixed(1)), gh: +GHU.uGhP.value.x.toFixed(3), ghost: STRAPS.engineering.objs[0].parts.filter((P) => P.g).length, nan: STRAPS.engineering.objs[0].parts.some((P) => !isFinite(P.m.position.y)) }), calf: () => ({ L: CALF.L, n: CALF.n, hole: CALF.hole, keeps: cKeep.map((K) => [+K.s.toFixed(2), +K.b0.toFixed(2)]) }), nato: () => ({ q: +NT.q.toFixed(4), st: RS.writing && RS.writing.state, bars: NT.bars, par: STRAPS.writing.natoG && STRAPS.writing.natoG.parent && STRAPS.writing.natoG.parent.type }), natoGap: () => NT.gap, slotAt: (k) => { const S = rl.slots[RJ.order.indexOf(k)], v = new THREE.Vector3(); S.piv.getWorldPosition(v); v.project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; }, railState: () => ({ now: strapNow, next: strapNext, swapT, rs: Object.assign({}, rs), st: Object.fromEntries(Object.entries(RS).map(([k, R]) => [k, R.state])), ppm: rl.ppm, s: rl.s, vis: rl.vis, ms: [rl.bakeMs, rl.furnMs], sw: rl.slots.map((S) => [+S.piv.rotation.z.toFixed(4), +S.ph.toFixed(4)]) }), railBtn: () => rl.btns.map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.rail, r.left + r.width / 2, r.top + r.height * 0.4, r.width, r.height]; }), qr: (i) => { const q = QR.filter((x) => x.k === strapNow)[i]; q.t = 0; q.p.set(0, 0, 0); q.v.set((q.i ? -1 : 1) * 5, q.o.sy * HEAD[0] * 22, HEAD[1] * 22); }, qrAt: () => QR.filter((x) => x.k === strapNow).map((q) => { const v = new THREE.Vector3(); q.hit.getWorldPosition(v); v.project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; }), gem: (rx, ry, rz, s) => { const o = anchors['z-music']; gCase.add(o); o.position.set(0, -19.3, ZB + 3.5); ZTILT.music = [rx, ry, rz]; ZOOMS.music = s; pickInt('music'); }, throwBox, setHold: (x) => { if (jump) jump.hold = x; }, pose: () => [root.quaternion.x, root.quaternion.y, root.quaternion.z, root.quaternion.w, root.scale.x, root.position.x, root.position.y, SIDES[0].turn, SIDES[1].turn], zoomTune: (k, rx, ry, rz, s) => { ZTILT[k] = [rx, ry, rz]; ZOOMS[k] = s; pickInt(k); }, cur: () => ({ cur, sy: scrollY, total: total() }), plateHold: (ms) => { PL.hold = ms; }, upNow: (i) => { const bt = DIALS.upcycle.roll(i); upUnlocked(bt, false); return bt.name; }, fallAt: (t) => { fallHold = t >= 0; FALL.forEach((F) => { F.t = Math.max(0, t); }); return FALL.length; }, ghostOff: (v) => { GHU.off = v; }, brCl: (v) => { BCL.hold = v; return [BCL.cl, +BCL.in.toFixed(2), +BCL.gap.toFixed(2)]; }, sw: () => [+(rl.t - (rl.jt >= 0 ? rl.jt : rl.t)).toFixed(3)].concat(rl.slots.map((S) => +(S.piv.rotation.z * 180 / Math.PI).toFixed(3))), natoTw: () => [+(NT.tw * 180 / Math.PI).toFixed(1), +(NT.endDot || 0).toFixed(2)], sway: () => rl.slots.map((S) => [+(S.amp * 180 / Math.PI).toFixed(2), +(S.piv.rotation.z * 180 / Math.PI).toFixed(3)]), upRoll: (i) => { const bt = DIALS.upcycle.roll(i); WAYS.upcycle.dotCss = DIALS.upcycle.css(bt); WAYS.upcycle.name = 'Upcycled plastic, ' + bt.name.toLowerCase(); unlockUpcycle(false); pickWay('upcycle'); return bt.name; }, talk: (n) => talkNudge(n), introState: () => ({ on: intro.on, open: intro.open, tries: intro.tries, need: intro.need, shaking: !!intro.shake, hint: $('i-open').textContent, sy: scrollY }), dbg: () => ({ cw: canvas.width, ch: canvas.height, ccw: canvas.clientWidth, cch: canvas.clientHeight, sw: stage.clientWidth, sh: stage.clientHeight, W, H, asp: camera.aspect, pr: renderer.getPixelRatio(), cur, sy: scrollY, bin: gBin.visible, binPos: gBin.position.toArray().map((x) => +x.toFixed(1)), binS: gBin.scale.x, box: gBox.visible, boxPos: gBox.position.toArray().map((x) => +x.toFixed(1)), mode: boxS.mode, binIn, up: upDone, C: [+boxS.C.x.toFixed(2), +boxS.C.y.toFixed(2)], v: [+boxS.v.x.toFixed(2), +boxS.v.y.toFixed(2)], th: +boxS.th.toFixed(3), hw: +RP.hw.toFixed(1), hh: +RP.hh.toFixed(1), yF: +RP.yF.toFixed(1), mouth: RP.mouth.toArray().map((q) => +q.toFixed(1)) }), jumpHold: (i, x) => { jumpTo(i); if (jump) jump.hold = x; }, introAt, recycleAt, nudge: (x, y) => { tx = x; ty = y || 0; down = { x: 0, y: 0, yaw: heroYaw, pitch: heroPitch, tx: x, ty: y || 0, hero: false, mouse: true }; }, swapAt: (T) => { swapT = T; swapHold = T >= 0; }, pickStrap, pickWay, jumpTo, openFocus, stepFocus, closeFocus, spin: (y, p) => { heroYaw = y; heroPitch = p || 0; hy = y; hp = p || 0; } };
-window.__watch.strapHash = (all) => { if (all) Object.values(STRAPS).forEach((st) => dress(st)); const out = {}; Object.entries(STRAPS).forEach(([k, st]) => { if (!st.maps) return; const ms = st.len ? st.mats.concat(st.backs) : [st.mat].concat(st.back ? [st.matBack] : []); out[k] = (st.dressed ? '' : 'UNDRESSED ') + ms.map((m) => ['map', 'normalMap', 'roughnessMap'].map((p) => { const c = m[p] && m[p].image; if (!c || !c.getContext || c.width < 2) return '-'; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 2166136261; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619); return (h >>> 0).toString(16); }).join(',')).join(' | '); }); return out; };
-window.__watch.bake = () => ({ max: +bgD.max.toFixed(2), on: bgD.st && bgD.st.name, left: Object.values(STRAPS).filter((q) => q.maps && !q.dressed).map((q) => q.name) });
-Object.assign(window.__watch, { work: () => ({ order: STOP.slice(), focus, seen: [...seenW], ch: +(scrollY / PITCH).toFixed(2), cur: +cur.toFixed(2) }), boxScr: () => toScreen(gBox.position), qr: (i) => { const q = QR.filter((x) => x.k === strapNow)[i]; q.t = 0; q.p.set(0, 0, 0); q.v.set((q.i ? -1 : 1) * 5, q.o.sy * HEAD[0] * 22, HEAD[1] * 22); }, qrAt: () => QR.filter((x) => x.k === strapNow).map((q) => { const v = new THREE.Vector3(); q.hit.getWorldPosition(v); v.project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; }), gem: (rx, ry, rz, s) => { const o = anchors['z-music']; gCase.add(o); o.position.set(0, -19.3, ZB + 3.5); ZTILT.music = [rx, ry, rz]; ZOOMS.music = s; pickInt('music'); }, throwBox, setHold: (x) => { if (jump) jump.hold = x; }, pose: () => [root.quaternion.x, root.quaternion.y, root.quaternion.z, root.quaternion.w, root.scale.x, root.position.x, root.position.y, SIDES[0].turn, SIDES[1].turn], zoomTune: (k, rx, ry, rz, s) => { ZTILT[k] = [rx, ry, rz]; ZOOMS[k] = s; pickInt(k); }, cur: () => ({ cur, sy: scrollY, total: total() }), upRoll: (i) => { const bt = DIALS.upcycle.roll(i); WAYS.upcycle.dotCss = DIALS.upcycle.css(bt); WAYS.upcycle.name = 'Upcycled plastic, ' + bt.name.toLowerCase(); unlockUpcycle(false); pickWay('upcycle'); return bt.name; }, talk: (n) => talkNudge(n), introState: () => ({ on: intro.on, open: intro.open, tries: intro.tries, need: intro.need, shaking: !!intro.shake, hint: $('i-open').textContent, sy: scrollY }), dbg: () => ({ cw: canvas.width, ch: canvas.height, ccw: canvas.clientWidth, cch: canvas.clientHeight, sw: stage.clientWidth, sh: stage.clientHeight, W, H, asp: camera.aspect, pr: renderer.getPixelRatio(), cur, sy: scrollY, bin: gBin.visible, binPos: gBin.position.toArray().map((x) => +x.toFixed(1)), binS: gBin.scale.x, box: gBox.visible, boxPos: gBox.position.toArray().map((x) => +x.toFixed(1)), mode: boxS.mode, binIn, up: upDone, C: [+boxS.C.x.toFixed(2), +boxS.C.y.toFixed(2)], v: [+boxS.v.x.toFixed(2), +boxS.v.y.toFixed(2)], th: +boxS.th.toFixed(3), hw: +RP.hw.toFixed(1), hh: +RP.hh.toFixed(1), yF: +RP.yF.toFixed(1), mouth: RP.mouth.toArray().map((q) => +q.toFixed(1)) }), jumpHold: (i, x) => { jumpTo(i); if (jump) jump.hold = x; }, introAt, recycleAt, nudge: (x, y) => { tx = x; ty = y || 0; down = { x: 0, y: 0, yaw: heroYaw, pitch: heroPitch, tx: x, ty: y || 0, hero: false, mouse: true }; }, swapAt: (T) => { swapT = T; swapHold = T >= 0; }, pickStrap, pickWay, jumpTo, openFocus, stepFocus, closeFocus, spin: (y, p) => { heroYaw = y; heroPitch = p || 0; hy = y; hp = p || 0; } });
+window.__watch = { railTest: (k) => { rl.force = true; pickStrap(k); }, brace: () => ({ k: +BRSH.k.toFixed(4), res: +BRSH.res.toFixed(4), a: +BRSH.a.toFixed(2), b: +BRSH.b.toFixed(2), zc: +BRSH.zc.toFixed(2), sag: +BRSH.sag.toFixed(2), L: BRSH.L.map((x) => +x.toFixed(2)), ph: [BRWP.ph[BRC.m - 1], BRWP.ph[BRC.m], BRWP.ph[BRC.m + 1], BRWP.ph[BRC.m + 2]].map((x) => +(x * 180 / Math.PI).toFixed(1)), gh: +GHU.uGhP.value.x.toFixed(3), ghost: STRAPS.engineering.objs[0].parts.filter((P) => P.g).length, nan: STRAPS.engineering.objs[0].parts.some((P) => !isFinite(P.m.position.y)) }), calf: () => ({ L: CALF.L, n: CALF.n, hole: CALF.hole, keeps: cKeep.map((K) => [+K.s.toFixed(2), +K.b0.toFixed(2)]) }), nato: () => ({ q: +NT.q.toFixed(4), st: RS.writing && RS.writing.state, bars: NT.bars, par: STRAPS.writing.natoG && STRAPS.writing.natoG.parent && STRAPS.writing.natoG.parent.type }), natoGap: () => NT.gap, slotAt: (k) => { const S = rl.slots[RJ.order.indexOf(k)], v = new THREE.Vector3(); S.piv.getWorldPosition(v); v.project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; }, railState: () => ({ now: strapNow, next: strapNext, swapT, rs: Object.assign({}, rs), st: Object.fromEntries(Object.entries(RS).map(([k, R]) => [k, R.state])), ppm: rl.ppm, s: rl.s, vis: rl.vis, ms: [rl.bakeMs, rl.furnMs], sw: rl.slots.map((S) => [+S.piv.rotation.z.toFixed(4), +S.lift.toFixed(4)]) }), railBtn: () => rl.btns.map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.rail, r.left + r.width / 2, r.top + r.height * 0.4, r.width, r.height]; }), qr: (i) => { const q = QR.filter((x) => x.k === strapNow)[i]; q.t = 0; q.p.set(0, 0, 0); q.v.set((q.i ? -1 : 1) * 5, q.o.sy * HEAD[0] * 22, HEAD[1] * 22); }, qrAt: () => QR.filter((x) => x.k === strapNow).map((q) => { const v = new THREE.Vector3(); q.hit.getWorldPosition(v); v.project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; }), gem: (rx, ry, rz, s) => { const o = anchors['z-music']; gCase.add(o); o.position.set(0, -19.3, ZB + 3.5); ZTILT.music = [rx, ry, rz]; ZOOMS.music = s; pickInt('music'); }, throwBox, setHold: (x) => { if (jump) jump.hold = x; }, pose: () => [root.quaternion.x, root.quaternion.y, root.quaternion.z, root.quaternion.w, root.scale.x, root.position.x, root.position.y, SIDES[0].turn, SIDES[1].turn], zoomTune: (k, rx, ry, rz, s) => { ZTILT[k] = [rx, ry, rz]; ZOOMS[k] = s; pickInt(k); }, cur: () => ({ cur, sy: scrollY, total: total() }), plateHold: (ms) => { PL.hold = ms; }, upNow: (i) => { const bt = DIALS.upcycle.roll(i); upUnlocked(bt, false); return bt.name; }, fallAt: (t) => { fallHold = t >= 0; FALL.forEach((F) => { F.t = Math.max(0, t); }); return FALL.length; }, ghostOff: (v) => { GHU.off = v; }, brCl: (v) => { BCL.hold = v; return [BCL.cl, +BCL.in.toFixed(2), +BCL.gap.toFixed(2)]; }, sw: () => [+(rl.t - (rl.jt >= 0 ? rl.jt : rl.t)).toFixed(3)].concat(rl.slots.map((S) => +(S.piv.rotation.z * 180 / Math.PI).toFixed(3))), natoTw: () => [+(NT.tw * 180 / Math.PI).toFixed(1), +(NT.endDot || 0).toFixed(2)], trayLift: () => rl.slots.map(S => S.lift), upRoll: (i) => { const bt = DIALS.upcycle.roll(i); WAYS.upcycle.dotCss = DIALS.upcycle.css(bt); WAYS.upcycle.name = 'Upcycled plastic, ' + bt.name.toLowerCase(); unlockUpcycle(false); pickWay('upcycle'); return bt.name; }, talk: (n) => talkNudge(n), introState: () => ({ on: intro.on, open: intro.open, tries: Number(intro.open), need: 1, shaking: false, hint: $('i-open').textContent, sy: scrollY }), dbg: () => ({ cw: canvas.width, ch: canvas.height, ccw: canvas.clientWidth, cch: canvas.clientHeight, sw: stage.clientWidth, sh: stage.clientHeight, W, H, asp: camera.aspect, pr: renderer.getPixelRatio(), cur, sy: scrollY, bin: gBin.visible, binPos: gBin.position.toArray().map((x) => +x.toFixed(1)), binS: gBin.scale.x, box: gBox.visible, boxPos: gBox.position.toArray().map((x) => +x.toFixed(1)), mode: boxS.mode, binIn, up: upDone, C: [+boxS.C.x.toFixed(2), +boxS.C.y.toFixed(2)], v: [+boxS.v.x.toFixed(2), +boxS.v.y.toFixed(2)], th: +boxS.th.toFixed(3), hw: +RP.hw.toFixed(1), hh: +RP.hh.toFixed(1), yF: +RP.yF.toFixed(1), mouth: RP.mouth.toArray().map((q) => +q.toFixed(1)) }), jumpHold: (i, x) => { jumpTo(i); if (jump) jump.hold = x; }, introAt, recycleAt, nudge: (x, y) => { tx = x; ty = y || 0; down = { x: 0, y: 0, yaw: heroYaw, pitch: heroPitch, tx: x, ty: y || 0, hero: false, mouse: true }; }, swapAt: (T) => { swapT = T; swapHold = T >= 0; }, pickStrap, pickWay, jumpTo, openFocus, stepFocus, closeFocus, spin: (y, p) => { heroYaw = y; heroPitch = p || 0; hy = y; hp = p || 0; } };
+window.__watch.strapHash = (all) => { if (all) Object.values(STRAPS).forEach(st => { if (!st.dressed && st.maps && RAIL && !mobileViewport.matches) applySurface(st, runG(bakeStrap(st, !sharedLining))); else dress(st); }); const out = {}; Object.entries(STRAPS).forEach(([k, st]) => { if (!st.maps) return; const ms = st.len ? st.mats.concat(st.backs) : [st.mat].concat(st.back ? [st.matBack] : []); out[k] = (st.dressed ? '' : 'UNDRESSED ') + ms.map((m) => ['map', 'normalMap', 'roughnessMap'].map((p) => { let c = m[p] && m[p].image; if (window.ImageBitmap && c instanceof ImageBitmap) { const img = c; c = document.createElement('canvas'); c.width = img.width; c.height = img.height; c.getContext('2d').drawImage(img, 0, 0); } if (!c || !c.getContext || c.width < 2) return '-'; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let h = 2166136261; for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d[i], 16777619); return (h >>> 0).toString(16); }).join(',')).join(' | '); }); return out; };
+window.__watch.bake = () => ({ worker: !!bgD.worker, failed: bgD.failed, max: +bgD.max.toFixed(2), on: bgD.st && bgD.st.name, left: Object.values(STRAPS).filter((q) => q.maps && !q.dressed).map((q) => q.name) });
+Object.assign(window.__watch, { work: () => ({ order: STOP.slice(), focus, seen: [...seenW], ch: +(scrollY / PITCH).toFixed(2), cur: +cur.toFixed(2) }), boxScr: () => toScreen(gBox.position), qr: (i) => { const q = QR.filter((x) => x.k === strapNow)[i]; q.t = 0; q.p.set(0, 0, 0); q.v.set((q.i ? -1 : 1) * 5, q.o.sy * HEAD[0] * 22, HEAD[1] * 22); }, qrAt: () => QR.filter((x) => x.k === strapNow).map((q) => { const v = new THREE.Vector3(); q.hit.getWorldPosition(v); v.project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; }), gem: (rx, ry, rz, s) => { const o = anchors['z-music']; gCase.add(o); o.position.set(0, -19.3, ZB + 3.5); ZTILT.music = [rx, ry, rz]; ZOOMS.music = s; pickInt('music'); }, throwBox, setHold: (x) => { if (jump) jump.hold = x; }, pose: () => [root.quaternion.x, root.quaternion.y, root.quaternion.z, root.quaternion.w, root.scale.x, root.position.x, root.position.y, SIDES[0].turn, SIDES[1].turn], zoomTune: (k, rx, ry, rz, s) => { ZTILT[k] = [rx, ry, rz]; ZOOMS[k] = s; pickInt(k); }, cur: () => ({ cur, sy: scrollY, total: total() }), upRoll: (i) => { const bt = DIALS.upcycle.roll(i); WAYS.upcycle.dotCss = DIALS.upcycle.css(bt); WAYS.upcycle.name = 'Upcycled plastic, ' + bt.name.toLowerCase(); unlockUpcycle(false); pickWay('upcycle'); return bt.name; }, talk: (n) => talkNudge(n), introState: () => ({ on: intro.on, open: intro.open, tries: Number(intro.open), need: 1, shaking: false, hint: $('i-open').textContent, sy: scrollY }), dbg: () => ({ cw: canvas.width, ch: canvas.height, ccw: canvas.clientWidth, cch: canvas.clientHeight, sw: stage.clientWidth, sh: stage.clientHeight, W, H, asp: camera.aspect, pr: renderer.getPixelRatio(), cur, sy: scrollY, bin: gBin.visible, binPos: gBin.position.toArray().map((x) => +x.toFixed(1)), binS: gBin.scale.x, box: gBox.visible, boxPos: gBox.position.toArray().map((x) => +x.toFixed(1)), mode: boxS.mode, binIn, up: upDone, C: [+boxS.C.x.toFixed(2), +boxS.C.y.toFixed(2)], v: [+boxS.v.x.toFixed(2), +boxS.v.y.toFixed(2)], th: +boxS.th.toFixed(3), hw: +RP.hw.toFixed(1), hh: +RP.hh.toFixed(1), yF: +RP.yF.toFixed(1), mouth: RP.mouth.toArray().map((q) => +q.toFixed(1)) }), jumpHold: (i, x) => { jumpTo(i); if (jump) jump.hold = x; }, introAt, recycleAt, nudge: (x, y) => { tx = x; ty = y || 0; down = { x: 0, y: 0, yaw: heroYaw, pitch: heroPitch, tx: x, ty: y || 0, hero: false, mouse: true }; }, swapAt: (T) => { swapT = T; swapHold = T >= 0; }, pickStrap, pickWay, jumpTo, openFocus, stepFocus, closeFocus, spin: (y, p) => { heroYaw = y; heroPitch = p || 0; hy = y; hp = p || 0; } });
 
-afterInit.forEach((start) => start());
+
 }
 initWatch().catch(watchBootFailed);

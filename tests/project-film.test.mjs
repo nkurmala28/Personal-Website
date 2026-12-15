@@ -19,16 +19,16 @@ test('the one film element lives in the page, silent and inline, and never start
 test('a project film is only fetched when its project is opened, and phones take the light file', () => {
   assert.doesNotMatch(source, /v\.preload = 'auto'; v\.src = it\.video/);   // the dial no longer pulls whole films at startup
   assert.match(source, /const src = it\.thumb \|\| it\.poster \|\| it\.video \|\| it\.image/);
-  assert.match(source, /const src = !mobileViewport\.matches && it\.videoHD \? it\.videoHD : it\.video;/);
+  assert.match(source, /const src = !light && it\.videoHD \? it\.videoHD : it\.video;/);
   assert.match(source, /live: [^\n]*\(!!FILM\.it && !filmV\.paused\)/);       // a playing film keeps phone frames coming
 });
 
-test('every film in content.js names files that exist, with a poster; Whisper, Notch App, then a filming placeholder, and Serval hidden', () => {
+test('every film in content.js names files that exist, with a poster; Whisper, Notch App, and generalized Course Tutor are shown', () => {
   const ctx = { window: {} }; vm.runInNewContext(content, ctx);
   const shown = ctx.window.CONTENT.projects.filter((p) => !p.hidden);
-  assert.equal(shown.map((p) => p.title).join(' | '), 'Whisper | “Notch App” | Filming in progress');
-  assert.ok(!shown[2].video && !shown[2].image && !shown[2].thumb && !shown[2].link, 'the placeholder has no media and no button');
-  assert.ok(ctx.window.CONTENT.projects.find((p) => p.title === 'Serval School Tutor').hidden, 'Serval is kept, hidden');
+  assert.equal(shown.map((p) => p.title).join(' | '), 'Whisper | “Notch App” | Course Tutor');
+  assert.equal(ctx.window.CONTENT.projects.find(p => p.title === 'Filming in progress').hidden, true);
+  assert.doesNotMatch(shown.map((p) => p.title + ' ' + p.text).join(' '), /serval/i);
   assert.match(source, /DATA\.moon\.items = CT\.projects\.filter\(\(p\) => p && !p\.hidden\)\.map/);
   for (const p of ctx.window.CONTENT.projects) {
     if (!p.video) continue;
@@ -73,7 +73,7 @@ test('project films wait 0.8 s before autoplaying, the ring has one scrub handle
   assert.match(html, /<button id="loupe-speed" class="loupe-pusher bottom"/);
   assert.match(html, /\.loupe-pusher\.bottom\{left:50%;top:calc\(50% \+ var\(--lry,120px\) \* 1\.14 \+ 9px\)/);
   assert.match(html, /#loupe-ui\.speed-in \.loupe-pusher\.bottom\{top:83%\}/);
-  assert.match(source, /classList\.toggle\('speed-in', c\.cy \+ c\.ry \* 1\.14 \+ 37 > innerHeight\)/);
+  assert.match(source, /classList\.toggle\('speed-in', c\.cy \+ c\.ry \* 1\.14 \+ 37 > lowerEdge\)/);
   assert.match(source, /const FILM_RATES = \[1, 1\.25, 1\.5, 2\];/);
   assert.match(html, /<div id="loupe-volw"><button id="loupe-mute"[\s\S]*?<input id="loupe-vol" type="range" min="0" max="100" step="1" value="50"/);
   assert.match(source, /level: 0\.5,/);

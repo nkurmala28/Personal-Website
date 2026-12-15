@@ -24,9 +24,9 @@ test('mobile film keeps twelve one-pixel placeholders and loads only the request
   s.load(1); assert.equal(images.length,4); assert.equal(images[3].src,'photos/frame-2.jpg');
   images[0].onload(); assert.equal(canvases[0].width,1024); assert.equal(canvases[1].width,1); assert.equal(s.frames[0].needsUpdate,true);
 });
-test('desktop keeps its existing eager placeholders and one-shot prefetch', () => {
+test('desktop defers the roll and prefetches only adjacent frames', () => {
   const {sandbox:s,canvases,images} = fixture(false);
-  assert.ok(canvases.every(c=>c.width===1024)); s.load(); assert.equal(images.length,12); s.load(5); assert.equal(images.length,12);
+  assert.ok(canvases.every(c=>c.width===1)); s.load(); assert.equal(images.length,3); s.load(5); assert.equal(images.length,6);
 });
 test('failed film downloads can retry without duplicate requests during loading', () => {
   const {sandbox:s,images} = fixture(true); s.load(0); images[0].onerror(); s.load(0); assert.equal(images.length,4); assert.equal(images[3].src,'photos/frame-0.jpg');
@@ -44,11 +44,11 @@ test('decoded mobile photos release the one-pixel GPU allocation and wake render
   assert.equal(s.frames[0].needsUpdate, true);
   assert.equal(s.wakes, 1);
 });
-test('desktop photo loads retain their existing texture allocation', () => {
+test('desktop replaces the one-pixel allocation on decode', () => {
   const {sandbox:s,images} = fixture(false);
   s.load();
   images[0].onload();
-  assert.equal(s.frames[0].disposals, 0);
+  assert.equal(s.frames[0].disposals, 1);
   assert.equal(s.frames[0].image.width, 1024);
   assert.equal(s.frames[0].needsUpdate, true);
 });

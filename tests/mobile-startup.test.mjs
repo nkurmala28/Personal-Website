@@ -46,9 +46,10 @@ test('box disabled skips cushion work at startup everywhere, while explicit BOX_
   }
 });
 
-test('Film thumbnails do not download until the Projects hub requests them',()=>{
-  const gallery=html.match(/<span class="wth wfilm"[^>]*>(.*?)<\/span>/)[1];
-  assert.equal((gallery.match(/data-src=/g)||[]).length,3);
-  assert.equal(/\ssrc=/.test(gallery),false);
-  assert.match(source,/if \(act === CD\) document.querySelectorAll\('\.wfilm img\[data-src\]'\)/);
+test('the mobile project index uses local line art and postpones gallery requests',()=>{
+  const hub=html.split('<div class="wlist">')[1].split('</div>')[0];
+  assert.equal((hub.match(/<svg /g)||[]).length,3);
+  assert.doesNotMatch(hub,/<img/);
+  assert.match(source,/act === stopCh\('sec'\) && !WR.requested/);
+  assert.match(source,/act === CD && !mobileViewport.matches .*?!filmWarmed/);
 });

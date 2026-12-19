@@ -4176,7 +4176,6 @@ let introCool = 0;
 function finishIntro() { if (presentation) { presentation.sheen.visible = false; presentation.shadow.visible = false; } intro.on = false; try { localStorage.setItem('unboxed', new Date().toDateString()); } catch (e) {}   /* once a day is enough */ ubk.on = false; gravW.set(0, -1, 0); document.body.classList.remove('intro', 'opening'); if (scrollY > 1) scrollTo(0, 0); document.documentElement.style.overflow = ''; introCool = performance.now() + (boxS.mode === 'gone' ? 0 : 220); }   // land on the start, and let a trackpad's leftover momentum die out
 function introAt(T) { intro.on = true; document.body.classList.add('intro'); boxS.mode = 'intro'; boxS.hold = null; binIn = 0; if (T < 0) { intro.open = false; intro.hold = null; document.body.classList.remove('opening'); } else { intro.open = true; intro.hold = T; document.body.classList.add('opening'); } }
 if (intro.on) { document.documentElement.style.overflow = 'hidden'; scrollTo(0, 0);
-  $('i-skip').addEventListener('click', skipIntro);
   $('i-open').textContent = 'Open the box'; $('i-open').setAttribute('aria-label', 'Open the box');
   $('i-open').addEventListener('click', tryOpen);
   let pdx = 0, pdy = 0; canvas.addEventListener('pointerdown', (e) => { pdx = e.clientX; pdy = e.clientY; });
@@ -4186,7 +4185,7 @@ if (intro.on) { document.documentElement.style.overflow = 'hidden'; scrollTo(0, 
   const blockIntroScroll = e => { if (intro.on || performance.now() < introCool) e.preventDefault(); };
   addEventListener('wheel', blockIntroScroll, { passive: false });
   addEventListener('touchmove', blockIntroScroll, { passive: false });
-  addEventListener('keydown', (e) => { if (intro.on && e.key === 'Escape') return skipIntro(); if (e.target !== $('i-skip') && intro.on && !intro.open && ['Enter', ' ', 'ArrowDown', 'PageDown'].includes(e.key)) { e.preventDefault(); tryOpen(); } }); }
+  addEventListener('keydown', (e) => { if (intro.on && e.key === 'Escape') return skipIntro(); if (intro.on && !intro.open && ['Enter', ' ', 'ArrowDown', 'PageDown'].includes(e.key)) { e.preventDefault(); tryOpen(); } }); }
 
 
 /* ---------- the Easter egg: find the box, throw it about, get it in the bin. It unlocks a dial made of recycled plastic ---------- */

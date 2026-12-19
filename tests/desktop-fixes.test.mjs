@@ -162,7 +162,7 @@ test('timeline expands sub-items for Coding projects / Writing / Film, indexed b
   assert.match(source, /WNAME = \{ moon: 'Coding projects', sec: 'Writing', date: 'Film' \}/);
   assert.match(source, /const BOX_ENABLED = true, BOX_EGG = false;/);
   assert.match(source, /else if \(BOX_EGG\) \{ const t2 = T - TL/);   // the box that slips away makes no landing thump
-  assert.match(html, /id="i-skip"/);
+  assert.doesNotMatch(html, /id="i-skip"/);   // no Skip button on the intro; Escape still skips it
   assert.match(source, /function tryOpen\(\) \{[^}]*openBox\(\);/);
   assert.match(source, /localStorage\.setItem\('unboxed', new Date\(\)\.toDateString\(\)\)/);
   assert.match(source, /railSub\.className = 'rail-sub'/);

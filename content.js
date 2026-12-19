@@ -119,16 +119,6 @@ window.CONTENT = {
           To take a project off the site without deleting it, add hidden: true, to its block. */
   projects: [
     {
-      title: "Whisper",
-      text: "Whisper turns speech into text on my Mac. I built it in Swift to recognize names from the screen and learn from corrections. It uses Deepgram and Claude online, or WhisperKit for offline dictation.\n\nAlso, I didn’t want to pay for another subscription.",
-      linkText: "See it",
-      link: "",
-      video: "photos/whisper.mp4",
-      videoHD: "photos/whisper-hd.mp4",
-      poster: "photos/whisper-poster.jpg",
-      thumb: "photos/whisper-logo.png",
-    },
-    {
       title: "“Notch App”",
       text: "Notch App puts my clipboard, calendar, music and focus timer in the MacBook notch. I built a planner to organize my day and a reader to summarize what’s on screen.",
       linkText: "See it",
@@ -137,6 +127,16 @@ window.CONTENT = {
       videoHD: "photos/notch-hd.mp4",
       poster: "photos/notch-poster.jpg",
       thumb: "photos/notch-logo.png",
+    },
+    {
+      title: "Whisper",
+      text: "Whisper turns speech into text on my Mac. I built it in Swift to recognize names from the screen and learn from corrections. It uses Deepgram and Claude online, or WhisperKit for offline dictation.\n\nAlso, I didn’t want to pay for another subscription.",
+      linkText: "See it",
+      link: "",
+      video: "photos/whisper.mp4",
+      videoHD: "photos/whisper-hd.mp4",
+      poster: "photos/whisper-poster.jpg",
+      thumb: "photos/whisper-logo.png",
     },
     {
       title: "Course Tutor",

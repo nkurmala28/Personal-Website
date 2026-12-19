@@ -2874,7 +2874,7 @@ document.querySelectorAll('#focus .stops [data-stop]').forEach((b) => { const k 
    aperture a GPU shader frames the video rock-steady at 58% Max Fit, softly feathering top/bottom into a live color-matched
    ambient wash (zero black borders). Clicking the circle pauses/resumes; 7:30 brass pusher toggles sound (default ON);
    4:30 brass pusher floats a 16:9 rectangle over the left half on desktop (keeping copy readable on the right) or fullscreen on mobile. */
-const FILM = { it: null, src: '', a: 0, ready: false, held: false, open: false, sound: true, asp: 16 / 9, dur: 0, poster: null, zoom: 0.58, ambAt: 0, capKey: '', scrub: false, scrubFrac: 0, hoverFrac: -1, pending: false, wait: 0, level: 0.5, circle: { cx: 0, cy: 0, rx: 1, ry: 1 } };
+const FILM = { it: null, src: '', a: 0, ready: false, held: false, open: false, sound: false, asp: 16 / 9, dur: 0, poster: null, zoom: 0.58, ambAt: 0, capKey: '', scrub: false, scrubFrac: 0, hoverFrac: -1, pending: false, wait: 0, level: 0.5, circle: { cx: 0, cy: 0, rx: 1, ry: 1 } };
 const filmV = $('th-v'), thEl = $('theater'), thBox = $('th-box');
 const loupeEl = $('loupe-ui'), loupeSweep = $('loupe-sweep'), loupeCap = $('loupe-cap'), loupeMute = $('loupe-mute'), loupeVol = $('loupe-vol'), loupeExp = $('loupe-exp'), loupeSpeed = $('loupe-speed'), loupeScrub = $('loupe-scrub'), loupeKnob = $('loupe-knob');
 const LOUPE_CIRC = 305.36;
@@ -2977,7 +2977,8 @@ function filmArm() { filmDisarm(); FILM.pending = true; const it = FILM.it, t0 =
     if ((restAt && now - restAt >= FILM_DELAY) || now - t0 >= FILM_DELAY + 2500) { FILM.pending = false; FILM.capKey = ''; filmPlay(); filmPausePaint(); wakeMobileFrames(); return; }
     FILM.wait = setTimeout(check, 100); };
   FILM.wait = setTimeout(check, 100); filmPausePaint(); }
-/* Default to sound ON; if a browser blocks unmuted autoplay before first click, fall back to muted playback instead of freezing */
+/* films start silent with the speaker pusher showing off; once a visitor turns sound on, later projects keep it. If a browser still blocks unmuted autoplay, fall back to muted playback instead of freezing */
+let filmSoundPref = false;
 function filmPlay() {
   if (!filmWant() && !FILM.open) return;
   filmV.muted = !FILM.sound && !FILM.open;
@@ -3006,7 +3007,7 @@ function filmFor(it) { if (it) fEl.dataset.film = '1'; else delete fEl.dataset.f
   if (!it) { filmDisarm(); if (FILM.it) { FILM.it = null; FILM.held = false; FILM.scrub = false; FILM.hoverFrac = -1; filmV.muted = true; if (FILM.open) theaterClose(true); filmV.pause(); filmPausePaint(); wakeMobileFrames(); } if (loupeEl) { loupeEl.style.opacity = '0'; loupeEl.classList.remove('on', 'paused', 'scrubbing', 'scrub-hover'); loupeEl.inert = true; loupeEl.setAttribute('aria-hidden', 'true'); } return; }
   if (FILM.it === it) return;
   if (FILM.open) theaterClose(true);
-  FILM.it = it; FILM.held = false; FILM.sound = mobileViewport.matches || !muted; FILM.scrub = false; FILM.hoverFrac = -1; FILM.capKey = ''; filmSoundPaint(); filmPausePaint();
+  FILM.it = it; FILM.held = false; FILM.sound = filmSoundPref; FILM.scrub = false; FILM.hoverFrac = -1; FILM.capKey = ''; filmSoundPaint(); filmPausePaint();
   const connection = navigator.connection;
   const light = !RAIL || mobileViewport.matches || connection?.saveData || /^(slow-2g|2g|3g)$/.test(connection?.effectiveType);
   const src = !light && it.videoHD ? it.videoHD : it.video;
@@ -3035,7 +3036,7 @@ filmV.addEventListener('pause', () => { filmPausePaint(); wakeMobileFrames(); })
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!FILM.open) filmV.pause(); } else filmPlay(); });
 if (loupeMute) loupeMute.addEventListener('click', (e) => {
   e.stopPropagation(); if (!FILM.it || FILM.open) return;
-  audioOn(); FILM.sound = !FILM.sound; filmV.muted = !FILM.sound; if (FILM.sound && FILM.level < 0.02) FILM.level = 0.5;
+  audioOn(); FILM.sound = filmSoundPref = !FILM.sound; filmV.muted = !FILM.sound; if (FILM.sound && FILM.level < 0.02) FILM.level = 0.5;
   if (FILM.sound && (FILM.held || filmV.paused)) { FILM.held = false; filmDisarm(); const q = filmV.play(); if (q && q.catch) q.catch(() => {}); }
   filmSoundPaint(); filmPausePaint(); wakeMobileFrames();
 });
@@ -3045,7 +3046,7 @@ if (loupeVol) { ['pointerdown', 'click', 'wheel'].forEach((ev) => loupeVol.addEv
     const v = loupeVol.value / 100, was = FILM.sound;
     if (v < 0.02) { FILM.sound = false; filmV.muted = true; }
     else { FILM.level = v; FILM.sound = true; filmV.muted = false; audioOn(); if (!was && (FILM.held || filmV.paused)) { FILM.held = false; filmDisarm(); const q = filmV.play(); if (q && q.catch) q.catch(() => {}); } }
-    filmSoundPaint(); filmPausePaint(); wakeMobileFrames(); }); }
+    filmSoundPref = FILM.sound; filmSoundPaint(); filmPausePaint(); wakeMobileFrames(); }); }
 /* the speed pusher steps 1x -> 1.25x -> 1.5x -> 2x and back; the choice carries over to the next project and the expanded view */
 const FILM_RATES = [1, 1.25, 1.5, 2];
 let filmRateI = 0;   // the one source of truth for the speed; the video element only ever follows it

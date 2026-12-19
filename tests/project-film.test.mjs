@@ -26,9 +26,9 @@ test('a project film is only fetched when its project is opened, and phones take
 test('every film in content.js names files that exist, with a poster; all four coding projects are shown in order', () => {
   const ctx = { window: {} }; vm.runInNewContext(content, ctx);
   const shown = ctx.window.CONTENT.projects.filter((p) => !p.hidden);
-  assert.equal(shown.map((p) => p.title).join(' | '), 'Whisper | “Notch App” | Course Tutor | Filming in progress');
+  assert.equal(shown.map((p) => p.title).join(' | '), '“Notch App” | Whisper | Course Tutor | Filming in progress');
   assert.doesNotMatch(shown.map((p) => p.title + ' ' + p.text).join(' '), /serval/i);
-  assert.match(shown[0].text, /\n\nAlso, I didn’t want to pay for another subscription\.$/);
+  assert.match(shown.find((p) => p.title === 'Whisper').text, /\n\nAlso, I didn’t want to pay for another subscription\.$/);
   assert.doesNotMatch(ctx.window.CONTENT.jobs.engineering.text, /\n\n/);
   assert.match(source, /DATA\.moon\.items = CT\.projects\.filter\(\(p\) => p && !p\.hidden\)\.map/);
   assert.match(source, /const moonTileR = Math\.min\(2\.2, DM \* Math\.sin\(Math\.PI \/ Math\.max\(2, NPROJ\)\) \* 0\.96\);/);
@@ -40,7 +40,7 @@ test('every film in content.js names files that exist, with a poster; all four c
   }
 });
 
-test('moonphase Watchmaker Loupe is steady, smooth-bordered, sound-on by default, click-to-pause, circular-scrubbable, and expands on the left with icon collapse', () => {
+test('moonphase Watchmaker Loupe is steady, smooth-bordered, muted by default, click-to-pause, circular-scrubbable, and expands on the left with icon collapse', () => {
   assert.match(html, /id="loupe-ui"/);
   assert.match(html, /id="loupe-ring"[^>]*preserveAspectRatio="none"/);
   assert.match(html, /id="loupe-scrub"/);
@@ -51,7 +51,7 @@ test('moonphase Watchmaker Loupe is steady, smooth-bordered, sound-on by default
   assert.match(html, /<button id="th-x"[^>]*><svg/);
   assert.match(html, /#th-wrap\{position:fixed;left:30vw;top:46%/);
   assert.match(source, /zoom:\s*0\.58/);
-  assert.match(source, /sound:\s*true/);
+  assert.match(source, /open: false, sound: false,/);
   assert.doesNotMatch(source, /uPan/);
   assert.match(source, /new THREE\.CircleGeometry\(AR \+ 0\.03, 192\)/);
   assert.match(source, /inMoon = \(x, y\) => Math\.hypot\(x, y - MC\) < AR \+ AP \* 0\.72/);
@@ -82,7 +82,8 @@ test('project films wait 0.8 s before autoplaying, the ring has one scrub handle
   assert.match(source, /level: 0\.5,/);
   assert.match(source, /function filmVolApply\(\) \{ const g = mobileViewport\.matches \|\| muted \? 1 : Math\.min\(1, vol \* 2\);/);
   assert.match(source, /muted = vol < 0\.005; if \(master\) master\.gain\.value = vol \* 0\.7; if \(typeof filmVolApply === 'function'\) filmVolApply\(\);/);
-  assert.match(source, /FILM\.sound = mobileViewport\.matches \|\| !muted;/);
+  assert.match(source, /FILM\.sound = filmSoundPref;/);   // every film starts muted until the visitor turns sound on
+  assert.match(source, /FILM\.sound = filmSoundPref = !FILM\.sound;/);
   assert.match(source, /filmRateI = \(filmRateI \+ 1\) % FILM_RATES\.length;/);
   assert.doesNotMatch(source, /defaultPlaybackRate = filmV\.playbackRate/);
 });

@@ -3032,10 +3032,15 @@ filmV.addEventListener('error', () => {
 });
 filmV.addEventListener('loadedmetadata', () => { if (filmV.videoWidth) FILM.asp = filmV.videoWidth / filmV.videoHeight; FILM.dur = isFinite(filmV.duration) ? filmV.duration : 0; thBox.style.setProperty('--asp', FILM.asp); FILM.capKey = ''; filmRateApply(); wakeMobileFrames(); });
 filmV.addEventListener('playing', () => { if (!FILM.ready) { FILM.ready = true; filmAmbDraw(filmV); FILM.ambAt = performance.now(); } filmPausePaint(); wakeMobileFrames(); });
+/* the first film of a visit plays silent: say once, beside the speaker, that a click brings the sound, and let it fade */
+let filmHinted = false, filmHintT = 0;
+const filmHint = (on) => { clearTimeout(filmHintT); if (loupeEl) loupeEl.classList.toggle('hint', on); if (on) filmHintT = setTimeout(() => filmHint(false), 3800); };
+{ const h = $('loupe-hint'); if (h && matchMedia('(hover: none)').matches) h.textContent = 'Tap for sound'; }
+filmV.addEventListener('playing', () => { if (!filmHinted && FILM.it && !FILM.open && filmV.muted && !FILM.sound) { filmHinted = true; filmHint(true); } });
 filmV.addEventListener('pause', () => { filmPausePaint(); wakeMobileFrames(); });
 document.addEventListener('visibilitychange', () => { if (document.hidden) { if (!FILM.open) filmV.pause(); } else filmPlay(); });
 if (loupeMute) loupeMute.addEventListener('click', (e) => {
-  e.stopPropagation(); if (!FILM.it || FILM.open) return;
+  e.stopPropagation(); if (!FILM.it || FILM.open) return; filmHint(false);
   audioOn(); FILM.sound = filmSoundPref = !FILM.sound; filmV.muted = !FILM.sound; if (FILM.sound && FILM.level < 0.02) FILM.level = 0.5;
   if (FILM.sound && (FILM.held || filmV.paused)) { FILM.held = false; filmDisarm(); const q = filmV.play(); if (q && q.catch) q.catch(() => {}); }
   filmSoundPaint(); filmPausePaint(); wakeMobileFrames();

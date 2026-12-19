@@ -91,3 +91,10 @@ test('project films wait 0.8 s before autoplaying, the ring has one scrub handle
 test('Film frames turn clockwise: Next brings the new frame down from the top', () => {
   assert.match(source, /photoA\.position\.y = -slide\.dir \* 2\.75 \* se; photoB\.position\.y = slide\.dir \* 2\.75 \* \(1 - se\);/);
 });
+
+test('the first muted film shows a one-time sound hint beside the speaker that fades', () => {
+  assert.match(html, /<span id="loupe-hint" aria-hidden="true">Click for sound<\/span>/);
+  assert.match(html, /#loupe-ui\.on\.hint #loupe-hint\{opacity:1/);
+  assert.match(source, /if \(!filmHinted && FILM\.it && !FILM\.open && filmV\.muted && !FILM\.sound\) \{ filmHinted = true; filmHint\(true\); \}/);
+  assert.match(source, /setTimeout\(\(\) => filmHint\(false\), 3800\)/);
+});

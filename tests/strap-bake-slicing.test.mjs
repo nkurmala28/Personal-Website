@@ -27,6 +27,7 @@ function queue() {
     STRAPS, CALF: { L: [72.5, 105] }, RSV: Object.values(STRAPS).map(st => ({st})), upGone: false,
     RAIL: true, mobileViewport: { matches: false }, Worker, window: { Worker, OffscreenCanvas: true },
     location: { protocol: 'http:' }, performance: { now: () => ++now },
+    uploads: [],
     *bakeStrap() { yield; yield; return { fronts: [{}, {}], backs: [{}, {}] }; }
   };
   const code = source.slice(source.indexOf('const bgD ='), source.indexOf('function makeStrap('));

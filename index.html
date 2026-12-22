@@ -9,9 +9,10 @@
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="script" href="./bundle.20261123-hints.js?v=54" fetchpriority="high" media="(max-width:800px)">
+<link rel="preload" as="script" href="./bundle.20261123-hints.js?v=55" fetchpriority="high" media="(max-width:800px)">
 <link rel="preload" as="fetch" href="./textures/straps/manifest.json" crossorigin media="(max-width:800px)">
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@600&display=swap">
+<script>/* The phone redesign on trial: ?m=2 turns it on, on a phone only. Nothing changes without it */ if (/[?&]m=2\b/.test(location.search) && matchMedia('(max-width:800px)').matches) document.documentElement.classList.add('m2');</script>
 <style>
 :root{--ink:#eef1f4;--mut:#a3aeb9;--brass:#dcb872;--line:rgba(255,255,255,.16)}
 *{box-sizing:border-box}
@@ -984,6 +985,49 @@ body.mobile-selector .strap-drawer-surface footer{padding-bottom:max(22px,env(sa
   html.mobile-tabs body .panel[data-ch="7"]{--reader-clearance:37dvh;padding-block:8px}
   .spec div{padding:4px 0}
 }
+/* ---------- the phone redesign on trial (html.m2, see the script in <head>) ---------- */
+@media(max-width:800px){
+  html.m2.mobile-tabs body{--dock:60px;--rail:calc(var(--dock) + 10px + max(var(--sab),6px))}
+  html.m2 #gl{touch-action:pinch-zoom}
+  /* the dock: raised off the page and off the browser's own bar, an icon over every name */
+  html.m2.mobile-tabs #rail,html.m2.mobile-tabs #rail.sub-open{left:calc(10px + var(--sal));right:calc(10px + var(--sar));bottom:max(var(--sab),6px);height:var(--dock);padding:0 4px;border:1px solid #dcb87247;border-radius:20px;background:linear-gradient(180deg,#263241f2,#161e28f7);box-shadow:0 14px 30px #000a,0 2px 6px #0007,inset 0 1px 0 #ffffff1c;overflow:hidden}
+  html.m2.mobile-tabs #rail > button,html.m2.mobile-tabs #rail > button.cur{position:relative;height:100%;gap:4px;padding:0;color:#c9d1da;font:500 11px/1 'Inter Tight',sans-serif;transition:color .25s}
+  html.m2.mobile-tabs #rail > button::before,html.m2.mobile-tabs #rail > button.cur::before,html.m2.mobile-tabs #rail > button.open::before{content:"";position:absolute;inset:5px 3px;width:auto;height:auto;border-radius:14px;background:#dcb87200;transition:background .25s}
+  html.m2.mobile-tabs #rail > button.cur{color:#f3d9a4}
+  html.m2.mobile-tabs #rail > button.cur::before{background:#dcb87226}
+  html.m2.mobile-tabs #rail > button:active::before{background:#dcb87238}
+  html.m2 #rail > button svg{position:relative;width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+  html.m2 #rail > button span{position:relative}
+  html.m2.mobile-tabs #rail.sub-open .rail-sub{bottom:0;height:100%;max-height:none;border:0;background:none}
+  html.m2.mobile-tabs #rail.sub-open .rail-sub-inner{padding:0;gap:0}
+  html.m2.mobile-tabs #rail.sub-open button.sub{position:relative;flex:1 1 auto;padding:0 6px;height:calc(100% - 10px);min-height:0;margin:0 2px;border-radius:14px;font:500 14px/1 'Inter Tight',sans-serif;color:#c9d1da}
+  html.m2.mobile-tabs #rail.sub-open button.sub.cur{color:#f3d9a4;background:#dcb87226;box-shadow:none}
+  html.m2.mobile-tabs #rail.sub-open button.dock-back{flex:0 0 48px;border-radius:14px 6px 6px 14px;box-shadow:1px 0 0 #ffffff1f}
+  html.m2 .dock-back svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  html.m2 body.focused #zback{display:none}
+  /* the sheets fade to the page's own colour, so the dock stands on them */
+  html.m2.mobile-tabs #stage::after{content:"";position:absolute;z-index:11;left:0;right:0;bottom:0;height:calc(var(--rail) + 10px);pointer-events:none;background:linear-gradient(180deg,#0c101600,#0c1016e6 45%,#0c1016)}
+  /* Home: one clear first step beside the name */
+  html.m2 .btn.start{position:absolute;right:calc(14px + var(--sar));bottom:calc(clamp(24px,5dvh,42px) + 26px);display:inline-flex;align-items:center;gap:6px;min-height:46px;padding:0 12px 0 17px;border:1px solid #dcb872;border-radius:99px;background:#dcb872;color:#141a22;font:600 14.5px/1 'Inter Tight',sans-serif;text-shadow:none;box-shadow:0 8px 20px #0008}
+  html.m2 .btn.start svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  /* Experience: the watch lies on its side so its strap fills the width, and the other straps wait on the shelf. The sheet keeps one height, so changing straps moves nothing else */
+  html.m2.mobile-tabs body.mobile-selector .panel[data-ch="1"]{height:clamp(272px,46.5dvh,390px);max-height:none;overflow:hidden;gap:0;padding:14px calc(12px + var(--sar)) 10px calc(12px + var(--sal));background:linear-gradient(180deg,#0c101600,#0c1016d9 52px,#0c1016 110px)}
+  html.m2 body.mobile-selector .panel[data-ch="1"] > .part,html.m2 body.mobile-selector #strap-drawer-tab{display:none}
+  html.m2.mobile-tabs body.mobile-selector .panel[data-ch="1"] .plate{flex:1 1 auto;min-height:0;padding:0 8px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y pinch-zoom}
+  html.m2 .panel[data-ch="1"] .plate::-webkit-scrollbar{display:none}
+  html.m2 .panel[data-ch="1"] .plate.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 40px),#0000);mask-image:linear-gradient(#000 calc(100% - 40px),#0000)}
+  html.m2 #s-meta{margin-top:7px;padding-bottom:7px}
+  html.m2 #s-body{margin-top:8px;font-size:15px;line-height:1.45}
+  html.m2.mobile-tabs .panel[data-ch="1"] #strap-shelf{flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin:8px 0 0;padding:5px;overflow:visible;-webkit-mask-image:none;mask-image:none;touch-action:none;border:1px solid #6d757f59;border-radius:16px;background:radial-gradient(ellipse at 50% 0,#5a6675b3,#2b3541a6 90%),url("textures/tray-grain.png") #26303c;box-shadow:inset 0 2px 7px #0007,0 1px 0 #ffffff14}
+  html.m2 .panel[data-ch="1"] #strap-shelf button{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;min-height:0;height:92px;padding:3px 1px 0;border:1px solid transparent;border-radius:11px;background:none;box-shadow:none;color:#b9c2cc;text-align:center;transition:color .2s,background .2s,border-color .2s}
+  html.m2 .panel[data-ch="1"] #strap-shelf button::after{display:none}
+  html.m2 #strap-shelf .strap-thumbnail{width:100%;height:56px;scale:1.16;filter:brightness(1.4) drop-shadow(0 4px 4px #000a);transition:transform .32s cubic-bezier(.2,.9,.25,1.25)}
+  html.m2 #strap-shelf .strap-label{align-self:center;font:500 11px/1.12 'Inter Tight',sans-serif;letter-spacing:-.005em;text-wrap:balance}
+  html.m2 #strap-shelf .strap-year{display:none}
+  html.m2 .panel[data-ch="1"] #strap-shelf button[aria-pressed=true]{color:#f3d9a4;border-color:#dcb87280;background:linear-gradient(180deg,#dcb87233,#dcb8720f)}
+  html.m2 #strap-shelf button[aria-pressed=true] .strap-thumbnail{transform:translateY(-3px) scale(1.1)}
+}
+@media(prefers-reduced-motion:reduce){html.m2 #strap-shelf .strap-thumbnail,html.m2 #rail > button::before{transition:none}}
 </style>
 </head>
 <body>
@@ -1154,7 +1198,7 @@ try { history.scrollRestoration = 'manual'; } catch (e) {} try { scrollTo(0, 0);
 })();
 </script>
 <script defer src="./content.js"></script>
-<script defer src="./bundle.20261123-hints.js?v=54"></script>
+<script defer src="./bundle.20261123-hints.js?v=55"></script>
 
 <script>
 /* A native disclosure keeps keyboard and touch behavior independent of WebGL. */

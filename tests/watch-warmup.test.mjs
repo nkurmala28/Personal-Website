@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { warmWatch } from '../src/watch-warmup.mjs';
+import { warmFirstFrame, warmWatch } from '../src/watch-warmup.mjs';
 
 function fixture(t) {
   const jobs = [], compiled = [];
@@ -34,4 +34,73 @@ test('failed shader preparation cannot leave the strap transparent', t => {
   warmWatch(context);
   assert.throws(jobs.shift(), /GPU unavailable/);
   assert.equal(leather.transparent, false);
+});
+
+test('the first frame asks for each visible material once and waits for all of them', async t => {
+  fixture(t);
+  const leather = {uuid:'a'}, steel = {uuid:'b'}, asked = [];
+  let finish; const slow = new Promise(resolve => { finish = resolve; });
+  const scene = {traverseVisible: fn => [
+    {isMesh:true, material:leather}, {isMesh:true, material:leather},
+    {isMesh:true, material:[leather, steel]}, {isLight:true}
+  ].forEach(fn)};
+  let ready = false;
+  const wait = warmFirstFrame({scene, renderer:{compileAsync: mesh => { asked.push(mesh.material); return asked.length === 2 ? slow : Promise.resolve(); }}}).then(() => { ready = true; });
+  assert.deepEqual(asked, [leather, [leather, steel]]);
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(ready, false);
+  finish(); await wait;
+  assert.equal(ready, true);
+});
+
+test('a driver that fails or never answers cannot hold the loader', async t => {
+  fixture(t);
+  const scene = {traverseVisible: fn => fn({isMesh:true, material:{uuid:'a'}})};
+  await warmFirstFrame({scene, renderer:{compileAsync: () => Promise.reject(new Error('lost'))}});
+  await warmFirstFrame({scene, renderer:{compileAsync: () => new Promise(() => {})}, limit:5});
+  t.mock.method(console, 'warn', () => {});
+  await warmFirstFrame({scene, renderer:{compileAsync: () => { throw new Error('lost'); }}});
+});
+
+test('idle warmup prepares every surface of a many-sided strap', t => {
+  const {jobs, compiled, context} = fixture(t);
+  const face = {transparent:false}, lining = {transparent:false};
+  context.strap = {traverseVisible: fn => fn({isMesh:true, visible:true, material:[face, lining]})};
+  context.movement = [];
+  context.renderer.compile = mesh => compiled.push(mesh.material.map(m => m.transparent));
+  warmWatch(context);
+  while (jobs.length) jobs.shift()();
+  assert.deepEqual(compiled, [[true, true]]);
+  assert.deepEqual([face.transparent, lining.transparent], [false, false]);
+});
+
+test('idle warmup keeps only a few shaders in the driver at a time', t => {
+  const {jobs, compiled, context} = fixture(t);
+  let built = false; const waits = [], programs = [];
+  t.mock.method(globalThis, 'setTimeout', fn => waits.push(fn));
+  context.renderer.info = {programs};
+  context.renderer.compile = m => { compiled.push(m.material); programs.push({isReady: () => built}); };
+  context.strap = {traverseVisible() {}};
+  context.movement = [{traverse: fn => { for (let i = 0; i < 12; i++) fn({isMesh:true, visible:true, material:{}}); }}];
+  warmWatch(context);
+  for (let i = 0; i < 20 && (jobs.length || waits.length); i++) (jobs.shift() || waits.shift())();
+  assert.ok(compiled.length < 12);
+  built = true;
+  while (jobs.length || waits.length) (jobs.shift() || waits.shift())();
+  assert.equal(compiled.length, 12);
+});
+
+test('idle warmup reports a part only once its shaders are ready to draw', t => {
+  const {jobs, context} = fixture(t);
+  let built = false; const waits = [], programs = [], told = [];
+  t.mock.method(globalThis, 'setTimeout', fn => waits.push(fn));
+  context.renderer.info = {programs};
+  context.renderer.compile = () => programs.push({isReady: () => built});
+  context.built = job => { told.push(job.fade); };
+  warmWatch(context);
+  jobs.shift()(); jobs.shift()?.();
+  assert.deepEqual(told, []);
+  built = true;
+  while (jobs.length || waits.length) (jobs.shift() || waits.shift())();
+  assert.deepEqual(told, [true, false]);
 });

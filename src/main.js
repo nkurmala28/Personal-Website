@@ -1,10 +1,11 @@
 import { createTray } from './tray-material.mjs';
-import { warmWatch } from './watch-warmup.mjs';
+import { warmFirstFrame, warmWatch } from './watch-warmup.mjs';
 import { SPX, sSmooth, sLat, sFbm, sNoise, grainTileG, sPut, STRAPS, CALF, prng, runG, bakeStrap } from './strap-surfaces.mjs';
 import * as THREE from 'three';
 import { laneAngle, advanceLaneBall, ballSubsteps, keeperDifficulty, predictGoalOffset, reboundGoal } from './penalty-physics.mjs';
 import { createSoccerBoard } from './soccer-leaderboard.mjs';
 import { createMobileFramePolicy } from './mobile-frame-policy.mjs';
+import { strapFit, swipeTurn } from './phone-gestures.mjs';
 import { createStrapMapLoader } from './strap-map-loader.mjs';
 import { createMotionQuality, mobilePixelRatio, movementIsCovered, ribbonNeedsUpdate, shadowUpdateDue } from './mobile-render-policy.mjs';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -44,6 +45,9 @@ if (mobileViewport.matches) bakedStraps.prepare('consulting').catch(() => false)
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); }
 catch (e) { document.body.classList.add('nogl'); throw e; }
+// Asking the driver for each shader's error log makes it finish that shader on the spot, one after another.
+// Add ?shaders to the address to turn the checks back on while editing shader code.
+renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has('shaders');
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.0;
 // Environment lighting keeps the metal detailed; phones skip the extra shadow render.
@@ -52,7 +56,8 @@ function syncShadows() { renderer.shadowMap.enabled = !mobileViewport.matches &&
 syncShadows();
 mobileViewport.addEventListener('change', syncShadows);
 shortTouchViewport.addEventListener('change', syncShadows);
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// three.js swaps the removed PCFSoftShadowMap for this one during the first shadow pass, which throws away every shader built before it.
+renderer.shadowMap.type = THREE.PCFShadowMap;
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0f141a);
 
@@ -1447,7 +1452,7 @@ function* finishMovement() {
   yield;
   const orm = yield* engraveRing();
   Object.assign(mBackFace, { map: ring, bumpMap: orm, roughnessMap: orm, needsUpdate: true });
-  wakeMobileFrames();
+  wakeMobileFrames(); warmScene();
 }
 
 let movementStarted = false;
@@ -1477,6 +1482,8 @@ await bootYield('Fitting the straps…');
 /* ---------- straps: one watch, many jobs ---------- */
 const RAIL = !mobileViewport.matches && !shortTouchViewport.matches;   // the straps wait in a tray beside the watch. phones use a drawer with static previews
 if (!RAIL) document.body.classList.add('mobile-selector');
+/* The phone redesign on trial: a dock instead of the text tabs, the straps on a shelf under the thumb, a flick up or down to change section. Open the site with ?m=2 (set in index.html) */
+const M2 = !RAIL && document.documentElement.classList.contains('m2');
 let natoP = 1;
 const gStrap = LAY.strap.g;
 /* the cross-section, as [across, height]: a padded strap is domed between its seams and thin at its edges, webbing is flat with a rolled selvedge. Faces are one smooth sheet; groups are face, lining, edges (with the cut ends) */
@@ -1710,6 +1717,7 @@ const edgeTint = tex(4, (g, S) => { g.fillStyle = '#b6b6b6'; g.fillRect(0, 0, S,
 /* the bloom on a napped leather is its own dye, lifted and a little washed out: fibres standing on end scatter light back at grazing angles */
 const napSheen = (out, c) => { const m = Math.max(c.r, c.g, c.b, 0.02), k = 0.75 / m; out.setRGB(lerp(c.r * k, 0.75, 0.35), lerp(c.g * k, 0.75, 0.35), lerp(c.b * k, 0.75, 0.35)); };
 // One full-resolution job at a time. Changing straps only changes the queue.
+const uploads = [];   // finished surfaces on their way to the graphics chip, one a frame while nothing moves (see frame)
 const bgD = { st: null, priority: null, worker: null, failed: false, g: null, max: 0 };
 let sharedLining = null;
 function applySurface(st, { fronts, backs }) {
@@ -1733,14 +1741,16 @@ function applySurface(st, { fronts, backs }) {
     return maps;
   }
   if (backs.length) sharedLining = backs.map((group, i) => textures(group, i === 1));
+  const fresh = backs.length ? sharedLining.flatMap(Object.values) : [];
   fronts.forEach((group, i) => {
-    const mat = st.len ? st.mats[i] : st.mat;
-    Object.assign(mat, textures(group));
+    const mat = st.len ? st.mats[i] : st.mat, maps = textures(group);
+    fresh.push(...Object.values(maps)); Object.assign(mat, maps);
     if (st.nap) mat.sheenColorMap = mat.map;
     mat.needsUpdate = true;
     if (st.len) Object.assign(st.backs[i], sharedLining[i], { needsUpdate: true });
   });
   st.dressed = true;
+  uploads.push(...fresh);
 }
 function startSurfaceWorker() {
   if (bgD.failed || !window.Worker || !window.OffscreenCanvas || location.protocol === 'file:') return;
@@ -1892,6 +1902,12 @@ function braceTick(dt) { const o = STRAPS.engineering.objs[0], U = GHU.uGhP.valu
   const mesh = sn.natoMesh; if (backN !== !!sn.gOn) { sn.gOn = backN; mesh.material = backN ? [sn.matG[0], sn.matG[0], sn.matG[1]] : [sn.mat, sn.mat, sn.matEnd]; sn.hw.fold.material = backN ? sn.matG[1] : sn.matEnd; }
   if (backN) sn.matG.forEach((g) => { const x = g.userData.src; g.opacity = LAY.strap.o; g.depthWrite = true; if (g.map !== x.map) { g.map = x.map; g.normalMap = x.normalMap; g.roughnessMap = x.roughnessMap; g.needsUpdate = true; } g.color.copy(x.color); }); }
 seed = 77;   // leave the shared random sequence where the dial expects it
+/* Until its real surface arrives a strap wears a neutral one: white, flat and full strength, so it looks as it would with none. The shader is then the finished strap's from the
+   first frame, and the surface arriving only swaps pictures instead of stopping the page to build another shader */
+{ const plain = (r, g, b) => { const t = new THREE.DataTexture(new Float32Array([r, g, b, 1]), 1, 1, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }, white = plain(1, 1, 1), flat = plain(0.5, 0.5, 1);
+  Object.values(STRAPS).forEach((st) => { if (!st.maps) return;
+    (st.len ? st.mats : [st.mat]).forEach((m) => Object.assign(m, { map: white, normalMap: flat, roughnessMap: white }, st.nap ? { sheenColorMap: white } : {}));
+    if (st.len) st.backs.forEach((m) => Object.assign(m, { map: white, normalMap: flat })); }); }
 // Use the base leather immediately. Phones share the in-flight request above.
 // Desktop fills in the original full-resolution leather after first paint.
 dress(STRAPS.consulting);
@@ -1928,6 +1944,7 @@ function upReplace() { if (upGone) return; upGone = true; const sw = STRAPS.upcy
 /* everything that happens once the recycled dial is won: its swatch, the webbing in for the suede, the dial; a beat later the webbing goes on the watch (whatever the dial by then, if the suede was on it) */
 function upUnlocked(bt, animate) { WAYS.upcycle.dotCss = DIALS.upcycle.css(bt); WAYS.upcycle.name = 'Upcycled plastic, ' + bt.name.toLowerCase(); unlockUpcycle(animate); upReplace(); tintHold = true; pickWay('upcycle'); tintHold = false;
   setTimeout(() => { if (strapNow === 'consulting' || way === 'upcycle') pickStrap('consulting'); }, 1700); }
+const WEAR = { t: -1, k: null, off: 0 };   // M2: the quick strap change on a phone
 function setStrap(k) { if (!RAIL) { swapT = -1; strapNext = null; showStrap(k); return; } if (RAIL && railSet(k)) return; if (k === strapNow && pendTint == null) { strapNext = null; return; } if (snap) { showStrap(k); return; } strapNext = k; if (swapT < 0) swapT = 0; }
 const SIDES = [1, -1].map((sy) => ({ sy, turn: STRAPS.consulting.rests[sy > 0 ? 0 : 1], v: 0, wob: 0, wv: 0, c: null }));
 /* quick release: every leather and sailcloth half hangs on a spring bar with a little lever that shows through a slot in the lining by the lug. Flick it and that half drops off the watch; a moment later it is clicked back on.
@@ -2707,6 +2724,7 @@ const KD = { rx: -10, ry: 0, rz: 0, sc: 1.08, sy: 16, f: [0, 0, 6], z: RAIL ? [2
 const K = [
   { rx: -16, ry: 24, rz: 0, sc: 0.92, sy: 0, f: [0, 0, -2], z: [0, 0, 0, 0, 0], o: [1, 1, 1, 1, 1, 1, 1, 1, 1] },
   // On phones the dial faces the reader so the hidden train stays out of the render.
+  M2 ? { rx: -30, ry: -27, rz: 62, sc: 0.98, sy: 0, f: [0, -14, -4], z: [0, 0, 0, 0, 0], o: [1, 1, 1, 1, 1, 1, 1, 1, 1] } :
   { rx: RAIL ? -34 : -29, ry: RAIL ? -36 : -30, rz: 8, sc: 0.84, sy: 0, f: [0, 0, -6], z: [0, 0, 0, 0, 0], o: [1, 1, 1, 1, 1, 1, 1, 1, 1] },
   KD, KD, KD, KD,
   { rx: 14, ry: 180, rz: 0, sc: 1.1, sy: 16, f: [0, 0, -2], z: [0, 0, 0, 0, 0], o: [1, 1, 1, 1, 1, 1, 1, 1, 0] },
@@ -2843,7 +2861,10 @@ NAV.forEach(([n, i], k) => {
   rail.appendChild(b); railMainBtns.push(b);
   if (i === CD) rail.appendChild(railSub);
 });
-function syncSectionLabels() { railMainBtns.forEach((b, k) => { const label = mobileViewport.matches ? MOBILE_LABELS[k] : NAV[k][0]; b.textContent = label; b.setAttribute('aria-label', 'Go to ' + label); });
+/* M2: the five sections as a dock of icons, and inside the works a way back to it */
+const DOCK = ['<circle cx="12" cy="12" r="6.6"/><path d="M12 8.4V12l2.5 1.7M8.8 5.9 9.5 2.8h5l.7 3.1M8.8 18.1l.7 3.1h5l.7-3.1"/>', '<rect x="3.2" y="7.4" width="17.6" height="12" rx="2.2"/><path d="M8.8 7.4V5.8a1.7 1.7 0 0 1 1.7-1.7h3a1.7 1.7 0 0 1 1.7 1.7v1.6M3.2 12.6h17.6"/>', '<rect x="3.6" y="3.6" width="7" height="7" rx="1.7"/><rect x="13.4" y="3.6" width="7" height="7" rx="1.7"/><rect x="3.6" y="13.4" width="7" height="7" rx="1.7"/><rect x="13.4" y="13.4" width="7" height="7" rx="1.7"/>', '<path d="M12 19.8S3.8 15 3.8 9.3A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8.2 2.3C20.2 15 12 19.8 12 19.8Z"/>', '<rect x="3.2" y="5.4" width="17.6" height="13.2" rx="2.2"/><path d="m4 7.2 8 6.2 8-6.2"/>'];
+if (M2) { const back = document.createElement('button'); back.className = 'sub dock-back'; back.tabIndex = -1; back.setAttribute('aria-label', 'Back to all projects'); back.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>'; back.onclick = () => jumpTo(CD); railSubInner.prepend(back); }
+function syncSectionLabels() { railMainBtns.forEach((b, k) => { const label = mobileViewport.matches ? MOBILE_LABELS[k] : NAV[k][0]; if (M2 && mobileViewport.matches) b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + DOCK[k] + '</svg><span>' + label + '</span>'; else b.textContent = label; b.setAttribute('aria-label', 'Go to ' + label); });
   canvas.setAttribute('aria-label', mobileViewport.matches ? 'Interactive mechanical watch. Use the section buttons below to explore.' : 'A 3D mechanical watch that comes apart as you scroll'); }
 navigationReady = true; syncSectionLabels();
 /* the arrow at the foot: on to the next chapter, stepping into Coding projects -> Writing -> Film from Projects */
@@ -3461,6 +3482,33 @@ chips.forEach((c) => c.addEventListener('click', () => { if (strapDrawer.mobile 
   strapDrawerClose();
 }
 pickStrap(c.dataset.strap); })); pickStrap('consulting');
+if (M2) phoneStage();
+/* M2: the strap shelf, the first step on Home, and the flick between sections */
+function phoneStage() {
+  const wear = setStrap;   // the first strap, and a visitor who asked for less motion, get the plain change
+  setStrap = (k) => { if (first || reduce || !mobileViewport.matches) return wear(k); if (WEAR.t < 0 && k === strapNow) return; if (WEAR.t < 0 || !WEAR.k) WEAR.t = 0; WEAR.k = k; wakeMobileFrames(); };
+  const panel = document.querySelector('.panel[data-ch="1"]'), drawer = $('strap-drawer-board'); mobileChips.id = 'strap-shelf';
+  const place = () => { (mobileViewport.matches ? panel : drawer).appendChild(mobileChips); syncSectionLabels(); }; place(); mobileViewport.addEventListener('change', () => setTimeout(place));   // after the drawer has taken them back
+  const text = panel.querySelector('.plate'), more = () => text.classList.toggle('more', text.scrollHeight - text.scrollTop - text.clientHeight > 6);
+  text.addEventListener('scroll', more, { passive: true }); new ResizeObserver(more).observe(text); new MutationObserver(() => { text.scrollTop = 0; more(); }).observe($('s-body'), { childList: true, characterData: true, subtree: true });
+  // Slide a finger along the shelf and each strap goes on as it passes.
+  let held = null;
+  const under = (e) => { const r = mobileChips.getBoundingClientRect(); return RJ.order[clamp(Math.floor((e.clientX - r.left) / r.width * RJ.order.length), 0, RJ.order.length - 1)]; };
+  mobileChips.addEventListener('pointerdown', (e) => { if (e.isPrimary && mobileViewport.matches) { e.stopPropagation(); held = { id: e.pointerId, x: e.clientX, k: rl.role, on: false }; } });
+  addEventListener('pointermove', (e) => { if (!held || e.pointerId !== held.id) return; if (!held.on && Math.abs(e.clientX - held.x) < 10) return; held.on = true; const k = under(e); if (k !== held.k) { held.k = k; buzz(6); pickStrap(k); } });
+  ['pointerup', 'pointercancel'].forEach((ev) => addEventListener(ev, () => { held = null; }));
+  const start = document.createElement('button'); start.className = 'btn start'; start.innerHTML = 'See my work <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5.5 6.5 6.5L9 18.5"/></svg>'; start.addEventListener('click', () => { audioOn(); jumpTo(1); }); panels.find((p) => p.dataset.ch === '0').appendChild(start);
+  if (/[?&]swipe=0/.test(location.search)) return;
+  let touch = null;
+  stage.addEventListener('touchstart', (e) => { touch = null; if (e.touches.length !== 1 || !mobileViewport.matches || intro.on || zoomK || jump || e.target.closest('#strap-shelf,#rail,#top,#hots,#loupe-ui,#theater,input')) return;
+    let box = e.target; while (box && box !== stage && !(box.scrollHeight > box.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    const reads = box && box !== stage, t = e.touches[0];
+    touch = { x: t.clientX, y: t.clientY, at: e.timeStamp, atStart: !reads || box.scrollTop < 2, atEnd: !reads || box.scrollHeight - box.scrollTop - box.clientHeight < 2, yaw: heroYaw, pitch: heroPitch }; }, { passive: true });
+  stage.addEventListener('touchmove', (e) => { if (e.touches.length !== 1) touch = null; }, { passive: true });
+  stage.addEventListener('touchend', (e) => { const s = touch, t = e.changedTouches[0]; touch = null; if (!s || jump) return;
+    const turn = swipeTurn({ dx: t.clientX - s.x, dy: t.clientY - s.y, ms: e.timeStamp - s.at, atStart: s.atStart, atEnd: s.atEnd }), to = Math.round(cur) + turn;
+    if (!turn || to < 0 || to > N - 1) return; heroYaw = s.yaw; heroPitch = s.pitch; down = null; audioOn(); buzz(8, true); jumpTo(to); }, { passive: true });
+}
 /* the pen: a beat after the strap copy comes into view, "straps" gets struck out and "caps" written over it */
 const fixEl = $('fix'); let fixT = 0, fixDone = !fixEl; if (fixEl && reduce) { fixEl.classList.add('on'); fixDone = true; }
 function fixTick(dt) { if (fixDone) return; const p = panels.find((q) => q.dataset.ch === '1'); if (p && p.classList.contains('live')) { fixT += dt; if (fixT > (SNAP ? 0.6 : 1.4)) { fixDone = true; fixEl.classList.add('on'); snd.scribble(); } } else fixT = 0; }
@@ -4179,7 +4227,7 @@ function skipIntro() {
   finishIntro();
 }
 let introCool = 0;
-function finishIntro() { if (presentation) { presentation.sheen.visible = false; presentation.shadow.visible = false; } intro.on = false; try { localStorage.setItem('unboxed', new Date().toDateString()); } catch (e) {}   /* once a day is enough */ ubk.on = false; gravW.set(0, -1, 0); document.body.classList.remove('intro', 'opening'); if (scrollY > 1) scrollTo(0, 0); document.documentElement.style.overflow = ''; introCool = performance.now() + (boxS.mode === 'gone' ? 0 : 220); }   // land on the start, and let a trackpad's leftover momentum die out
+function finishIntro() { if (presentation) { presentation.sheen.visible = false; presentation.shadow.visible = false; } intro.on = intro.open = false; warmScene(); try { localStorage.setItem('unboxed', new Date().toDateString()); } catch (e) {}   /* once a day is enough */ ubk.on = false; gravW.set(0, -1, 0); document.body.classList.remove('intro', 'opening'); if (scrollY > 1) scrollTo(0, 0); document.documentElement.style.overflow = ''; introCool = performance.now() + (boxS.mode === 'gone' ? 0 : 220); }   // land on the start, and let a trackpad's leftover momentum die out
 function introAt(T) { intro.on = true; document.body.classList.add('intro'); boxS.mode = 'intro'; boxS.hold = null; binIn = 0; if (T < 0) { intro.open = false; intro.hold = null; document.body.classList.remove('opening'); } else { intro.open = true; intro.hold = T; document.body.classList.add('opening'); } }
 if (intro.on) { document.documentElement.style.overflow = 'hidden'; scrollTo(0, 0);
   $('i-open').textContent = 'Open the box'; $('i-open').setAttribute('aria-label', 'Open the box');
@@ -4402,8 +4450,49 @@ function size() { const w = stage.clientWidth, h = stage.clientHeight;
   if (w === W && h === H && ratio === renderer.getPixelRatio()) return;
   if (w === W && w <= 800 && h !== H && H > 0 && Math.abs(h - H) < 140) { const now = performance.now(); if (h !== sizeH) { sizeH = h; sizeAt = now; } if (now - sizeAt < 140) return; }   /* a phone's toolbar sliding away changes the height a little on every frame: wait for it to stop, then resize once */
   W = w; H = h; mobL.n = 0; renderer.setDrawingBufferSize(w, h, ratio); camera.aspect = w / h; camera.updateProjectionMatrix(); }
-let dialOff = false, first = true, bodyBg = '', movementHidden = false, shadowAt = -Infinity;
+let dialOff = false, first = true, warmed = false, bodyBg = '', movementHidden = false, shadowAt = -Infinity;
+/* A surface that arrives late changes its material's shader. Build the new shaders while the page is still, so the first visit to a section doesn't stop for them.
+   Does nothing before the first frame: warmFirstFrame owns that one */
+/* M2: once the shelf is in view, fetch the other straps' surfaces one by one, hand them to the graphics chip and draw each strap once into a single pixel, all while nothing moves.
+   The first tap on a strap then finds everything ready and the change runs without a hitch */
+let shelfReady = false; const rehearsals = [];
+function rehearse(k) { const st = STRAPS[k], worn = STRAPS[strapNow].objs, next = st.objs, o = LAY.strap.o; if (k === strapNow) return;
+  const keeps = st.km ? cKeep.map((K) => [K.m, K.m.material, K.m.parent]) : []; keeps.forEach(([m]) => { m.material = st.km; next[0].obj.add(m); });
+  worn.forEach((x) => { x.obj.visible = false; }); next.forEach((x) => { x.obj.visible = true; }); renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true);
+  for (const at of [0.5, 1]) { setOpacity('strap', at); renderer.render(scene, camera); }
+  renderer.setScissorTest(false); setOpacity('strap', o); next.forEach((x) => { x.obj.visible = false; }); worn.forEach((x) => { x.obj.visible = true; }); keeps.forEach(([m, mat, home]) => { m.material = mat; home.add(m); }); }
+async function fetchShelf() { for (const k of RJ.order) { const st = STRAPS[k]; if (!st.maps || st.dressed) { rehearsals.push(k); wakeMobileFrames(); continue; }
+  try { if (!await bakedStraps.prepare(k)) continue; } catch { continue; }
+  dress(st); const maps = new Set((st.len ? [...st.mats, ...st.backs] : [st.mat]).flatMap((m) => [m.map, m.normalMap, m.roughnessMap, m.sheenColorMap]).filter(Boolean));
+  for (const t of maps) { await new Promise((r) => { if (window.requestIdleCallback) window.requestIdleCallback(r, { timeout: 300 }); else setTimeout(r, 50); }); if (!jump && WEAR.t < 0) renderer.initTexture(t); }
+  if (KEEPS[k] && cKeep.length) { keepMat(st, KEEPS[k]); for (let i = 0; i < 90 && !st.km; i++) await new Promise(requestAnimationFrame); }
+  rehearsals.push(k); wakeMobileFrames(); } }
+let warmTimer = 0;
+/* A ready shader still costs its first draw a pause while the graphics chip sets up. Draw each part once into a single pixel while nothing moves; the real frame is drawn straight over it */
+const proofs = [], PROOF = 7;
+function proof({ mesh, fade, materials }) {
+  const hidden = []; for (let o = mesh; o; o = o.parent) if (!o.visible) { o.visible = true; hidden.push(o); }
+  const was = materials.map((m) => m.transparent), cull = mesh.frustumCulled, bg = scene.background, clear = renderer.autoClear, shadow = renderer.shadowMap.needsUpdate;
+  if (fade) materials.forEach((m) => { m.transparent = true; m.needsUpdate = true; });
+  mesh.frustumCulled = false; mesh.layers.enable(PROOF); camera.layers.set(PROOF); scene.background = null; renderer.autoClear = false; renderer.shadowMap.needsUpdate = false;
+  renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true);
+  try { renderer.render(scene, camera); } finally {
+    renderer.setScissorTest(false); renderer.autoClear = clear; renderer.shadowMap.needsUpdate = shadow; scene.background = bg; camera.layers.set(0); mesh.layers.disable(PROOF); mesh.frustumCulled = cull;
+    if (fade) materials.forEach((m, i) => { m.transparent = was[i]; m.needsUpdate = true; });
+    hidden.forEach((o) => { o.visible = false; });
+  } }
+function warmScene() {
+  if (first || reduce) return;
+  clearTimeout(warmTimer);
+  warmTimer = setTimeout(() => {
+    proofs.length = 0; scene.traverse((o) => { if (o.isLight) o.layers.enable(PROOF); });
+    const movement = [gMov, gBack, gUnder], tray = RAIL && !intro.on;   // the watch turns over as it leaves its box: until then only its movement matters
+    warmWatch({ renderer, camera, scene, busy: () => intro.open || jump || down || swapT >= 0 || zoomK, built: (job) => { proofs.push(job); wakeMobileFrames(); },
+      strap: tray ? [gStrap, { traverseVisible: (f) => railG.traverse(f) }] : intro.on ? [] : M2 ? { traverseVisible: (f) => gStrap.traverse(f) } : gStrap, movement: tray ? [railG, ...movement] : M2 ? [gStrap, ...movement] : movement });   // the tray's straps are needed both as they stand and as they fade
+  }, 60);
+}
 const viewDirection = new THREE.Vector3(); const spot = $('spot');
+const HERO_VIEW = Math.atan(0.4 * 1.6 * Math.tan(rad(camera.fov / 2)));   // the angle a 16:10 laptop sees the watch from
 /* phones: the text is a sheet at the bottom, as tall as its words, and the watch takes the room that is left above it. Where each chapter's sheet
    begins is read from the page (it changes with the screen, the fonts and what is open), and the watch eases between them as the chapters turn */
 const mobL = { t: new Array(N).fill(-1), top: 48, pt: -1, n: 0, more: false }, moreEl = $('more'), topEl = $('top');
@@ -4475,6 +4564,7 @@ async function frame(now) {
     filmWarmed = true;
     loadPhotos();
   }
+  if (M2 && act === 1 && !shelfReady && !navigator.connection?.saveData) { shelfReady = true; fetchShelf(); }
   if (act === 1 && !RAIL && rl.trigger) {
     const peek = rl.trigger.querySelector('.strap-peek');
     if (peek.getAttribute('src') !== peek.dataset.src) { peek.src = peek.dataset.src; peek.hidden = false; }
@@ -4513,7 +4603,7 @@ async function frame(now) {
     if (act === 0) mobileCenter = Math.min(mobileCenter, H * 0.43);
     // Keep the top buckle below the dial selector in the full-watch views.
     mobileCenter += Math.min(36, H * 0.05) * (1 - fe) * (1 - cz) * (1 - clamp(cv - 1, 0, 1));
-    if (act === 1) mobileCenter += 20 * (1 - cz);
+    if (act === 1) mobileCenter += (M2 ? -20 : 20) * (1 - cz);
     if (act === N - 1) mobileCenter += Math.min(24, H * .03);
   }
   const fit = mob ? Math.min(visW * 0.96, visH * mH / H * 1.25) : Math.min(visH * 0.7, visW * 0.5), unit = fit / 50;
@@ -4526,7 +4616,11 @@ async function frame(now) {
   }
   sc = sc > 0 && focusScale > 0 ? sc * Math.pow(focusScale / sc, fe) : lerp(sc, focusScale, fe);
   const pan = reduce || mob ? 0 : cz;   // in close, the camera never quite sits still: a slow pan round the part
-  e.set(rad(lerp(P.rx, -6, fe) + dragY + hp * freeW + Math.sin(s * 0.5) * 1.5 * sway + ZSIGN * zTilt[0] + Math.sin(s * 0.31) * 2.5 * pan), rad(P.ry + dragX + hy * freeW + Math.sin(s * 0.33) * 4 * sway + zTilt[1] + Math.sin(s * 0.23 + 1) * 6 * pan), rad(P.rz + zTilt[2]), 'XYZ');
+  /* On a laptop the watch stands left of the middle, so it is seen from a little to its right. In the middle of a phone or an upright tablet it would face the front light square on and the
+     dial would burn out to white: turn it by the angle it lost, so the light falls on every screen as it does on the laptop */
+  const front = (c) => Math.max(1 - clamp(c, 0, 1), clamp(c - (N - 2), 0, 1)), faceOn = jump ? lerp(front(jump.c0), front(jump.i), je) : front(cv);   // Home and Contact only
+  const lost = camera.aspect < 1.2 ? HERO_VIEW - Math.atan((mob ? 0 : 0.4 * camera.aspect) * Math.tan(rad(camera.fov / 2))) : 0;
+  e.set(rad(lerp(P.rx, -6, fe) + dragY + hp * freeW + Math.sin(s * 0.5) * 1.5 * sway + ZSIGN * zTilt[0] + Math.sin(s * 0.31) * 2.5 * pan), rad(P.ry + dragX + hy * freeW + Math.sin(s * 0.33) * 4 * sway + zTilt[1] + Math.sin(s * 0.23 + 1) * 6 * pan) - lost * faceOn, rad(P.rz + zTilt[2]), 'XYZ');
   root.quaternion.setFromEuler(e); root.scale.setScalar(sc);
   const fc = FZ.c;
   v.set(lerp(P.f[0], fc[0], fe), lerp(P.f[1], fc[1], fe), lerp(P.f[2], ZD + P.z[2] * (1 - fe), fe)).multiplyScalar(sc).applyQuaternion(root.quaternion);
@@ -4543,7 +4637,7 @@ async function frame(now) {
   gMov.position.z = P.z[3]; gBack.position.z = P.z[4];
   ORDER.forEach((n, k) => {
     let opacity = k ? P.o[k] : Math.pow(P.o[0], 4);
-    if (mob && n === 'strap') opacity *= 1 - clamp(P.sy / 12, 0, 1);
+    if (mob && n === 'strap') opacity *= 1 - clamp(P.sy / 12 + WEAR.off, 0, 1);
     setOpacity(n, opacity);
   });
   viewDirection.copy(camera.position).sub(root.position).applyQuaternion(qi.copy(root.quaternion).invert());
@@ -4556,6 +4650,7 @@ async function frame(now) {
   if (!movementStarted && (!movementHidden || jump?.i === CB)) prepareMovement();
   rotorPhysics(dt);
   let so = 0; natoP = 1;
+  if (WEAR.t >= 0) { WEAR.t += Math.min(motionDt, 1 / 30); const F = strapFit(WEAR.t); if (F.swapped && WEAR.k) { showStrap(WEAR.k); WEAR.k = null; snd.strap(1); } WEAR.off = so = F.off; if (F.done) { WEAR.t = -1; WEAR.off = so = 0; } }
   if (swapT >= 0 && RAIL) { const was = swapT; if (!swapHold) swapT += dt; so = railStep(was, swapT, P.sy); }
   else if (swapT >= 0) { const was = swapT; if (!swapHold) swapT += dt; const T = swapT, sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
     if (was < 0.34 && T >= 0.34) snd.strap(0);
@@ -4578,7 +4673,16 @@ async function frame(now) {
   // render() compiles visible objects only. compileAsync(scene) also walks hidden sections.
   renderer.shadowMap.autoUpdate = false;
   const needShadow = reading ? now - shadowAt >= 100 : shadowUpdateDue(mob, now, shadowAt, first);
+  if (first && !warmed) {
+    // Hand the driver every visible shader at once and draw when they are built, instead of stopping at each one.
+    warmed = true;
+    warmFirstFrame({ renderer, camera, scene }).then(() => requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); }));
+    return;
+  }
   if (needShadow) shadowAt = now;
+  if (!jump && !down && swapT < 0 && WEAR.t < 0 && !zoomK && !intro.open) {
+    if (proofs.length) proof(proofs.shift()); else if (uploads.length) renderer.initTexture(uploads.shift());
+  }
   if (RAIL && !mob && railG.visible) {
     // Render the strap tray and resting straps in the background pass, then clear depth so
     // the watch, spring-bar tool, and flying straps always pass cleanly over the strap box.
@@ -4599,6 +4703,7 @@ async function frame(now) {
     renderer.render(scene, camera);
     scene.background = bg; renderer.autoClear = au; railG.visible = true; glow.visible = glowWas;
   } else {
+    if (rehearsals.length && !jump && !down && WEAR.t < 0 && act === 1) { rehearse(rehearsals.shift()); wakeMobileFrames(); }
     if (needShadow) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera); if (RAIL) railOverlay(mob);
   }
@@ -4644,10 +4749,7 @@ async function frame(now) {
       if (window.__watchBoot) window.__watchBoot.ready();
       else document.body.classList.add('ready');
       if (RAIL && !mobileViewport.matches) prepareMovement();
-      if (!reduce) warmWatch({
-        renderer, camera, scene, strap: gStrap, movement: [gMov, gBack, gUnder],
-        busy: () => intro.on || jump || down || swapT >= 0 || zoomK || performance.now() - (window.__actK || 0) < 240
-      });
+      warmScene();
       const destinations = ['home', 'experience', 'projects', 'coding', 'writing', 'film', 'interests', 'contact'];
       function followSection() {
         const slug = location.hash.slice(1).toLowerCase();

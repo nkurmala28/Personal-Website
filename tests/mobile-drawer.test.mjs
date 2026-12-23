@@ -36,6 +36,7 @@ test('mobile layout measurements are cached until content, size, or chapter chan
     panels, fEl: panels[2], topEl: { offsetHeight: 48 }, N: 3, H: 800,
     workBack: { offsetTop: 56, offsetHeight: 40 },
     sheetOf: k => panels[k], focus: null, jump: null, snap: false,
+    FLOW: { on: false },
     mobL: { t: [-1, -1, -1], n: 0, top: 48, pt: -1, more: false },
     moreEl: { classList: { toggle() {} } },
     clamp: (x, a, b) => Math.max(a, Math.min(b, x)), lerp: (a, b, t) => a + (b - a) * t

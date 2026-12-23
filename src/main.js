@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { laneAngle, advanceLaneBall, ballSubsteps, keeperDifficulty, predictGoalOffset, reboundGoal } from './penalty-physics.mjs';
 import { createSoccerBoard } from './soccer-leaderboard.mjs';
 import { createMobileFramePolicy } from './mobile-frame-policy.mjs';
-import { strapFit, swipeTurn } from './phone-gestures.mjs';
+import { chapterAt, strapAt } from './phone-flow.mjs';
 import { createStrapMapLoader } from './strap-map-loader.mjs';
 import { createMotionQuality, mobilePixelRatio, movementIsCovered, ribbonNeedsUpdate, shadowUpdateDue } from './mobile-render-policy.mjs';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -1484,8 +1484,9 @@ await bootYield('Fitting the straps…');
 /* ---------- straps: one watch, many jobs ---------- */
 const RAIL = !mobileViewport.matches && !shortTouchViewport.matches;   // the straps wait in a tray beside the watch. phones use a drawer with static previews
 if (!RAIL) document.body.classList.add('mobile-selector');
-/* The phone redesign on trial: a dock instead of the text tabs, the straps on a shelf under the thumb, a flick up or down to change section. Open the site with ?m=2 (set in index.html) */
+/* The phone redesign on trial: the page is one scroll, one screen at a time. Up and down moves on, a sideways drag turns the watch, and every job is a screen with its own strap. Open the site with ?m=2 (set in index.html) */
 const M2 = !RAIL && document.documentElement.classList.contains('m2');
+const FLOW = { on: false, at: 0, h: 1, screens: [], chapters: [], off: 0, wait: 0, pick: null, text: 1, stopOf: (ch) => FLOW.chapters.indexOf(ch) };   // M2: the screens, how tall one is, where the page is (in screens, following the finger), and how far the strap is off
 let natoP = 1;
 const gStrap = LAY.strap.g;
 /* the cross-section, as [across, height]: a padded strap is domed between its seams and thin at its edges, webbing is flat with a rolled selvedge. Faces are one smooth sheet; groups are face, lining, edges (with the cut ends) */
@@ -1950,7 +1951,6 @@ function upReplace() { if (upGone) return; upGone = true; const sw = STRAPS.upcy
 /* everything that happens once the recycled dial is won: its swatch, the webbing in for the suede, the dial; a beat later the webbing goes on the watch (whatever the dial by then, if the suede was on it) */
 function upUnlocked(bt, animate) { WAYS.upcycle.dotCss = DIALS.upcycle.css(bt); WAYS.upcycle.name = 'Upcycled plastic, ' + bt.name.toLowerCase(); unlockUpcycle(animate); upReplace(); tintHold = true; pickWay('upcycle'); tintHold = false;
   setTimeout(() => { if (strapNow === 'consulting' || way === 'upcycle') pickStrap('consulting'); }, 1700); }
-const WEAR = { t: -1, k: null, off: 0 };   // M2: the quick strap change on a phone
 function setStrap(k) { if (!RAIL) { swapT = -1; strapNext = null; showStrap(k); return; } if (RAIL && railSet(k)) return; if (k === strapNow && pendTint == null) { strapNext = null; return; } if (snap) { showStrap(k); return; } strapNext = k; if (swapT < 0) swapT = 0; }
 const SIDES = [1, -1].map((sy) => ({ sy, turn: STRAPS.consulting.rests[sy > 0 ? 0 : 1], v: 0, wob: 0, wv: 0, c: null }));
 /* quick release: every leather and sailcloth half hangs on a spring bar with a little lever that shows through a slot in the lining by the lug. Flick it and that half drops off the watch; a moment later it is clicked back on.
@@ -2730,7 +2730,7 @@ const KD = { rx: -10, ry: 0, rz: 0, sc: 1.08, sy: 16, f: [0, 0, 6], z: RAIL ? [2
 const K = [
   { rx: -16, ry: 24, rz: 0, sc: 0.92, sy: 0, f: [0, 0, -2], z: [0, 0, 0, 0, 0], o: [1, 1, 1, 1, 1, 1, 1, 1, 1] },
   // On phones the dial faces the reader so the hidden train stays out of the render.
-  M2 ? { rx: -30, ry: -27, rz: 62, sc: 0.98, sy: 0, f: [0, -14, -4], z: [0, 0, 0, 0, 0], o: [1, 1, 1, 1, 1, 1, 1, 1, 1] } :
+  M2 ? { rx: -30, ry: -27, rz: 62, sc: 0.93, sy: 0, f: [0, -14, -4], z: [0, 0, 0, 0, 0], o: [1, 1, 1, 1, 1, 1, 1, 1, 1] } :
   { rx: RAIL ? -34 : -29, ry: RAIL ? -36 : -30, rz: 8, sc: 0.84, sy: 0, f: [0, 0, -6], z: [0, 0, 0, 0, 0], o: [1, 1, 1, 1, 1, 1, 1, 1, 1] },
   KD, KD, KD, KD,
   { rx: 14, ry: 180, rz: 0, sc: 1.1, sy: 16, f: [0, 0, -2], z: [0, 0, 0, 0, 0], o: [1, 1, 1, 1, 1, 1, 1, 1, 0] },
@@ -2835,13 +2835,14 @@ function jumpTo(i, then) { caught[i] = true; sPrev = i; workHold = null; if (typ
   if (phone) {
     mobileChapter = i;
     const sheet = sheetOf(i); if (sheet) sheet.scrollTop = 0;
+    if (FLOW.on) { FLOW.at = FLOW.stopOf(i); FLOW.wear = RJ.order[i < 2 ? 0 : RJ.order.length - 1]; window.scrollTo({ top: FLOW.at * FLOW.h, behavior: 'instant' }); }   // the strap the neighbouring job would leave on
     if (reduce) { cur = i; jump = null; if (then) then(); return; }
   }
   const top = SNAP ? PITCH * stopOf(i) : total() * i / (N - 1);
   if (reduce) { window.scrollTo(0, top); cur = i; if (then) then(); return; }
   /* the turn the visitor gave the watch becomes part of where the flight starts, so the watch always takes the shorter way round to the chapter's pose */
   const from = Object.assign({}, lastPose);
-  if (!down && i > 1 && i < N - 1) { from.ry += hy * freeNow; if (hp) from.rx += hp * freeNow; heroYaw = hy = heroPitch = hp = 0; }
+  if (!down && (FLOW.on || (i > 1 && i < N - 1))) { from.ry += hy * freeNow; if (hp) from.rx += hp * freeNow; heroYaw = hy = heroPitch = hp = 0; }
   const to = Object.assign({}, K[i], { bg: BG[i] }); to.ry = to.ry + 360 * Math.round((from.ry - to.ry) / 360);
   const c0 = jump && jump.cv != null ? jump.cv : cur;
   jump = { from, to, i, c0, t: 0, then, far: Math.abs(i - c0), duration: phone ? 0.65 : null, zA: { fe: zNow.fe, c: zNow.c.slice(), s: zNow.s, r: zNow.r, k: zNow.k }, zB: zsnap(i) };
@@ -2867,14 +2868,11 @@ NAV.forEach(([n, i], k) => {
   rail.appendChild(b); railMainBtns.push(b);
   if (i === CD) rail.appendChild(railSub);
 });
-/* M2: the five sections as a dock of icons, and inside the works a way back to it */
-const DOCK = ['<circle cx="12" cy="12" r="6.6"/><path d="M12 8.4V12l2.5 1.7M8.8 5.9 9.5 2.8h5l.7 3.1M8.8 18.1l.7 3.1h5l.7-3.1"/>', '<rect x="3.2" y="7.4" width="17.6" height="12" rx="2.2"/><path d="M8.8 7.4V5.8a1.7 1.7 0 0 1 1.7-1.7h3a1.7 1.7 0 0 1 1.7 1.7v1.6M3.2 12.6h17.6"/>', '<rect x="3.6" y="3.6" width="7" height="7" rx="1.7"/><rect x="13.4" y="3.6" width="7" height="7" rx="1.7"/><rect x="3.6" y="13.4" width="7" height="7" rx="1.7"/><rect x="13.4" y="13.4" width="7" height="7" rx="1.7"/>', '<path d="M12 19.8S3.8 15 3.8 9.3A4.4 4.4 0 0 1 12 7a4.4 4.4 0 0 1 8.2 2.3C20.2 15 12 19.8 12 19.8Z"/>', '<rect x="3.2" y="5.4" width="17.6" height="13.2" rx="2.2"/><path d="m4 7.2 8 6.2 8-6.2"/>'];
-if (M2) { const back = document.createElement('button'); back.className = 'sub dock-back'; back.tabIndex = -1; back.setAttribute('aria-label', 'Back to all projects'); back.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>'; back.onclick = () => jumpTo(CD); railSubInner.prepend(back); }
-function syncSectionLabels() { railMainBtns.forEach((b, k) => { const label = mobileViewport.matches ? MOBILE_LABELS[k] : NAV[k][0]; if (M2 && mobileViewport.matches) b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + DOCK[k] + '</svg><span>' + label + '</span>'; else b.textContent = label; b.setAttribute('aria-label', 'Go to ' + label); });
-  canvas.setAttribute('aria-label', mobileViewport.matches ? 'Interactive mechanical watch. Use the section buttons below to explore.' : 'A 3D mechanical watch that comes apart as you scroll'); }
+function syncSectionLabels() { railMainBtns.forEach((b, k) => { const label = mobileViewport.matches ? MOBILE_LABELS[k] : NAV[k][0]; b.textContent = label; b.setAttribute('aria-label', 'Go to ' + label); });
+  canvas.setAttribute('aria-label', mobileViewport.matches ? M2 ? 'Interactive mechanical watch. Scroll to explore; drag sideways to turn it.' : 'Interactive mechanical watch. Use the section buttons below to explore.' : 'A 3D mechanical watch that comes apart as you scroll'); }
 navigationReady = true; syncSectionLabels();
 /* the arrow at the foot: on to the next chapter, stepping into Coding projects -> Writing -> Film from Projects */
-let cueY0 = null, cueGone = false; const cueEl = $('cue'); cueEl.addEventListener('click', () => { audioOn(); jumpTo(Math.min(N - 1, Math.round(cur) + 1)); });
+let cueY0 = null, cueGone = false; const cueEl = $('cue'); cueEl.addEventListener('click', () => { audioOn(); if (FLOW.on) { FLOW.go(Math.min(FLOW.screens.length - 1, Math.round(scrollY / FLOW.h) + 1)); return; } jumpTo(Math.min(N - 1, Math.round(cur) + 1)); });
 const inWork = () => { const c = jump ? jump.i : Math.round(cur); return c >= S0 && c < S0 + 3; };
 /* back on a menu after opening one of its items, the items not yet opened glow softly and the opened ones go quiet. Before anything is opened nothing glows */
 const seenI = new Set();
@@ -3307,7 +3305,8 @@ function paint() {
   { const fm = $('f-media'), src = focus === 'moon' && !it.video && it.image; fm.hidden = !src; if (src && fm.dataset.src !== src) { fm.dataset.src = src; fm.replaceChildren(); const m = document.createElement('img'); m.src = src; m.alt = it.t; fm.appendChild(m); } }
   filmFor(focus === 'moon' && it.video ? it : null);
   const l = $('f-link'); l.hidden = !(it.link && it.url); if (it.url) { l.textContent = focus === 'sec' ? 'Read article ↗' : it.link; l.href = it.url; l.target = '_blank'; l.rel = 'noopener'; }   // no button until there is somewhere to go
-  $('f-note').textContent = D.note || ''; $('f-note').hidden = !D.note; $('f-count').textContent = (idx[focus] + 1) + ' of ' + n; $('f-hint').textContent = '';
+  $('f-note').textContent = D.note || ''; $('f-note').hidden = !D.note; $('f-count').textContent = (FLOW.on ? { moon: 'Project ', sec: 'Article ', date: 'Photo ' }[focus] : '') + (idx[focus] + 1) + ' of ' + n; $('f-hint').textContent = '';
+  if (FLOW.on) FLOW.fit();
   stopsPaint();
 }
 // Keep the controls and article link in reach before long summaries on phones.
@@ -3315,10 +3314,10 @@ function positionProjectControls() {
   const bar = fEl.querySelector('.fbar'), link = $('f-link');
   if (mobileViewport.matches) {
     fEl.prepend(bar);
-    bar.append(link);
+    if (M2) fEl.append(link, $('view-frame')); else bar.append(link);
   } else {
     $('f-note').before(link);
-    $('f-note').after(bar);
+    $('f-note').after(bar); if (M2) bar.append($('view-frame'));
   }
 }
 positionProjectControls();
@@ -3488,39 +3487,101 @@ chips.forEach((c) => c.addEventListener('click', () => { if (strapDrawer.mobile 
   strapDrawerClose();
 }
 pickStrap(c.dataset.strap); })); pickStrap('consulting');
-if (M2) phoneStage();
-/* M2: the strap shelf, the first step on Home, and the flick between sections */
-function phoneStage() {
-  const wear = setStrap;   // the first strap, and a visitor who asked for less motion, get the plain change
-  setStrap = (k) => { if (first || reduce || !mobileViewport.matches) return wear(k); if (WEAR.t < 0 && k === strapNow) return; if (WEAR.t < 0 || !WEAR.k) WEAR.t = 0; WEAR.k = k; wakeMobileFrames(); };
-  const panel = document.querySelector('.panel[data-ch="1"]'), drawer = $('strap-drawer-board'); mobileChips.id = 'strap-shelf';
-  const place = () => { (mobileViewport.matches ? panel : drawer).appendChild(mobileChips); syncSectionLabels(); }; place(); mobileViewport.addEventListener('change', () => setTimeout(place));   // after the drawer has taken them back
-  const text = panel.querySelector('.plate'), more = () => text.classList.toggle('more', text.scrollHeight - text.scrollTop - text.clientHeight > 6);
-  text.addEventListener('scroll', more, { passive: true }); new ResizeObserver(more).observe(text); new MutationObserver(() => { text.scrollTop = 0; more(); }).observe($('s-body'), { childList: true, characterData: true, subtree: true });
-  // Slide a finger along the shelf and each strap goes on as it passes.
-  let held = null;
-  const under = (e) => { const r = mobileChips.getBoundingClientRect(); return RJ.order[clamp(Math.floor((e.clientX - r.left) / r.width * RJ.order.length), 0, RJ.order.length - 1)]; };
-  mobileChips.addEventListener('pointerdown', (e) => { if (e.isPrimary && mobileViewport.matches) { e.stopPropagation(); held = { id: e.pointerId, x: e.clientX, k: rl.role, on: false }; } });
-  addEventListener('pointermove', (e) => { if (!held || e.pointerId !== held.id) return; if (!held.on && Math.abs(e.clientX - held.x) < 10) return; held.on = true; const k = under(e); if (k !== held.k) { held.k = k; buzz(6); pickStrap(k); } });
-  ['pointerup', 'pointercancel'].forEach((ev) => addEventListener(ev, () => { held = null; }));
-  const start = document.createElement('button'); start.className = 'btn start'; start.innerHTML = 'See my work <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5.5 6.5 6.5L9 18.5"/></svg>'; start.addEventListener('click', () => { audioOn(); jumpTo(1); }); panels.find((p) => p.dataset.ch === '0').appendChild(start);
-  if (/[?&]swipe=0/.test(location.search)) return;
-  let touch = null;
-  stage.addEventListener('touchstart', (e) => { touch = null; if (e.touches.length !== 1 || !mobileViewport.matches || intro.on || zoomK || jump || e.target.closest('#strap-shelf,#rail,#top,#hots,#loupe-ui,#theater,input')) return;
-    let box = e.target; while (box && box !== stage && !(box.scrollHeight > box.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
-    const reads = box && box !== stage, t = e.touches[0];
-    touch = { x: t.clientX, y: t.clientY, at: e.timeStamp, atStart: !reads || box.scrollTop < 2, atEnd: !reads || box.scrollHeight - box.scrollTop - box.clientHeight < 2, yaw: heroYaw, pitch: heroPitch }; }, { passive: true });
-  stage.addEventListener('touchmove', (e) => { if (e.touches.length !== 1) touch = null; }, { passive: true });
-  stage.addEventListener('touchend', (e) => { const s = touch, t = e.changedTouches[0]; touch = null; if (!s || jump) return;
-    const turn = swipeTurn({ dx: t.clientX - s.x, dy: t.clientY - s.y, ms: e.timeStamp - s.at, atStart: s.atStart, atEnd: s.atEnd }), to = Math.round(cur) + turn;
-    if (!turn || to < 0 || to > N - 1) return; heroYaw = s.yaw; heroPitch = s.pitch; down = null; audioOn(); buzz(8, true); jumpTo(to); }, { passive: true });
+if (M2) phoneFlow();
+/* M2: the page as one scroll. The texts leave the stage and stand in the page itself, one screen each, so the browser moves them with the finger; the watch stays put behind them and follows */
+function phoneFlow() {
+  const feed = document.createElement('div'), copy = $('copy'), home = [...copy.children]; feed.id = 'feed'; const work = document.createElement('div'); work.id = 'feed-work';
+  const tag = (name, cls, text) => { const el = document.createElement(name); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
+  const screen = (ch, name) => { const el = tag('section', 'screen'); el.dataset.screen = ch; el.setAttribute('aria-label', name); feed.appendChild(el); FLOW.screens.push(el); FLOW.chapters.push(ch); return el; };
+  const names = ['Home', 'Experience', 'Projects', 'Coding projects', 'Writing', 'Film', 'Interests', 'Contact'];
+  for (let ch = 0; ch < N; ch++) {
+    if (ch !== 1) { screen(ch, names[ch]); continue; }
+    RJ.order.forEach((k, i) => { const R = ROLES[k], sheet = tag('div', 'panel job'), meta = tag('div', 'job-meta');
+      meta.append(tag('span', 'job-place', R[4]), tag('span', 'job-years', RJ.years[k]));
+      sheet.append(tag('div', 'part', 'Experience ' + (i + 1) + ' of ' + RJ.order.length), tag('h3', '', R[0]), meta, tag('p', '', R[1]));
+      if (R[3]) { const a = tag('a', '', R[2] || R[3]); a.href = R[3]; a.target = '_blank'; a.rel = 'noopener'; sheet.appendChild(a); }
+      screen(1, R[0]).appendChild(sheet); });
+  }
+  FLOW.names = names;
+  /* the picture answers a finger like its text does: sideways for the one beside it, a tap for a photo in full */
+  let pic = null; const gl = $('gl');
+  addEventListener('pointerdown', (e) => { pic = FLOW.on && focus && e.isPrimary && e.pointerType === 'touch' && e.target.closest('#stage') && !e.target.closest('.scrub-hit,input,#top') ? { x: e.clientX, y: e.clientY, focus } : null; });
+  addEventListener('pointercancel', () => { pic = null; });
+  addEventListener('pointerup', (e) => { const w = pic; pic = null; if (!w || w.focus !== focus) return; const dx = e.clientX - w.x, dy = e.clientY - w.y;
+    if (Math.abs(dx) > Math.max(48, Math.abs(dy) * 1.6)) stepFocus(dx < 0 ? 1 : -1); });
+  gl.addEventListener('click', () => { if (FLOW.on && focus === 'date' && !jump) $('view-frame').click(); });
+  /* a group's texts all take the room of its longest, so the arrows and the picture stay put from one to the next */
+  let heights = {};
+  FLOW.fit = () => { if (!FLOW.on || !focus) return; if (FLOW.h < 600) { fEl.style.minHeight = ''; return; }   // a short phone needs that room for the picture
+    const key = focus + innerWidth;
+    if (!heights[key]) { const c = fEl.cloneNode(true), q = (id) => c.querySelector('#' + id); c.style.cssText = 'visibility:hidden'; work.appendChild(c); let tall = 0;
+      DATA[focus].items.forEach((it) => { q('f-title').textContent = it.t; q('f-body').textContent = it.d; const fact = focus === 'sec' && it.fact || ''; q('f-fact').textContent = fact; q('f-fact').hidden = !fact; q('f-link').hidden = !(it.link && it.url); q('f-media').hidden = !(focus === 'moon' && !it.video && it.image); tall = Math.max(tall, c.offsetHeight); });
+      c.remove(); heights[key] = tall; }
+    fEl.style.minHeight = heights[key] + 'px'; };
+  const eyebrows = [...document.querySelectorAll('.panel > .eyebrow')].map((el) => [el, el.textContent, el.textContent.replace(/^\d+\s*\/\s*/, '')]);   // the numbers belong to the wide layout's list
+  /* each screen says what the next one is */
+  const cueWord = document.createElement('span'); cueEl.prepend(cueWord);
+  FLOW.cue = (i) => { const ch = FLOW.chapters[i], nx = FLOW.chapters[i + 1], word = i === 0 || nx == null ? '' : ch === CD ? 'See them all' : ch === nx ? 'Earlier job' : names[nx]; if (cueWord.textContent !== word || !i) { cueWord.textContent = word; cueEl.classList.toggle('big', !i); cueEl.setAttribute('aria-label', nx == null ? 'End of the page' : 'Next: ' + names[nx]); } };
+  FLOW.cue(0);
+  /* a sideways swipe over the words goes to the job or the hobby beside it, as it does for the projects */
+  const go = (i) => scrollTo({ top: i * FLOW.h, behavior: reduce ? 'instant' : 'smooth' }); FLOW.go = go; let swipe = null;
+  feed.addEventListener('pointerdown', (e) => { swipe = e.isPrimary && e.pointerType === 'touch' && e.target.closest('.job,.zoomed') ? { x: e.clientX, y: e.clientY, i: Math.round(scrollY / FLOW.h) } : null; });
+  feed.addEventListener('pointercancel', () => { swipe = null; });
+  feed.addEventListener('pointerup', (e) => { const w = swipe; swipe = null; if (!w) return; const dx = e.clientX - w.x, i = w.i + (dx < 0 ? 1 : -1); if (Math.abs(dx) < Math.max(48, Math.abs(e.clientY - w.y) * 1.6)) return;
+    if (zoomK) hobby(dx < 0 ? 1 : -1); else if (FLOW.chapters[i] === 1) go(i); });
+  /* the page stays put while a hobby is open (touch-action on body.zoomed), and the same finger leads through the four: up for the next, as its last line says, down for the list again. After the fourth the page goes on */
+  const hobbies = ['music', 'soccer', 'cooking', 'snow'], hobby = (d) => { const i = hobbies.indexOf(zoomK) + d; if (!musicAcrossSite) setNeedle(false); if (hobbies[i]) pickInt(hobbies[i]); else { zoomOut(); if (i > 0) go(FLOW.stopOf(CB) + 1); } };
+  FLOW.lastHobby = (k) => { if (FLOW.on && k === hobbies.at(-1)) $('int-next').textContent = names[CB + 1]; };
+  $('int-next').addEventListener('click', (e) => { if (!FLOW.on) return; e.stopImmediatePropagation(); audioOn(); hobby(1); }, true);
+  let hop = null; const sheet = document.querySelector('.panel[data-ch="6"]');
+  addEventListener('touchstart', (e) => { hop = FLOW.on && zoomK && e.touches.length === 1 && !e.target.closest('.hot,[type=range]') ? { x: e.touches[0].clientX, y: e.touches[0].clientY, page: scrollY, sheet: sheet.scrollTop } : null; }, { passive: true });
+  addEventListener('touchend', (e) => { const w = hop, t = e.changedTouches[0]; hop = null; if (!w || !zoomK) return; const dx = t.clientX - w.x, dy = t.clientY - w.y;
+    if (Math.abs(dy) < Math.max(56, Math.abs(dx) * 1.4) || Math.abs(scrollY - w.page) > 4 || Math.abs(sheet.scrollTop - w.sheet) > 1) return;   // the page or a long text took the swipe for itself
+    if (dy < 0) hobby(1); else zoomOut(); }, { passive: true });
+  const measure = () => { if (!FLOW.on) return; FLOW.h = feed.firstElementChild.getBoundingClientRect().height || innerHeight;
+    heights = {}; FLOW.fit(); feed.style.removeProperty('--job'); feed.style.setProperty('--job', Math.max(...FLOW.screens.filter((el, i) => FLOW.chapters[i] === 1).map((el) => el.firstElementChild.offsetHeight)) + 'px'); mobL.n = 0; };   // every job starts at the same height, so nothing jumps between them
+  const place = () => { const on = mobileViewport.matches; if (on === FLOW.on) return; const ch = Math.round(cur); FLOW.on = on; FLOW.off = 0; FLOW.text = 1; eyebrows.forEach(([el, wide, flow]) => { el.textContent = on ? flow : wide; });
+    if (on) { track.appendChild(feed); document.body.appendChild(cueEl); panels.forEach((p) => { if (p.dataset.ch !== '1') FLOW.screens[FLOW.stopOf(+p.dataset.ch)].appendChild(p); }); document.body.appendChild(work); work.appendChild(fEl); measure(); FLOW.at = FLOW.stopOf(ch); scrollTo({ top: FLOW.at * FLOW.h, behavior: 'instant' }); }
+    else { feed.remove(); work.remove(); stage.appendChild(cueEl); copy.append(...home); [...panels, fEl].forEach((p) => { p.style.cssText = ''; }); }
+    zbLabel('Zoom out'); if (focus) paint(); };
+  /* a phone turned on its side leaves the scroll for the wide layout and comes back to the same section. The browser's bar sliding away changes the height only, and moves nothing */
+  const fits = () => { const at = Math.round(FLOW.at); const w = FLOW.w, h = FLOW.h; place(); if (!FLOW.on) return; FLOW.w = innerWidth; measure(); if (w === innerWidth && Math.abs(h - FLOW.h) < 1) return; FLOW.at = at; scrollTo({ top: at * FLOW.h, behavior: 'instant' }); };
+  FLOW.start = () => { place(); FLOW.w = innerWidth; mobileViewport.addEventListener('change', fits); addEventListener('resize', fits); document.fonts?.ready.then(measure); };
+  phoneMenu(names);
+}
+/* a text fades as it leaves its place, so it never lies across the watch */
+function flowPaint(act, je) { const at = scrollY / FLOW.h, near = Math.round(at);
+  FLOW.cue(near);
+  FLOW.screens.forEach((el, i) => { const o = clamp(1.1 - Math.abs(at - i) * 3.2, 0, 1) * (jump ? clamp(je * 3 - 2, 0, 1) : 1), live = i === near && !jump, sheet = el.firstElementChild;
+    el.style.opacity = o; el.style.visibility = o < 0.01 ? 'hidden' : 'visible'; el.inert = !live; if (sheet) sheet.classList.toggle('live', live); });
+  /* one text serves all three works, so it floats over the page and is carried along with it. It must never change its place in the page itself: Safari drops a scroll under way when that happens */
+  if (focus) { const k = FLOW.stopOf(stopCh(focus)), d = at - k; FLOW.text = clamp(1.1 - Math.abs(d) * 3.2, 0, 1); fEl.style.transform = 'translateY(' + (-d * FLOW.h).toFixed(1) + 'px)'; }
+  const name = FLOW.names[FLOW.chapters[near]]; if (FLOW.title.textContent !== name) { FLOW.title.textContent = name; document.body.dataset.screen = FLOW.chapters[near]; } }
+/* the strap follows the scroll from job to job; on a jump it changes on the way */
+function flowStrap(je, dt) { let want = FLOW.wear, off = 0;
+  if (jump) { if (want === rl.role && !FLOW.off) return 0; off = je < 0.5 ? ease(je * 2) : ease(2 - je * 2); if (je < 0.5) want = rl.role; }
+  else { const s = strapAt(RJ.order.length, FLOW.at - 1); off = reduce ? 0 : s.off; want = RJ.order[s.job]; }
+  if (want && want !== rl.role) { buzz(6); snd.strap(1); const pick = FLOW.pick = pickStrap(want).finally(() => { if (FLOW.pick === pick) FLOW.pick = null; }); }
+  FLOW.wait = FLOW.pick ? 1 : FLOW.wait * Math.exp(-dt * 14); if (FLOW.wait < 0.004 || reduce) FLOW.wait = 0;   // a surface still on its way: the watch stays bare until it is here
+  return FLOW.off = Math.max(off, FLOW.wait); }
+/* one small button for anyone who wants to go straight somewhere */
+function phoneMenu(names) {
+  const button = document.createElement('button'), menu = document.createElement('dialog'); button.id = 'm-menu'; menu.id = 'm-sheet';
+  button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-label', 'Menu'); button.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6.5h14M3 13.5h14"/></svg><span></span>'; FLOW.title = button.lastElementChild; $('top').prepend(button);
+  menu.setAttribute('aria-label', 'Menu'); const c = CT.contact || {};
+  menu.innerHTML = '<button class="m-close" aria-label="Close menu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4.5 4.5 11 11M15.5 4.5l-11 11"/></svg></button><nav aria-label="Sections"></nav><div class="m-links"></div>'; document.body.appendChild(menu);
+  const nav = menu.querySelector('nav'), links = menu.querySelector('.m-links'), close = () => menu.close();
+  names.forEach((name, ch) => { const b = document.createElement('button'); b.textContent = name; b.dataset.ch = ch; if (ch >= S0 && ch < S0 + 3) b.className = 'm-sub'; b.onclick = () => { close(); audioOn(); jumpTo(ch); }; nav.appendChild(b); });
+  if (c.email) links.insertAdjacentHTML('beforeend', '<a href="mailto:' + c.email + '">Email</a>'); if (c.linkedin) links.insertAdjacentHTML('beforeend', '<a href="' + c.linkedin + '" target="_blank" rel="noopener">LinkedIn</a>');
+  button.onclick = () => { const here = FLOW.chapters[Math.round(scrollY / FLOW.h)]; nav.querySelectorAll('button').forEach((b) => { if (+b.dataset.ch === here) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); menu.showModal(); };
+  menu.querySelector('.m-close').onclick = close; menu.addEventListener('click', (e) => { if (e.target === menu) close(); });
 }
 /* the pen: a beat after the strap copy comes into view, "straps" gets struck out and "caps" written over it */
 const fixEl = $('fix'); let fixT = 0, fixDone = !fixEl; if (fixEl && reduce) { fixEl.classList.add('on'); fixDone = true; }
 function fixTick(dt) { if (fixDone) return; const p = panels.find((q) => q.dataset.ch === '1'); if (p && p.classList.contains('live')) { fixT += dt; if (fixT > (SNAP ? 0.6 : 1.4)) { fixDone = true; fixEl.classList.add('on'); snd.scribble(); } } else fixT = 0; }
 const dots = [...document.querySelectorAll('[data-way]')]; let wayFlash = false;   /* on phones the dial's name is not in the top row: it shows for a moment under the swatches when a dial is picked */
-function pickWay(k) { setWay(k); dots.forEach((c) => c.setAttribute('aria-pressed', c.dataset.way === k)); document.querySelectorAll('.wayname').forEach((e) => { e.textContent = WAYS[k].name; if (wayFlash) { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); } }); }
-dots.forEach((c) => { c.style.background = 'radial-gradient(circle at 35% 30%,' + WAYS[c.dataset.way].dot[0] + ',' + WAYS[c.dataset.way].dot[1] + ')'; c.addEventListener('click', () => { pickWay(c.dataset.way); }); }); pickWay('silver'); wayFlash = true;
+function pickWay(k) { setWay(k); document.documentElement.style.setProperty('--dial', 'radial-gradient(circle at 35% 30%,' + WAYS[k].dot[0] + ',' + WAYS[k].dot[1] + ')'); dots.forEach((c) => c.setAttribute('aria-pressed', c.dataset.way === k)); document.querySelectorAll('.wayname').forEach((e) => { e.textContent = WAYS[k].name; if (wayFlash) { e.classList.remove('flash'); void e.offsetWidth; e.classList.add('flash'); } }); }
+dots.forEach((c) => { c.style.background = 'radial-gradient(circle at 35% 30%,' + WAYS[c.dataset.way].dot[0] + ',' + WAYS[c.dataset.way].dot[1] + ')'; c.addEventListener('click', () => { pickWay(c.dataset.way); if (FLOW.on) { heroYaw = 360 * Math.round(heroYaw / 360); heroPitch = 0; } /* a new dial turns to face whoever picked it */ }); }); pickWay('silver'); wayFlash = true;
 
 /* under the hood: four parts of the movement are not quite standard. No labels on the watch: the parts give themselves away, and a tap tells the rest */
 /* each entry: [the part, the title, a line about it, a heading for the list, the list, photos]. Add to the lists and photo arrays freely */
@@ -3721,7 +3782,7 @@ function pitCurl(dt) { const P = PIT, tilt = clamp(P.tiltTest ?? ((down && !down
 window.__pit = PIT;
 /* one way back out of any close-up: from a piece of work to the dial, from a caseback part to the caseback */
 /* the way back out says where it goes: from a work's close up to all the work, from a caseback part back out of the movement */
-function zbLabel(t) { const zb = $('zback'); if (!zb) return; zb.querySelector('span').textContent = t; zb.setAttribute('aria-label', 'Zoom out'); }
+function zbLabel(t) { const zb = $('zback'); if (!zb) return; if (FLOW.on) t = 'Interests'; zb.querySelector('span').textContent = t; zb.setAttribute('aria-label', 'Zoom out'); }
 { const zb = $('zback'); if (zb) zb.addEventListener('click', () => { audioOn(); if (zoomK) zoomOut(); else if (focus) jumpTo(CD); }); }
 /* a first time hint on the pitch: a ghost fingertip settles on the ball, draws back along a dotted line, and lets go, and a small chevron flicks off toward goal.
    It plays only in the shootout, never while the ball is held or in flight, and once a shot has been taken it is gone for this visit and the next.
@@ -3794,7 +3855,7 @@ for (const pin of intPins) {
     for (const type of ['pointerenter','pointerleave','focus','blur']) source.addEventListener(type,sync);
   }
 }
-function pickInt(k) { $('alpine').hidden = k !== 'snow'; $('int-mechanism').textContent = partLabels[k]; seenI.add(k); menuNudge(); zbLabel('Zoom out'); document.body.classList.add('dotted'); selInt = zoomK = k; const r = INTS[k]; cbPanel.classList.add('zoomed'); document.body.classList.add('zoomed'); $('int-d').hidden = false; $('int-t').textContent = r[1]; { const nx = INT_LOOP[(INT_LOOP.indexOf(k) + 1) % INT_LOOP.length], nb = $('int-next'); if (nb) { nb.textContent = 'Next: ' + INT_NAME[nx]; nb.dataset.next = nx; } } footFix(k === 'soccer'); $('int-b').textContent = r[2]; $('int-l').textContent = r[3];
+function pickInt(k) { $('alpine').hidden = k !== 'snow'; $('int-mechanism').textContent = partLabels[k]; seenI.add(k); menuNudge(); zbLabel('Zoom out'); document.body.classList.add('dotted'); selInt = zoomK = k; const r = INTS[k]; cbPanel.classList.add('zoomed'); document.body.classList.add('zoomed'); $('int-d').hidden = false; $('int-t').textContent = r[1]; { const nx = INT_LOOP[(INT_LOOP.indexOf(k) + 1) % INT_LOOP.length], nb = $('int-next'); if (nb) { nb.textContent = 'Next: ' + INT_NAME[nx]; nb.dataset.next = nx; FLOW.lastHobby?.(k); } } footFix(k === 'soccer'); $('int-b').textContent = r[2]; $('int-l').textContent = r[3];
   const ol = $('int-list'); ol.className = r[6] ? 'num' : ''; ol.hidden = !r[4].length; $('int-l').hidden = !r[4].length || !r[3]; ol.replaceChildren(...r[4].map((t) => { const li = document.createElement('li'); const item = typeof t === 'string' ? { name: t } : t; const url = item.url || ''; if (/^https:\/\//i.test(url)) { const a = document.createElement('a'); a.textContent = item.name; a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; li.appendChild(a); } else li.textContent = item.name; return li; }));
   $('int-ph').replaceChildren(...r[5].map((p) => { const im = document.createElement('img'); im.src = p.src; im.alt = p.alt || ''; im.loading = 'lazy'; return im; }));
   intPins.forEach((p) => p.classList.toggle('sel', p.dataset.int === k)); $('int-deck').hidden = k !== 'music'; document.body.classList.toggle('deck', k === 'music'); document.body.classList.toggle('cook', k === 'cooking'); document.body.classList.toggle('pitch', k === 'soccer'); $('int-score').hidden = k !== 'soccer'; { const cb = $('pit-curl'); if (cb) cb.hidden = k !== 'soccer'; } soccerBoard.show(k === 'soccer'); if (!musicAcrossSite && k !== 'music') setNeedle(false); spotShow(k === 'music'); }
@@ -4457,19 +4518,32 @@ function size() { const w = stage.clientWidth, h = stage.clientHeight;
   if (w === W && w <= 800 && h !== H && H > 0 && Math.abs(h - H) < 140) { const now = performance.now(); if (h !== sizeH) { sizeH = h; sizeAt = now; } if (now - sizeAt < 140) return; }   /* a phone's toolbar sliding away changes the height a little on every frame: wait for it to stop, then resize once */
   W = w; H = h; mobL.n = 0; renderer.setDrawingBufferSize(w, h, ratio); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 let dialOff = false, first = true, warmed = false, bodyBg = '', movementHidden = false, shadowAt = -Infinity;
-/* M2: once the shelf is in view, fetch the other straps' surfaces one by one, hand them to the graphics chip and draw each strap once into a single pixel, all while nothing moves.
-   The first tap on a strap then finds everything ready and the change runs without a hitch */
-let shelfReady = false; const rehearsals = [];
+/* M2: fetch the other straps' surfaces as soon as the page is up, then hand them to the graphics chip and draw each strap once into a single pixel, all while nothing moves.
+   The first scroll from one job to the next then finds everything ready */
+const rehearsals = [];
 function rehearse(k) { const st = STRAPS[k], worn = STRAPS[strapNow].objs, next = st.objs, o = LAY.strap.o; if (k === strapNow) return;
   const keeps = st.km ? cKeep.map((K) => [K.m, K.m.material, K.m.parent]) : []; keeps.forEach(([m]) => { m.material = st.km; next[0].obj.add(m); });
   worn.forEach((x) => { x.obj.visible = false; }); next.forEach((x) => { x.obj.visible = true; }); renderer.setScissor(0, 0, 1, 1); renderer.setScissorTest(true);
   for (const at of [0.5, 1]) { setOpacity('strap', at); renderer.render(scene, camera); }
   renderer.setScissorTest(false); setOpacity('strap', o); next.forEach((x) => { x.obj.visible = false; }); worn.forEach((x) => { x.obj.visible = true; }); keeps.forEach(([m, mat, home]) => { m.material = mat; home.add(m); }); }
-async function fetchShelf() { for (const k of RJ.order) { const st = STRAPS[k]; if (!st.maps || st.dressed) { rehearsals.push(k); wakeMobileFrames(); continue; }
+/* the leather changes a strap's shaders: have them built beside the page, as the strap stands and as it fades, before it is drawn */
+async function buildStrap(st) {
+  const all = new Set(); st.objs.forEach((o) => o.obj.traverse((m) => { if (m.isMesh) [m.material].flat().forEach((x) => all.add(x)); }));
+  if (st.km) all.add(st.km);
+  for (const fade of [false, true]) { while (busyNow() || !quiet()) await after(200);
+    const was = [...all].map((m) => m.transparent); let jobs = [];
+    try { if (fade) all.forEach((m) => { m.transparent = true; }); jobs = st.objs.map((o) => renderer.compileAsync(o.obj, camera, scene));
+      if (st.km) { const loop = cKeep[0].m, own = loop.material; loop.material = st.km; try { jobs.push(renderer.compileAsync(loop, camera, scene)); } finally { loop.material = own; } } }
+    finally { if (fade) [...all].forEach((m, i) => { m.transparent = was[i]; m.needsUpdate = true; }); }
+    await Promise.race([Promise.allSettled(jobs), after(4000)]); } }
+async function fetchStraps() { RJ.order.forEach((k) => { if (STRAPS[k].maps) bakedStraps.prepare(k).catch(() => false); });
+  for (const k of RJ.order) { const st = STRAPS[k]; if (!st.maps || st.dressed) { rehearsals.push(k); wakeMobileFrames(); continue; }
   try { if (!await bakedStraps.prepare(k)) continue; } catch { continue; }
-  dress(st); const maps = new Set((st.len ? [...st.mats, ...st.backs] : [st.mat]).flatMap((m) => [m.map, m.normalMap, m.roughnessMap, m.sheenColorMap]).filter(Boolean));
-  for (const t of maps) { await new Promise((r) => { if (window.requestIdleCallback) window.requestIdleCallback(r, { timeout: 300 }); else setTimeout(r, 50); }); if (!jump && WEAR.t < 0) renderer.initTexture(t); }
+  while (busyNow() || !quiet()) await after(200);
+  dress(st);
   if (KEEPS[k] && cKeep.length) { keepMat(st, KEEPS[k]); for (let i = 0; i < 90 && !st.km; i++) await new Promise(requestAnimationFrame); }
+  await buildStrap(st); const maps = new Set((st.len ? [...st.mats, ...st.backs] : [st.mat]).flatMap((m) => [m.map, m.normalMap, m.roughnessMap, m.sheenColorMap]).filter(Boolean));
+  for (const t of maps) { await new Promise((r) => { if (window.requestIdleCallback) window.requestIdleCallback(r, { timeout: 300 }); else setTimeout(r, 50); }); while (busyNow() || !quiet()) await after(200); renderer.initTexture(t); }
   rehearsals.push(k); wakeMobileFrames(); } }
 let warmTimer = 0;
 /* A ready shader still costs its first draw a pause while the graphics chip sets up. Draw each part once into a single pixel while nothing moves; the real frame is drawn straight over it */
@@ -4516,8 +4590,9 @@ const HERO_VIEW = Math.atan(0.4 * 1.6 * Math.tan(rad(camera.fov / 2)));   // the
    begins is read from the page (it changes with the screen, the fonts and what is open), and the watch eases between them as the chapters turn */
 const mobL = { t: new Array(N).fill(-1), top: 48, pt: -1, n: 0, more: false }, moreEl = $('more'), topEl = $('top');
 const workBack = $('zback');
-const sheetOf = (k) => k >= S0 && k < S0 + 3 ? fEl : panels.find((q) => +q.dataset.ch === k);
-function mobMeasure() { mobL.top = topEl.offsetHeight; mobL.workTop = workBack.offsetTop + workBack.offsetHeight + 6; for (let k = 0; k < N; k++) { const p = sheetOf(k); mobL.t[k] = p ? p.offsetTop : H * 0.62; } }
+const sheetOf = (k) => FLOW.on && k === 1 ? FLOW.screens[1].firstElementChild : k >= S0 && k < S0 + 3 ? fEl : panels.find((q) => +q.dataset.ch === k);
+function mobMeasure() { mobL.top = topEl.offsetHeight; mobL.workTop = FLOW.on && focus ? mobL.top - 6 : workBack.offsetTop + workBack.offsetHeight + 6; for (let k = 0; k < N; k++) { const p = sheetOf(k); mobL.t[k] = p ? p.offsetTop : H * 0.62; }
+  if (FLOW.on) [...FLOW.screens.map((el) => el.firstElementChild), fEl].map((p) => { return p && [p, p.scrollHeight - p.clientHeight > 6]; }).forEach((x) => x && x[0].classList.toggle('long', x[1])); }   // only a text that really is too long scrolls by itself: one that is a pixel over would swallow the swipe meant for the page
 function mobLayout(P, je) {
   const active = jump ? jump.i : Math.round(P.pe), layoutKey = (focus || '') + ':' + active + ':' + !!jump;
   if (mobL.key !== layoutKey) { mobL.key = layoutKey; mobL.n = 0; }
@@ -4551,7 +4626,7 @@ async function frame(now) {
     live: (cur >= CD - 0.05 && cur <= CB + 0.05) || !!zoomK || cz > 0.002 || !muted || (!!FILM.it && !filmV.paused),
     interactive: intro.on || !!jump || !!down || swapT >= 0 || !!armDrag || !!PAN.tgt || !!slide ||
       (zoomK === 'soccer' && (PIT.mode === 'fly' || !!PIT.aim)) || QR.some((q) => q.t >= 0) ||
-      Math.abs(cur - mobileChapter) > 0.002 ||
+      Math.abs(cur - mobileChapter) > 0.002 || (FLOW.on && (FLOW.wait > 0 || !!FLOW.pick || Math.abs(FLOW.at - clamp(scrollY / FLOW.h, 0, FLOW.screens.length - 1)) > 0.0008)) ||
       Math.abs(tx) + Math.abs(ty) + Math.abs(dragX - tx) + Math.abs(dragY - ty) + Math.abs(hy - heroYaw) + Math.abs(hp - heroPitch) > 0.02
   })) { requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); }); return; }
   // Deliberate idle gaps aren't dropped frames. Restore full detail once motion stops.
@@ -4560,7 +4635,9 @@ async function frame(now) {
   quality = motionQuality(now, now - last, moving);
   const dt = clamp((now - last) / 1000, 0, 0.05), motionDt = mobileViewport.matches ? clamp((now - last) / 1000, 0, 0.25) : dt; last = now; size();   // clamped: the first frame's timestamp can be earlier than the moment the script finished
   if (intro.on) { if (scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' }); cur = 0; sPrev = 0; }
-  brakeCheck(); let target = mobileViewport.matches ? mobileChapter : cur;
+  if (FLOW.on && !intro.on) {   // the watch keeps up with the finger, a breath behind it so a jerky scroll still looks smooth
+    const to = clamp(scrollY / FLOW.h, 0, FLOW.screens.length - 1); if (!jump) { FLOW.at = reduce ? to : FLOW.at + (to - FLOW.at) * (1 - Math.exp(-motionDt * 16)); if (Math.abs(to - FLOW.at) < 0.0008) FLOW.at = to; mobileChapter = Math.round(cur = chapterAt(FLOW.chapters, FLOW.at)); if (zoomK && Math.abs(to - FLOW.stopOf(CB)) > 0.12) zoomOut(); } }
+  brakeCheck(); let target = FLOW.on ? cur : mobileViewport.matches ? mobileChapter : cur;
   if (!mobileViewport.matches && !SNAP) target = settle(clamp(scrollY / total(), 0, 1) * (N - 1));
   else if (!mobileViewport.matches && !jump && !intro.on) { const u = clamp(scrollY / PITCH, 0, SLAST), AB = N - 2;
     /* inside an About Me interest, a scroll first zooms back out to the About Me menu; everywhere else scroll steps continuously through Home -> Experience -> Projects -> Coding projects -> Writing -> Film -> About Me -> Contact */
@@ -4583,7 +4660,6 @@ async function frame(now) {
     filmWarmed = true;
     loadPhotos();
   }
-  if (M2 && act === 1 && !shelfReady && !navigator.connection?.saveData) { shelfReady = true; fetchShelf(); }
   if (act === 1 && !RAIL && rl.trigger) {
     const peek = rl.trigger.querySelector('.strap-peek');
     if (peek.getAttribute('src') !== peek.dataset.src) { peek.src = peek.dataset.src; peek.hidden = false; }
@@ -4607,6 +4683,8 @@ async function frame(now) {
   /* whole turns the visitor spun in are dropped while they can't be seen (fully free or fully hidden), so leaving Home or Experience never unwinds several turns at once */
   /* by the clock, not by the frame: the watch keeps up with the hand just as closely at 60 frames a second as at 120 */
   const chase = (rate) => 1 - Math.exp(-dt * rate);
+  /* the turn a visitor gave the watch belongs to the screen they gave it on: moving on, it comes back round to face them */
+  if (FLOW.on && !down && Math.abs(FLOW.at - Math.round(FLOW.at)) > 0.08) { heroYaw += (360 * Math.round(heroYaw / 360) - heroYaw) * chase(9); heroPitch -= heroPitch * chase(9); }
   if (!down) { const ease = Math.exp(-dt * 8.7); tx *= ease; ty *= ease; if (freeW > 0.999 || freeW < 0.001) { const k = 360 * Math.round(hy / 360); if (k) { hy -= k; heroYaw -= k; } } }
   dragX += (tx - dragX) * chase(26); dragY += (ty - dragY) * chase(26); hy += (heroYaw - hy) * chase(24); hp += (heroPitch - hp) * chase(24);
   const swayT = reduce || mobileViewport.matches ? 0 : (act === 0 || act === N - 1) ? 1 : (act === CB || act === 1 ? 1 : 0.3) * (1 - fe) * (1 - 0.8 * cz);
@@ -4624,7 +4702,7 @@ async function frame(now) {
     if (act === 0) mobileCenter = Math.min(mobileCenter, H * 0.43);
     // Keep the top buckle below the dial selector in the full-watch views.
     mobileCenter += Math.min(36, H * 0.05) * (1 - fe) * (1 - cz) * (1 - clamp(cv - 1, 0, 1));
-    if (act === 1) mobileCenter += (M2 ? -20 : 20) * (1 - cz);
+    if (act === 1) mobileCenter += (M2 ? -8 : 20) * (1 - cz);
     if (act === N - 1) mobileCenter += Math.min(24, H * .03);
   }
   const fit = mob ? Math.min(visW * 0.96, visH * mH / H * 1.25) : Math.min(visH * 0.7, visW * 0.5), unit = fit / 50;
@@ -4658,7 +4736,7 @@ async function frame(now) {
   gMov.position.z = P.z[3]; gBack.position.z = P.z[4];
   ORDER.forEach((n, k) => {
     let opacity = k ? P.o[k] : Math.pow(P.o[0], 4);
-    if (mob && n === 'strap') opacity *= 1 - clamp(P.sy / 12 + WEAR.off, 0, 1);
+    if (mob && n === 'strap') opacity *= 1 - clamp(P.sy / 12 + FLOW.off, 0, 1);
     setOpacity(n, opacity);
   });
   viewDirection.copy(camera.position).sub(root.position).applyQuaternion(qi.copy(root.quaternion).invert());
@@ -4671,7 +4749,7 @@ async function frame(now) {
   if (!movementStarted && (!movementHidden || jump?.i === CB)) prepareMovement();
   rotorPhysics(dt);
   let so = 0; natoP = 1;
-  if (WEAR.t >= 0) { WEAR.t += Math.min(motionDt, 1 / 30); const F = strapFit(WEAR.t); if (F.swapped && WEAR.k) { showStrap(WEAR.k); WEAR.k = null; snd.strap(1); } WEAR.off = so = F.off; if (F.done) { WEAR.t = -1; WEAR.off = so = 0; } }
+  if (FLOW.on) so = flowStrap(je, motionDt);
   if (swapT >= 0 && RAIL) { const was = swapT; if (!swapHold) swapT += dt; so = railStep(was, swapT, P.sy); }
   else if (swapT >= 0) { const was = swapT; if (!swapHold) swapT += dt; const T = swapT, sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
     if (was < 0.34 && T >= 0.34) snd.strap(0);
@@ -4700,7 +4778,7 @@ async function frame(now) {
     return;
   }
   if (needShadow) shadowAt = now;
-  if ((proofs.length || uploads.length) && WEAR.t < 0 && !busyNow() && quiet()) {
+  if ((proofs.length || uploads.length) && !busyNow() && quiet()) {
     if (proofs.length) proof(proofs.shift()); else if (uploads.length) renderer.initTexture(uploads.shift());
   }
   if (RAIL && !mob && railG.visible) {
@@ -4723,14 +4801,14 @@ async function frame(now) {
     renderer.render(scene, camera);
     scene.background = bg; renderer.autoClear = au; railG.visible = true; glow.visible = glowWas;
   } else {
-    if (rehearsals.length && !jump && !down && WEAR.t < 0 && act === 1) { rehearse(rehearsals.shift()); wakeMobileFrames(); }
+    if (rehearsals.length && !busyNow() && !FLOW.off && quiet() && act < 2) { rehearse(rehearsals.shift()); wakeMobileFrames(); }
     if (needShadow) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera); if (RAIL) railOverlay(mob);
   }
-  panels.forEach((p) => { const k = +p.dataset.ch; let o, ty2 = 0; if (jump) o = k === jump.i ? clamp(je * 3 - 2, 0, 1) : clamp(1 - je * 3, 0, 1) * (parseFloat(p.style.opacity) > 0.01 ? 1 : 0); else { o = clamp(1 - Math.abs(pe - k) * 2.4, 0, 1); ty2 = (k - pe) * 40; }
+  if (FLOW.on) flowPaint(act, je); else panels.forEach((p) => { const k = +p.dataset.ch; let o, ty2 = 0; if (jump) o = k === jump.i ? clamp(je * 3 - 2, 0, 1) : clamp(1 - je * 3, 0, 1) * (parseFloat(p.style.opacity) > 0.01 ? 1 : 0); else { o = clamp(1 - Math.abs(pe - k) * 2.4, 0, 1); ty2 = (k - pe) * 40; }
     o *= (k === CD ? 1 - fe : 1); p.style.opacity = o; p.style.transform = 'translateY(' + ty2 + 'px)'; p.classList.toggle('live', k === act && !jump && !(k === CD && focus)); p.style.visibility = o < 0.01 ? 'hidden' : 'visible'; });
   fixTick(dt);
-  fEl.style.opacity = fe * tf; fEl.style.visibility = fe * tf < 0.01 ? 'hidden' : 'visible';
+  { const o = fe * tf * FLOW.text; fEl.style.opacity = o; fEl.style.visibility = o < 0.01 ? 'hidden' : 'visible'; }
   { const subOpen = act >= S0 && act < CB, na = navOf(act);
     if (rail.classList.contains('sub-open') !== subOpen) {
       rail.classList.toggle('sub-open', subOpen);
@@ -4754,7 +4832,7 @@ async function frame(now) {
       : [[0, 0], [1, 0.25], [2, 0.5], [CB - 1, 0.5], [CB, 0.75], [N - 1, 1]];
     let q = 1; for (let k = 0; k < PTS.length - 1; k++) if (pe < PTS[k + 1][0]) { const a = PTS[k], b = PTS[k + 1]; q = a[1] + (b[1] - a[1]) * clamp((pe - a[0]) / (b[0] - a[0]), 0, 1); break; }
     rail.style.setProperty('--p', clamp(q, 0, 1).toFixed(4)); }
-  if (!intro.on && cueY0 == null) cueY0 = scrollY; if (!cueGone && cueY0 != null && (Math.abs(scrollY - cueY0) > 8 || jump)) cueGone = true; cueEl.classList.toggle('off', cueGone || act >= N - 1);   /* the arrow is only an invitation: the first scroll or move puts it away for the visit */
+  if (!intro.on && cueY0 == null) cueY0 = scrollY; if (!cueGone && cueY0 != null && (Math.abs(scrollY - cueY0) > 8 || jump)) cueGone = true; cueEl.classList.toggle('off', FLOW.on ? !!jump || Math.abs(scrollY / FLOW.h - Math.round(scrollY / FLOW.h)) > 0.12 || scrollY > FLOW.h * (FLOW.screens.length - 1.5) : cueGone || act >= N - 1);   /* the arrow is only an invitation: the first scroll or move puts it away for the visit */
   const near = !jump && Math.abs(pe - act) < 0.15 && !focus && fe < 0.2;
   hots.forEach((h) => { const on = near && +h.dataset.ch === act && !(zoomK && h.dataset.int); h.classList.toggle('on', on); if (h.inert === on) h.inert = !on; if (on) { anchors[h.dataset.k].getWorldPosition(v).project(camera); h.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * W) + 'px,' + ((-v.y * 0.5 + 0.5) * H) + 'px)'; } });
   pullTick(W, H);
@@ -4770,6 +4848,7 @@ async function frame(now) {
       if (window.__watchBoot) window.__watchBoot.ready();
       else document.body.classList.add('ready');
       prepareMovement();
+      if (FLOW.on && !navigator.connection?.saveData) fetchStraps();
       warmScene();
       const destinations = ['home', 'experience', 'projects', 'coding', 'writing', 'film', 'interests', 'contact'];
       function followSection() {
@@ -4790,6 +4869,7 @@ async function frame(now) {
   }
   requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); });
 }
+if (M2) FLOW.start();
 if (SKIP) { boxS.mode = 'gone'; burst.done = true; binIn = 0; } else if (!BOX_EGG) burst.done = true;   // and no box to throw or bin to throw it in
 requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); });
 window.__watch = { railTest: (k) => { rl.force = true; pickStrap(k); }, brace: () => ({ k: +BRSH.k.toFixed(4), res: +BRSH.res.toFixed(4), a: +BRSH.a.toFixed(2), b: +BRSH.b.toFixed(2), zc: +BRSH.zc.toFixed(2), sag: +BRSH.sag.toFixed(2), L: BRSH.L.map((x) => +x.toFixed(2)), ph: [BRWP.ph[BRC.m - 1], BRWP.ph[BRC.m], BRWP.ph[BRC.m + 1], BRWP.ph[BRC.m + 2]].map((x) => +(x * 180 / Math.PI).toFixed(1)), gh: +GHU.uGhP.value.x.toFixed(3), ghost: STRAPS.engineering.objs[0].parts.filter((P) => P.g).length, nan: STRAPS.engineering.objs[0].parts.some((P) => !isFinite(P.m.position.y)) }), calf: () => ({ L: CALF.L, n: CALF.n, hole: CALF.hole, keeps: cKeep.map((K) => [+K.s.toFixed(2), +K.b0.toFixed(2)]) }), nato: () => ({ q: +NT.q.toFixed(4), st: RS.writing && RS.writing.state, bars: NT.bars, par: STRAPS.writing.natoG && STRAPS.writing.natoG.parent && STRAPS.writing.natoG.parent.type }), natoGap: () => NT.gap, slotAt: (k) => { const S = rl.slots[RJ.order.indexOf(k)], v = new THREE.Vector3(); S.piv.getWorldPosition(v); v.project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; }, railState: () => ({ now: strapNow, next: strapNext, swapT, rs: Object.assign({}, rs), st: Object.fromEntries(Object.entries(RS).map(([k, R]) => [k, R.state])), ppm: rl.ppm, s: rl.s, vis: rl.vis, ms: [rl.bakeMs, rl.furnMs], sw: rl.slots.map((S) => [+S.piv.rotation.z.toFixed(4), +S.lift.toFixed(4)]) }), railBtn: () => rl.btns.map((b) => { const r = b.getBoundingClientRect(); return [b.dataset.rail, r.left + r.width / 2, r.top + r.height * 0.4, r.width, r.height]; }), qr: (i) => { const q = QR.filter((x) => x.k === strapNow)[i]; q.t = 0; q.p.set(0, 0, 0); q.v.set((q.i ? -1 : 1) * 5, q.o.sy * HEAD[0] * 22, HEAD[1] * 22); }, qrAt: () => QR.filter((x) => x.k === strapNow).map((q) => { const v = new THREE.Vector3(); q.hit.getWorldPosition(v); v.project(camera); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight]; }), gem: (rx, ry, rz, s) => { const o = anchors['z-music']; gCase.add(o); o.position.set(0, -19.3, ZB + 3.5); ZTILT.music = [rx, ry, rz]; ZOOMS.music = s; pickInt('music'); }, throwBox, setHold: (x) => { if (jump) jump.hold = x; }, pose: () => [root.quaternion.x, root.quaternion.y, root.quaternion.z, root.quaternion.w, root.scale.x, root.position.x, root.position.y, SIDES[0].turn, SIDES[1].turn], zoomTune: (k, rx, ry, rz, s) => { ZTILT[k] = [rx, ry, rz]; ZOOMS[k] = s; pickInt(k); }, cur: () => ({ cur, sy: scrollY, total: total() }), plateHold: (ms) => { PL.hold = ms; }, upNow: (i) => { const bt = DIALS.upcycle.roll(i); upUnlocked(bt, false); return bt.name; }, fallAt: (t) => { fallHold = t >= 0; FALL.forEach((F) => { F.t = Math.max(0, t); }); return FALL.length; }, ghostOff: (v) => { GHU.off = v; }, brCl: (v) => { BCL.hold = v; return [BCL.cl, +BCL.in.toFixed(2), +BCL.gap.toFixed(2)]; }, sw: () => [+(rl.t - (rl.jt >= 0 ? rl.jt : rl.t)).toFixed(3)].concat(rl.slots.map((S) => +(S.piv.rotation.z * 180 / Math.PI).toFixed(3))), natoTw: () => [+(NT.tw * 180 / Math.PI).toFixed(1), +(NT.endDot || 0).toFixed(2)], trayLift: () => rl.slots.map(S => S.lift), upRoll: (i) => { const bt = DIALS.upcycle.roll(i); WAYS.upcycle.dotCss = DIALS.upcycle.css(bt); WAYS.upcycle.name = 'Upcycled plastic, ' + bt.name.toLowerCase(); unlockUpcycle(false); pickWay('upcycle'); return bt.name; }, talk: (n) => talkNudge(n), introState: () => ({ on: intro.on, open: intro.open, tries: Number(intro.open), need: 1, shaking: false, hint: $('i-open').textContent, sy: scrollY }), dbg: () => ({ cw: canvas.width, ch: canvas.height, ccw: canvas.clientWidth, cch: canvas.clientHeight, sw: stage.clientWidth, sh: stage.clientHeight, W, H, asp: camera.aspect, pr: renderer.getPixelRatio(), cur, sy: scrollY, bin: gBin.visible, binPos: gBin.position.toArray().map((x) => +x.toFixed(1)), binS: gBin.scale.x, box: gBox.visible, boxPos: gBox.position.toArray().map((x) => +x.toFixed(1)), mode: boxS.mode, binIn, up: upDone, C: [+boxS.C.x.toFixed(2), +boxS.C.y.toFixed(2)], v: [+boxS.v.x.toFixed(2), +boxS.v.y.toFixed(2)], th: +boxS.th.toFixed(3), hw: +RP.hw.toFixed(1), hh: +RP.hh.toFixed(1), yF: +RP.yF.toFixed(1), mouth: RP.mouth.toArray().map((q) => +q.toFixed(1)) }), jumpHold: (i, x) => { jumpTo(i); if (jump) jump.hold = x; }, introAt, recycleAt, nudge: (x, y) => { tx = x; ty = y || 0; down = { x: 0, y: 0, yaw: heroYaw, pitch: heroPitch, tx: x, ty: y || 0, hero: false, mouse: true }; }, swapAt: (T) => { swapT = T; swapHold = T >= 0; }, pickStrap, pickWay, jumpTo, openFocus, stepFocus, closeFocus, spin: (y, p) => { heroYaw = y; heroPitch = p || 0; hy = y; hp = p || 0; } };

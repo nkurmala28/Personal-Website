@@ -33,6 +33,7 @@ function fixture() {
     STOP: ['moon', 'sec', 'date'], WORK0: ['moon', 'sec', 'date'],
     focus: null, CD: 2, reduce: true, SLAST: 7, workHold: null,
     stopOf: c => c,
+    FLOW: { on: false },
     document: { documentElement: { classList: {
       contains: name => classes.has(name),
       toggle(name, on) { if (on) classes.add(name); else classes.delete(name); }

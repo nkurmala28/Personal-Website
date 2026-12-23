@@ -1455,23 +1455,25 @@ function* finishMovement() {
   wakeMobileFrames(); warmScene();
 }
 
-let movementStarted = false;
-function prepareMovement() {
-  if (movementStarted) return;
-  movementStarted = true;
-  const work = finishMovement();
-  function pump(deadline) {
-    const end = performance.now() + 4;
-    do {
-      if (work.next().done) return;
-    } while (performance.now() < end && (!deadline || deadline.didTimeout || deadline.timeRemaining() > 1));
+let movementStarted = null;
+// Resolves when the hidden side is complete. hurry(): still behind the loader, so take longer turns.
+function prepareMovement(hurry = () => false) {
+  return movementStarted ||= new Promise((finished) => {
+    const work = finishMovement();
+    function pump(deadline) {
+      const quick = hurry(), end = performance.now() + (quick ? 12 : 4);
+      do {
+        if (work.next().done) return finished();
+      } while (performance.now() < end && (quick || !deadline || deadline.didTimeout || deadline.timeRemaining() > 1));
+      schedule();
+    }
+    function schedule() {
+      if (hurry()) setTimeout(pump, 0);
+      else if (window.requestIdleCallback) window.requestIdleCallback(pump, { timeout: 80 });
+      else requestAnimationFrame(() => setTimeout(pump, 0));
+    }
     schedule();
-  }
-  function schedule() {
-    if (window.requestIdleCallback) window.requestIdleCallback(pump, { timeout: 80 });
-    else requestAnimationFrame(() => setTimeout(pump, 0));
-  }
-  schedule();
+  });
 }
 add(gBack, turned([[14.6, ZB - 0.02], [16.0, ZB - 0.02], [16.0, ZB - 1.2], [15.55, ZB - 2.4], [RO, ZB - 2.6], [RI, ZB - 2.6], [13.0, ZB - 2.45], [13.0, ZB - 1.9], [14.6, ZB - 1.9], [14.6, ZB - 0.02]]), mBack);
 { const s = gearShape(150, 16.02, { add: 0.4 }); hole(s, [0, 0], 15.4); add(gBack, ext(s, 0.7, 0.02, 4), M('back', { color: STEEL, metalness: 1, roughness: 0.5, roughnessMap: scuffTex }), 0, 0, ZB - 1.0); }
@@ -1776,6 +1778,14 @@ function dress(st) { if (st.dressed || !st.maps) return;
   }
   bgD.priority = st;
 }
+function askSurface(st) {
+  bgD.st = st;
+  if (!bgD.worker) startSurfaceWorker();
+  if (bgD.worker) {
+    const key = Object.keys(STRAPS).find(k => STRAPS[k] === st);
+    bgD.worker.postMessage({ key, lengths: CALF.L, includeLining: !sharedLining });
+  } else bgD.g = bakeStrap(st, !sharedLining);
+}
 function dressPump(ms) {
   if (!RAIL || mobileViewport.matches || ms <= 0) return;
   if (!bgD.st) {
@@ -1786,12 +1796,7 @@ function dressPump(ms) {
       bgD.worker = null;
       return;
     }
-    bgD.st = st;
-    if (!bgD.worker) startSurfaceWorker();
-    if (bgD.worker) {
-      const key = Object.keys(STRAPS).find(k => STRAPS[k] === st);
-      bgD.worker.postMessage({ key, lengths: CALF.L, includeLining: !sharedLining });
-    } else bgD.g = bakeStrap(st, !sharedLining);
+    askSurface(st);
   }
   if (bgD.worker) return;
   const t0 = performance.now();
@@ -1908,9 +1913,10 @@ seed = 77;   // leave the shared random sequence where the dial expects it
   Object.values(STRAPS).forEach((st) => { if (!st.maps) return;
     (st.len ? st.mats : [st.mat]).forEach((m) => Object.assign(m, { map: white, normalMap: flat, roughnessMap: white }, st.nap ? { sheenColorMap: white } : {}));
     if (st.len) st.backs.forEach((m) => Object.assign(m, { map: white, normalMap: flat })); }); }
-// Use the base leather immediately. Phones share the in-flight request above.
-// Desktop fills in the original full-resolution leather after first paint.
+// The strap on the watch gets its leather while the rest is still being built: the loader waits for it (see everythingReady).
+// Phones share the in-flight request above.
 dress(STRAPS.consulting);
+if (RAIL && !mobileViewport.matches) askSurface(STRAPS.consulting);
 let pendTint = null, tintHold = false, strapNow = 'consulting', strapNext = null, swapT = -1, swapHold = false; STRAPS[strapNow].objs.forEach((o) => { o.obj.visible = true; });
 /* the leather takes a new colour only when the strap tool has it off the watch: a dial that brings its own leather asks for it here, and the swap fits it */
 function tintNow() { if (pendTint == null) return; const sc = STRAPS.consulting; sc.mat.color.setHex(pendTint); sc.matEnd.color.setHex(pendTint); pendTint = null; }
@@ -2127,7 +2133,7 @@ function keepMat(st, o) {
     st.keeperPending = true;
     const work = keepMaps(o, Math.max(...cKeep.map(K => K.m.geometry.userData.keep.P)));
     function advance() {
-      const end = performance.now() + 2;
+      const end = performance.now() + (first ? 12 : 2);
       let step;
       do { step = work.next(); } while (!step.done && performance.now() < end);
       if (!step.done) { requestAnimationFrame(advance); return; }
@@ -4227,7 +4233,7 @@ function skipIntro() {
   finishIntro();
 }
 let introCool = 0;
-function finishIntro() { if (presentation) { presentation.sheen.visible = false; presentation.shadow.visible = false; } intro.on = intro.open = false; warmScene(); try { localStorage.setItem('unboxed', new Date().toDateString()); } catch (e) {}   /* once a day is enough */ ubk.on = false; gravW.set(0, -1, 0); document.body.classList.remove('intro', 'opening'); if (scrollY > 1) scrollTo(0, 0); document.documentElement.style.overflow = ''; introCool = performance.now() + (boxS.mode === 'gone' ? 0 : 220); }   // land on the start, and let a trackpad's leftover momentum die out
+function finishIntro() { if (presentation) { presentation.sheen.visible = false; presentation.shadow.visible = false; } intro.on = intro.open = false; try { localStorage.setItem('unboxed', new Date().toDateString()); } catch (e) {}   /* once a day is enough */ ubk.on = false; gravW.set(0, -1, 0); document.body.classList.remove('intro', 'opening'); if (scrollY > 1) scrollTo(0, 0); document.documentElement.style.overflow = ''; introCool = performance.now() + (boxS.mode === 'gone' ? 0 : 220); }   // land on the start, and let a trackpad's leftover momentum die out
 function introAt(T) { intro.on = true; document.body.classList.add('intro'); boxS.mode = 'intro'; boxS.hold = null; binIn = 0; if (T < 0) { intro.open = false; intro.hold = null; document.body.classList.remove('opening'); } else { intro.open = true; intro.hold = T; document.body.classList.add('opening'); } }
 if (intro.on) { document.documentElement.style.overflow = 'hidden'; scrollTo(0, 0);
   $('i-open').textContent = 'Open the box'; $('i-open').setAttribute('aria-label', 'Open the box');
@@ -4451,8 +4457,6 @@ function size() { const w = stage.clientWidth, h = stage.clientHeight;
   if (w === W && w <= 800 && h !== H && H > 0 && Math.abs(h - H) < 140) { const now = performance.now(); if (h !== sizeH) { sizeH = h; sizeAt = now; } if (now - sizeAt < 140) return; }   /* a phone's toolbar sliding away changes the height a little on every frame: wait for it to stop, then resize once */
   W = w; H = h; mobL.n = 0; renderer.setDrawingBufferSize(w, h, ratio); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 let dialOff = false, first = true, warmed = false, bodyBg = '', movementHidden = false, shadowAt = -Infinity;
-/* A surface that arrives late changes its material's shader. Build the new shaders while the page is still, so the first visit to a section doesn't stop for them.
-   Does nothing before the first frame: warmFirstFrame owns that one */
 /* M2: once the shelf is in view, fetch the other straps' surfaces one by one, hand them to the graphics chip and draw each strap once into a single pixel, all while nothing moves.
    The first tap on a strap then finds everything ready and the change runs without a hitch */
 let shelfReady = false; const rehearsals = [];
@@ -4481,15 +4485,30 @@ function proof({ mesh, fade, materials }) {
     if (fade) materials.forEach((m, i) => { m.transparent = was[i]; m.needsUpdate = true; });
     hidden.forEach((o) => { o.visible = false; });
   } }
+const quiet = () => performance.now() - (window.__act || 0) > 1500;   // nobody has touched anything, or passed the mouse over it, for a moment
+function warmParts(options) {
+  proofs.length = 0; scene.traverse((o) => { if (o.isLight) o.layers.enable(PROOF); });
+  const straps = RAIL ? [gStrap, railG] : [gStrap];   // the straps are needed both as they stand and as they fade, the ones waiting in the tray too
+  return warmWatch({ renderer, camera, scene, strap: straps.map((g) => RAIL || M2 ? { traverseVisible: (f) => g.traverse(f) } : g), movement: [gMov, gBack, gUnder, ...straps], ...options });
+}
+/* Behind the loader: the strap's leather, the finished movement, every shader a turn of the watch can bring into view, and one tiny drawing of each part.
+   Nothing is left to stop the watch the first time somebody takes hold of it. Whatever isn't done after LIMIT waits for a quiet moment */
+const LIMIT = 9000, FITTING = 3500, after = (ms) => new Promise((r) => setTimeout(r, ms));
+async function everythingReady() {
+  const behind = () => first;
+  const leather = (async () => { const st = STRAPS[strapNow], end = performance.now() + FITTING; if (KEEPS[strapNow] && cKeep.length) keepMat(st, KEEPS[strapNow]);   // the face, the lining and the two keepers
+    while ((!st.dressed || st.keeperPending) && performance.now() < end) { if (!st.dressed && !bgD.worker) dressPump(12); await after(8); } })();
+  const parts = async () => { await prepareMovement(behind); await warmParts({ hurry: behind, busy: () => !quiet() || busyNow(), built: (job) => { if (first) proof(job); else { proofs.push(job); wakeMobileFrames(); } } }); };
+  const work = Promise.all([warmFirstFrame({ renderer, camera, scene }), leather, parts()])
+    .catch((error) => { console.warn('The watch could not be prepared early.', error); });
+  await Promise.race([work, after(LIMIT)]);
+}
+const busyNow = () => intro.open || jump || down || swapT >= 0 || zoomK;
+/* A surface that arrives later may change its material's shader: build that while the page is quiet */
 function warmScene() {
   if (first || reduce) return;
   clearTimeout(warmTimer);
-  warmTimer = setTimeout(() => {
-    proofs.length = 0; scene.traverse((o) => { if (o.isLight) o.layers.enable(PROOF); });
-    const movement = [gMov, gBack, gUnder], tray = RAIL && !intro.on;   // the watch turns over as it leaves its box: until then only its movement matters
-    warmWatch({ renderer, camera, scene, busy: () => intro.open || jump || down || swapT >= 0 || zoomK, built: (job) => { proofs.push(job); wakeMobileFrames(); },
-      strap: tray ? [gStrap, { traverseVisible: (f) => railG.traverse(f) }] : intro.on ? [] : M2 ? { traverseVisible: (f) => gStrap.traverse(f) } : gStrap, movement: tray ? [railG, ...movement] : M2 ? [gStrap, ...movement] : movement });   // the tray's straps are needed both as they stand and as they fade
-  }, 60);
+  warmTimer = setTimeout(() => warmParts({ busy: () => !quiet() || busyNow(), built: (job) => { proofs.push(job); wakeMobileFrames(); } }), 60);
 }
 const viewDirection = new THREE.Vector3(); const spot = $('spot');
 const HERO_VIEW = Math.atan(0.4 * 1.6 * Math.tan(rad(camera.fov / 2)));   // the angle a 16:10 laptop sees the watch from
@@ -4586,8 +4605,10 @@ async function frame(now) {
   const fW = (c) => Math.max(1 - sSmooth((c - 1.2) / 0.55), sSmooth((c - (N - 1.5)) / 0.5)), heroW = 1 - clamp(cv * 2.4, 0, 1), freeW = jump ? lerp(fW(jump.c0), fW(jump.i), je) : fW(cv);   // the first and last screens both let go of the watch
   freeNow = freeW;
   /* whole turns the visitor spun in are dropped while they can't be seen (fully free or fully hidden), so leaving Home or Experience never unwinds several turns at once */
-  if (!down) { tx *= 0.93; ty *= 0.93; if (freeW > 0.999 || freeW < 0.001) { const k = 360 * Math.round(hy / 360); if (k) { hy -= k; heroYaw -= k; } } }
-  dragX += (tx - dragX) * 0.2; dragY += (ty - dragY) * 0.2; hy += (heroYaw - hy) * 0.18; hp += (heroPitch - hp) * 0.18;
+  /* by the clock, not by the frame: the watch keeps up with the hand just as closely at 60 frames a second as at 120 */
+  const chase = (rate) => 1 - Math.exp(-dt * rate);
+  if (!down) { const ease = Math.exp(-dt * 8.7); tx *= ease; ty *= ease; if (freeW > 0.999 || freeW < 0.001) { const k = 360 * Math.round(hy / 360); if (k) { hy -= k; heroYaw -= k; } } }
+  dragX += (tx - dragX) * chase(26); dragY += (ty - dragY) * chase(26); hy += (heroYaw - hy) * chase(24); hp += (heroPitch - hp) * chase(24);
   const swayT = reduce || mobileViewport.matches ? 0 : (act === 0 || act === N - 1) ? 1 : (act === CB || act === 1 ? 1 : 0.3) * (1 - fe) * (1 - 0.8 * cz);
   swayS = reduce || mobileViewport.matches ? 0 : swayS + (swayT - swayS) * (1 - Math.exp(-dt * 3));   // the idle sway eases between chapters instead of switching in one frame
   const s = now / 1000, sway = swayS;
@@ -4672,15 +4693,14 @@ async function frame(now) {
   const bgHex = '#' + scene.background.getHexString(); if (bgHex !== bodyBg) { bodyBg = bgHex; document.body.style.background = bgHex; }
   // render() compiles visible objects only. compileAsync(scene) also walks hidden sections.
   renderer.shadowMap.autoUpdate = false;
-  const needShadow = reading ? now - shadowAt >= 100 : shadowUpdateDue(mob, now, shadowAt, first);
+  const needShadow = reading ? now - shadowAt >= 100 : shadowUpdateDue(mob || quality < 1, now, shadowAt, first);
   if (first && !warmed) {
-    // Hand the driver every visible shader at once and draw when they are built, instead of stopping at each one.
     warmed = true;
-    warmFirstFrame({ renderer, camera, scene }).then(() => requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); }));
+    everythingReady().then(() => requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); }));
     return;
   }
   if (needShadow) shadowAt = now;
-  if (!jump && !down && swapT < 0 && WEAR.t < 0 && !zoomK && !intro.open) {
+  if ((proofs.length || uploads.length) && WEAR.t < 0 && !busyNow() && quiet()) {
     if (proofs.length) proof(proofs.shift()); else if (uploads.length) renderer.initTexture(uploads.shift());
   }
   if (RAIL && !mob && railG.visible) {
@@ -4745,10 +4765,11 @@ async function frame(now) {
   if (first) {
     first = false;
     // A real rendered frame, followed by a paint opportunity, is the only success signal.
+    const gl = renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));   // the chip has really finished this picture
     requestAnimationFrame(() => setTimeout(() => {
       if (window.__watchBoot) window.__watchBoot.ready();
       else document.body.classList.add('ready');
-      if (RAIL && !mobileViewport.matches) prepareMovement();
+      prepareMovement();
       warmScene();
       const destinations = ['home', 'experience', 'projects', 'coding', 'writing', 'film', 'interests', 'contact'];
       function followSection() {

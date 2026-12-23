@@ -24,7 +24,7 @@ function fixture(reduced = false) {
 
 test('loader has no estimated completion timer and stays active until a real ready signal', () => {
   const f = fixture();
-  assert.deepEqual(f.tasks.map(t => t.delay), [2200]);
+  assert.deepEqual(f.tasks.map(t => t.delay), [20000]);
   f.tasks.shift().fn();
   assert.equal(f.fallback.hidden, false);
   f.boot.stage('Setting the dial…');
@@ -48,7 +48,7 @@ test('script failure offers retry instead of falsely completing', () => {
 
 test('reduced motion and duplicate completion do not add a loading hold', () => {
   const f = fixture(true); f.boot.ready(); f.boot.ready(); f.boot.fail();
-  assert.deepEqual(f.tasks.map(t => t.delay), [2200, 0]);
+  assert.deepEqual(f.tasks.map(t => t.delay), [20000, 0]);
   assert.equal(f.loader.dataset.state, 'complete'); assert.equal(f.retry.hidden, true);
 });
 

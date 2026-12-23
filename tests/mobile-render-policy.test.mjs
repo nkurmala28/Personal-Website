@@ -55,3 +55,19 @@ test('motion quality reacts to sustained slow frames and restores after settling
   assert.equal(quality(1600,100,false),1);
   for (let i=0; i<40; i++) assert.equal(quality(1700+i*16,16,true),1);
 });
+
+test('a laptop that cannot keep up steps down until it can, and starts its next turn there', async () => {
+  const { createMotionQuality } = await import('../src/mobile-render-policy.mjs');
+  const quality = createMotionQuality(); let now = 0;
+  // each frame costs what its picture size costs: only half size is quick enough here
+  const turn = (frames, cost) => { let q = 1, slow = 0; for (let i = 0; i < frames; i++) { const ms = cost(q); now += ms; if (ms > 23) slow++; q = quality(now, ms, true); } return {q, slow}; };
+  const rest = () => { for (let i = 0; i < 12; i++) { now += 50; assert.ok(quality(now, 50, false) <= 1); } return quality(now += 50, 50, false); };
+  const weak = q => q > .5 ? 34 : 16;
+  assert.equal(turn(120, weak).q, .5); assert.equal(rest(), 1);
+  assert.equal(turn(120, weak).q, .5); assert.equal(rest(), 1);
+  const third = turn(120, weak);
+  assert.equal(third.q, .5); assert.ok(third.slow <= 2, String(third.slow)); assert.equal(rest(), 1);
+  // once it is comfortably quick again the picture sharpens step by step
+  for (let i = 0; i < 3; i++) { turn(240, () => 12); rest(); }
+  assert.equal(turn(30, () => 12).q, 1);
+});

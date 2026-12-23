@@ -28,11 +28,12 @@ test('idle warmup reuses each material once and restores the visible strap', t =
   assert.equal(leather.needsUpdate, true);
 });
 
-test('failed shader preparation cannot leave the strap transparent', t => {
+test('failed shader preparation cannot leave the strap transparent', async t => {
   const {jobs, leather, context} = fixture(t);
   context.renderer.compile = () => { throw new Error('GPU unavailable'); };
-  warmWatch(context);
-  assert.throws(jobs.shift(), /GPU unavailable/);
+  const done = warmWatch(context);
+  jobs.shift()();
+  await assert.rejects(done, /GPU unavailable/);
   assert.equal(leather.transparent, false);
 });
 
@@ -103,4 +104,33 @@ test('idle warmup reports a part only once its shaders are ready to draw', t => 
   built = true;
   while (jobs.length || waits.length) (jobs.shift() || waits.shift())();
   assert.deepEqual(told, [true, false]);
+});
+
+test('behind the loader every part is prepared without waiting for idle time, still ones first', async t => {
+  const {jobs, compiled, leather, wheel, context} = fixture(t);
+  const told = [];
+  await warmWatch({...context, hurry: () => true, busy: () => true, built: job => told.push(job.fade)});
+  assert.equal(jobs.length, 0);
+  assert.deepEqual(compiled, [[wheel,false],[leather,true]]);
+  assert.deepEqual(told, [false, true]);
+  assert.equal(leather.transparent, false);
+});
+
+test('what is left when the loader goes waits for a quiet page', async t => {
+  const {jobs, compiled, context} = fixture(t);
+  let up = true, busy = true, built = false; const waits = [], programs = [];
+  t.mock.method(globalThis, 'setTimeout', fn => waits.push(fn));
+  context.renderer.info = {programs};
+  context.renderer.compile = m => { compiled.push(m); programs.push({isReady: () => built}); };
+  context.strap = {traverseVisible() {}};
+  context.movement = [{traverse: fn => { for (let i = 0; i < 20; i++) fn({isMesh:true, material:{}}); }}];
+  const done = warmWatch({...context, hurry: () => up, busy: () => busy});
+  for (let i = 0; i < 4; i++) waits.shift()();
+  assert.equal(compiled.length, 16);
+  up = false; built = true;
+  for (let i = 0; i < 6; i++) (jobs.shift() || waits.shift())();
+  assert.equal(compiled.length, 16);
+  busy = false;
+  while (jobs.length || waits.length) (jobs.shift() || waits.shift())();
+  await done; assert.equal(compiled.length, 20);
 });

@@ -33,21 +33,29 @@ export function shadowUpdateDue(mobile, now, lastUpdate, first) {
   return !mobile || first || now - lastUpdate >= 1000 / 30;
 }
 
-// Ignore idle frame caps and isolated long frames. Hold one lower resolution
-// through a slow gesture, then return to the native budget after settling.
+// Ignore idle frame caps and isolated long frames. A gesture that stays slow steps the
+// resolution down until it keeps up, and the full picture returns once everything settles.
+// A computer that needed it twice starts its next gesture there, instead of stuttering first.
+const STEPS = [1, 0.8, 0.65, 0.5];
 export function createMotionQuality() {
-  let pressure = 0, reduced = false, lastMotion = -Infinity;
+  let pressure = 0, step = 0, usual = 0, slow = 0, easy = 0, inMotion = false, lastMotion = -Infinity;
+  const settle = () => {
+    slow = step > usual ? slow + 1 : 0;
+    if (slow >= 2) usual = step;
+    else if (usual && step === usual && easy > 180) usual--;   // it has kept up with ease: try one step sharper
+    pressure = step = easy = 0; inMotion = false;
+  };
   return (now, elapsed, moving) => {
     if (moving) {
+      if (!inMotion) { inMotion = true; step = usual; }
       if (now - lastMotion < 150 && elapsed > 0 && elapsed < 150) {
-        pressure = Math.min(7, Math.max(0, pressure + (elapsed > 23 ? 1 : -1)));
-        if (pressure === 7) reduced = true;
+        const late = elapsed > 23;
+        pressure = Math.min(7, Math.max(0, pressure + (elapsed > 60 ? 4 : elapsed > 40 ? 2 : late ? 1 : -1)));
+        easy = late ? 0 : easy + 1;
+        if (pressure === 7 && step < STEPS.length - 1) { step++; pressure = 0; }
       }
       lastMotion = now;
-    } else if (now - lastMotion > 350) {
-      pressure = 0;
-      reduced = false;
-    }
-    return reduced ? 0.8 : 1;
+    } else if (inMotion && now - lastMotion > 350) settle();
+    return STEPS[step];
   };
 }

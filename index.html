@@ -9,7 +9,7 @@
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="script" href="./bundle.20261123-hints.js?v=55" fetchpriority="high" media="(max-width:800px)">
+<link rel="preload" as="script" href="./bundle.20261123-hints.js?v=56" fetchpriority="high" media="(max-width:800px)">
 <link rel="preload" as="fetch" href="./textures/straps/manifest.json" crossorigin media="(max-width:800px)">
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@600&display=swap">
 <script>/* The phone redesign on trial: ?m=2 turns it on, on a phone only. Nothing changes without it */ if (/[?&]m=2\b/.test(location.search) && matchMedia('(max-width:800px)').matches) document.documentElement.classList.add('m2');</script>
@@ -1162,11 +1162,11 @@ try { history.scrollRestoration = 'manual'; } catch (e) {} try { scrollTo(0, 0);
   document.getElementById('ld-h').setAttribute('transform', 'rotate(' + hours * 30 + ' 66 66)');
   document.getElementById('ld-m').setAttribute('transform', 'rotate(' + minutes * 6 + ' 66 66)');
   loader.querySelector('.load-second').style.setProperty('--sd', -seconds + 's');
-  // Let readers bypass a slow connection or a stalled GPU, without faking readiness.
+  // The opening page stays plain. The text version is offered only when loading is clearly stuck, or has failed.
   var reader = document.getElementById('load-fallback');
   setTimeout(function () {
     if (state === 'loading') reader.hidden = false;
-  }, 2200);
+  }, 20000);
   window.__watchBoot = {
     stage: function (text) { if (state === 'loading' && text && message.textContent !== text) message.textContent = text; },
     ready: function () {
@@ -1198,7 +1198,7 @@ try { history.scrollRestoration = 'manual'; } catch (e) {} try { scrollTo(0, 0);
 })();
 </script>
 <script defer src="./content.js"></script>
-<script defer src="./bundle.20261123-hints.js?v=55"></script>
+<script defer src="./bundle.20261123-hints.js?v=56"></script>
 
 <script>
 /* A native disclosure keeps keyboard and touch behavior independent of WebGL. */

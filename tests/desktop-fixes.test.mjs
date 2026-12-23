@@ -253,3 +253,11 @@ test('desktop keyboard Escape exits Focus, Arrow keys step chapters, and scrolla
   assert.match(html, /body\.zoomed #copy::before/);
   assert.doesNotMatch(html, /<section id="focus"[^>]*aria-live="polite"/);
 });
+
+test('desktop keeps 3D strap tray across touchscreen laptops and narrow-to-wide resize, and never throttles shadows during motion', () => {
+  assert.match(source, /const shortTouchViewport = matchMedia\('\(pointer:coarse\) and \(max-height:500px\) and \(max-width:1000px\)'\);/);
+  assert.match(source, /if \(!RAIL\) \{[\s\S]*upgradeDesktop[\s\S]*location\.reload\(\);/);
+  assert.match(source, /const needShadow = shadowUpdateDue\(mob, now, shadowAt, first\);/);
+  assert.doesNotMatch(source, /shadowUpdateDue\(mob \|\| quality < 1/);
+  assert.match(source, /gBack\.visible = LAY\.back\.o > 0\.01 && !\(mob && movementHidden && facing > 0\.96/);
+});

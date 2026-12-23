@@ -51,7 +51,7 @@ renderer.debug.checkShaderErrors = new URLSearchParams(location.search).has('sha
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.0;
 // Environment lighting keeps the metal detailed; phones skip the extra shadow render.
-const shortTouchViewport = matchMedia('(pointer:coarse) and (max-height:500px)');
+const shortTouchViewport = matchMedia('(pointer:coarse) and (max-height:500px) and (max-width:1000px)');
 function syncShadows() { renderer.shadowMap.enabled = !mobileViewport.matches && !shortTouchViewport.matches; }
 syncShadows();
 mobileViewport.addEventListener('change', syncShadows);
@@ -1483,7 +1483,19 @@ add(gBack, new THREE.CircleGeometry(13.05, 96), M('back', Object.assign({}, glas
 await bootYield('Fitting the straps…');
 /* ---------- straps: one watch, many jobs ---------- */
 const RAIL = !mobileViewport.matches && !shortTouchViewport.matches;   // the straps wait in a tray beside the watch. phones use a drawer with static previews
-if (!RAIL) document.body.classList.add('mobile-selector');
+if (!RAIL) {
+  document.body.classList.add('mobile-selector');
+  // If the page booted narrow (e.g. half-screen desktop) and is widened to desktop, reload at the current section so the 3D strap tray and full desktop shadows load.
+  const upgradeDesktop = () => {
+    if (mobileViewport.matches || shortTouchViewport.matches) return;
+    const slugs = ['home', 'experience', 'projects', 'coding', 'writing', 'film', 'interests', 'contact'];
+    const slug = slugs[Math.round(cur)] || 'home';
+    history.replaceState(null, '', '#' + slug);
+    location.reload();
+  };
+  mobileViewport.addEventListener('change', upgradeDesktop);
+  shortTouchViewport.addEventListener('change', upgradeDesktop);
+}
 /* The phone redesign on trial: the page is one scroll, one screen at a time. Up and down moves on, a sideways drag turns the watch, and every job is a screen with its own strap. Open the site with ?m=2 (set in index.html) */
 const M2 = !RAIL && document.documentElement.classList.contains('m2');
 const FLOW = { on: false, at: 0, h: 1, screens: [], chapters: [], off: 0, wait: 0, pick: null, text: 1, stopOf: (ch) => FLOW.chapters.indexOf(ch) };   // M2: the screens, how tall one is, where the page is (in screens, following the finger), and how far the strap is off
@@ -4516,7 +4528,9 @@ function size() { const w = stage.clientWidth, h = stage.clientHeight;
   const ratio = Math.max(1, native * quality);
   if (w === W && h === H && ratio === renderer.getPixelRatio()) return;
   if (w === W && w <= 800 && h !== H && H > 0 && Math.abs(h - H) < 140) { const now = performance.now(); if (h !== sizeH) { sizeH = h; sizeAt = now; } if (now - sizeAt < 140) return; }   /* a phone's toolbar sliding away changes the height a little on every frame: wait for it to stop, then resize once */
-  W = w; H = h; mobL.n = 0; renderer.setDrawingBufferSize(w, h, ratio); camera.aspect = w / h; camera.updateProjectionMatrix(); }
+  const resized = w !== W || h !== H;
+  W = w; H = h; renderer.setDrawingBufferSize(w, h, ratio);
+  if (resized) { mobL.n = 0; camera.aspect = w / h; camera.updateProjectionMatrix(); } }
 let dialOff = false, first = true, warmed = false, bodyBg = '', movementHidden = false, shadowAt = -Infinity;
 /* M2: fetch the other straps' surfaces as soon as the page is up, then hand them to the graphics chip and draw each strap once into a single pixel, all while nothing moves.
    The first scroll from one job to the next then finds everything ready */
@@ -4744,8 +4758,8 @@ async function frame(now) {
   movementHidden = movementIsCovered(facing, gDial.position.z, gMov.position.z, LAY.dial.o, LAY.case.o);
   gMov.visible = LAY.mov.o > 0.01 && !movementHidden;
   gUnder.visible = !movementHidden;
-  // The opaque case and seated dial hide the back only from nearly straight on.
-  gBack.visible = LAY.back.o > 0.01 && !(movementHidden && facing > 0.82 && Math.abs(gBack.position.z) < 0.1);
+  // The opaque case and seated dial hide the back only from straight on (mobile only; desktop keeps the caseback rim steady while turning).
+  gBack.visible = LAY.back.o > 0.01 && !(mob && movementHidden && facing > 0.96 && Math.abs(gBack.position.z) < 0.1);
   if (!movementStarted && (!movementHidden || jump?.i === CB)) prepareMovement();
   rotorPhysics(dt);
   let so = 0; natoP = 1;
@@ -4771,7 +4785,7 @@ async function frame(now) {
   const bgHex = '#' + scene.background.getHexString(); if (bgHex !== bodyBg) { bodyBg = bgHex; document.body.style.background = bgHex; }
   // render() compiles visible objects only. compileAsync(scene) also walks hidden sections.
   renderer.shadowMap.autoUpdate = false;
-  const needShadow = reading ? now - shadowAt >= 100 : shadowUpdateDue(mob || quality < 1, now, shadowAt, first);
+  const needShadow = shadowUpdateDue(mob, now, shadowAt, first);
   if (first && !warmed) {
     warmed = true;
     everythingReady().then(() => requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); }));

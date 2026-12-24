@@ -1502,14 +1502,18 @@ const FLOW = { on: false, at: 0, h: 1, screens: [], chapters: [], off: 0, wait: 
 let natoP = 1;
 const gStrap = LAY.strap.g;
 /* the cross-section, as [across, height]: a padded strap is domed between its seams and thin at its edges, webbing is flat with a rolled selvedge. Faces are one smooth sheet; groups are face, lining, edges (with the cut ends) */
+/* webbing ends in a round tip, cut and sealed: its first TIPN rows stand closer and closer together toward the end and narrow along half an ellipse TIPD mm deep; the few rows after them make up the length */
+const TIPN = 12, TIPD = 12, TIPE = 20, tipW = (i) => i < TIPN ? Math.sin(Math.PI / 2 * i / TIPN) : 1;
+function tipRows(c) { const o = c.slice(0, TIPE + 1), D = [0]; for (let i = 1; i <= TIPE; i++) D.push(D[i - 1] + Math.hypot(o[i][0] - o[i - 1][0], o[i][1] - o[i - 1][1])); let j = 1;
+  for (let i = 1; i < TIPE; i++) { const d = i < TIPN ? TIPD * (1 - Math.cos(Math.PI / 2 * i / TIPN)) : lerp(TIPD, D[TIPE], (i - TIPN) / (TIPE - TIPN)); while (D[j] < d) j++; const t = (d - D[j - 1]) / (D[j] - D[j - 1]); c[i] = [lerp(o[j - 1][0], o[j][0], t), lerp(o[j - 1][1], o[j][1], t)]; } return c; }
 function ribbonGeo(center, width, thick, sy = 1, into, flat) {
   if (into && mobileViewport.matches && !ribbonNeedsUpdate(into, center, width, thick, sy, flat)) return into;
   const half = flat ? [[0, 1], [0.93, 1], [0.975, 0.9], [1, 0.55]] : [[0, 1], [0.2, 0.99], [0.4, 0.95], [0.56, 0.87], [0.68, 0.76], [0.76, 0.67], [0.82, 0.635], [0.9, 0.64], [0.96, 0.625], [0.985, 0.57], [1, 0.47]], be = flat ? -0.55 : -0.8;
   const top = half.slice(1).reverse().map((p) => [-p[0], p[1]]).concat(half), bot = [[1, be], [0.975, -0.94], [0.93, -1], [-0.93, -1], [-0.975, -0.94], [-1, be]], te = half[half.length - 1][1], eb = (x) => { const a = Math.abs(x); return a <= 0.93 ? -1 : a <= 0.975 ? lerp(-1, -0.94, (a - 0.93) / 0.045) : lerp(-0.94, be, (a - 0.975) / 0.025); };
   const pos = [], uv = [], idx = [], n = center.length, rows = []; let len = 0;
   for (let i = 0; i < n; i++) { const p = center[i], a = center[Math.max(0, i - 1)], b = center[Math.min(n - 1, i + 1)]; let ty = b[0] - a[0], tz = b[1] - a[1]; const l = Math.hypot(ty, tz) || 1; ty /= l; tz /= l; if (i) len += Math.hypot(p[0] - center[i - 1][0], p[1] - center[i - 1][1]); const t = i / (n - 1); rows.push({ p, ny: -tz, nz: ty, w: width(t) / 2, h: thick(t) / 2, len }); }
-  const pt = (r, x, e) => { pos.push(x * r.w, sy * (r.p[0] + e * r.ny * r.h), r.p[1] + e * r.nz * r.h); };
-  const grid = (prof, uf) => { const base = pos.length / 3, m = prof.length; rows.forEach((r) => prof.forEach((p) => { pt(r, p[0], p[1]); if (!into) uv.push(uf(p[0]), r.len / 19.7); })); if (!into) for (let i = 0; i < n - 1; i++) for (let j = 0; j < m - 1; j++) { const a = base + i * m + j, b = a + m; idx.push(a, a + 1, b, a + 1, b + 1, b); } return (n - 1) * (m - 1) * 6; };
+  const w0 = flat ? width(1) / 2 : 0, pt = (r, x, e) => { pos.push(x * r.w, sy * (r.p[0] + e * r.ny * r.h), r.p[1] + e * r.nz * r.h); };
+  const grid = (prof, uf) => { const base = pos.length / 3, m = prof.length; rows.forEach((r) => prof.forEach((p) => { pt(r, p[0], p[1]); if (!into) uv.push(uf(flat ? p[0] * r.w / w0 : p[0]), r.len / 19.7); })); if (!into) for (let i = 0; i < n - 1; i++) for (let j = 0; j < m - 1; j++) { const a = base + i * m + j, b = a + m; idx.push(a, a + 1, b, a + 1, b + 1, b); } return (n - 1) * (m - 1) * 6; };
   const cap = (r, fwd) => { const base = pos.length / 3, m = top.length; top.forEach((p) => { pt(r, p[0], p[1]); pt(r, p[0], eb(p[0])); if (!into) uv.push(0.015, r.len / 19.7, 0.015, r.len / 19.7); }); if (!into) for (let j = 0; j < m - 1; j++) { const a = base + j * 2; fwd ? idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2) : idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } return (m - 1) * 6; };
   const nf = grid(top, (x) => (x + 1) / 2), nl = grid(bot, (x) => (x + 1) / 2), ne = grid([[-1, be], [-1, te]], () => 0.015) + grid([[1, te], [1, be]], () => 0.015) + cap(rows[0], false) + cap(rows[n - 1], true);
   if (into) { into.attributes.position.array.set(pos); into.attributes.position.needsUpdate = true; into.computeVertexNormals(); return into; }
@@ -1723,6 +1727,33 @@ const ghostPatch = (m) => { m.customProgramCacheKey = () => 'brGhost'; m.onBefor
   float gr = 1.0 - abs(dot(normalize(normal), normalize(vViewPosition))); diffuseColor.a *= mix(1.0, 0.06 + 0.5 * gr * gr, gh * uGhP.x); }
 #include <opaque_fragment>`); }; return m; };
 [mLinkBG, mLinkPG].forEach(ghostPatch);
+/* the holes the buckle's pin goes through, burnt through the tail on its centre line: a round of webbing's own numbers, in mm from the round tip (first, apart, how many, half as wide as a hole).
+   Worked out in the webbing's shader from where on the strap a pixel lies, so they cost no picture: the line of sight through a hole is followed down through the cloth, and either comes out at the
+   other side, where whatever is behind shows, or ends on the hole's own wall. The heat that cuts a hole melts the cut ends into a narrow smooth rim, darker than the cloth, that swallows the stripe */
+const NHO = { at: 25, gap: 7, n: 5, r: 1.1, rim: 0.27, th: 1.3 }, F1 = (x) => x.toFixed(3);
+const holePatch = (m, key, before) => { m.customProgramCacheKey = () => key; m.onBeforeCompile = (s) => { if (before) before(s);
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vHo;').replace('#include <project_vertex>', `#include <project_vertex>\nvHo = vec2(uv.x - 0.5, uv.y) * 19.7;`);
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vHo;').replace('#include <map_fragment>', `#include <map_fragment>
+  float hM = 0.0, hA = 1.0, hRo = 0.45; bool hX = false; vec3 hN = vec3(0.0, 0.0, 1.0);
+  { vec3 P = -vViewPosition, q0 = dFdx(P), q1 = dFdy(P); vec2 a = dFdx(vHo), b = dFdy(vHo); float k = clamp(floor((vHo.y - ${F1(NHO.at - NHO.gap / 2)}) / ${F1(NHO.gap)}), 0.0, ${F1(NHO.n - 1)}); vec2 c = vHo - vec2(0.0, ${F1(NHO.at)} + ${F1(NHO.gap)} * k); float d = length(c);
+    if (d < 2.4) { float j = a.x * b.y - a.y * b.x, px = 0.5 * (length(a) + length(b)); j = abs(j) < 1e-9 ? 1e-9 : j; vec3 T = (q0 * b.y - q1 * a.y) / j, B = (q1 * a.x - q0 * b.x) / j, e = normalize(P), N = normalize(cross(T, B)); if (dot(N, e) > 0.0) N = -N;
+      float mT = length(T), mB = length(B), an = atan(c.y, c.x), ro = ${F1(NHO.r + NHO.rim)} + 0.035 * sin(3.0 * an + 1.7 * k) + 0.02 * sin(7.0 * an + 4.0 * k); vec3 uT = T / mT, uB = B / mB; vec3 col = mix(vec3(0.075, 0.080, 0.090), vec3(0.100, 0.040, 0.045), 0.4 * (1.0 - smoothstep(0.25, 0.5, abs(c.x))));
+      if (d < ${F1(NHO.r)}) { vec2 v = vec2(dot(e, uT) / mT, dot(e, uB) / mB) * mT / max(-dot(e, N), 0.02) * ${F1(NHO.th)}; float aa = max(dot(v, v), 1e-6), bb = dot(c, v), t = (-bb + sqrt(max(bb * bb - aa * (d * d - ${F1(NHO.r * NHO.r)}), 0.0))) / aa;
+        hX = !gl_FrontFacing || t >= 1.0; t = min(t, 1.0); vec2 w = (c + v * t) / ${F1(NHO.r)}; hN = -(uT * w.x + uB * w.y); hM = 1.0; hA = mix(0.34, 0.05, sqrt(t)); hRo = 0.7; diffuseColor.rgb = col; }
+      else { float g = 1.0 - smoothstep(${F1(NHO.r)}, ro, d); hM = 1.0 - smoothstep(ro - px, ro + px, d); hN = normalize(N - (uT * c.x + uB * c.y) / d * 1.1 * g);
+        hA = 1.0 - 0.22 * (1.0 - smoothstep(0.0, 0.4, abs(d - ro))); diffuseColor.rgb = mix(diffuseColor.rgb, col, hM); } } }`)
+    .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, hRo, hM);')
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, hN, hM));')
+    .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_SHEEN\nmaterial.sheenColor *= 1.0 - hM;\n#endif')
+    .replace('#include <opaque_fragment>', 'if (hX) discard;\noutgoingLight *= hA;\n#include <opaque_fragment>'); }; return m; };
+/* two things a strap needs that the page can open without: the webbing with its holes (in the tray its other half lies over them, so there it goes without) and the see-through twins for the back.
+   They are built once the page is up and quiet, or the moment their strap is asked for, and worn only when they are ready: nothing waits for them, neither the loader nor the watch in somebody's hand */
+const LATE = { g: new THREE.Group(), holes: false, back: false, asked: false }; LATE.g.visible = false; scene.add(LATE.g);
+function lateBuilt(m, fade) { if (m) m.userData[fade ? 'fade' : 'plain'] = true; const [h, ...t] = LATE.g.children, was = LATE.holes + LATE.back; LATE.holes = !!(h.userData.plain && h.userData.fade); LATE.back = t.every((x) => x.userData.plain); if (LATE.holes + LATE.back > was) wakeMobileFrames(); }
+async function lateNow(k) { if (LATE.asked) return; LATE.asked = true; const [h, ...t] = LATE.g.children, jobs = [[h, false], [h, true]], twins = t.map((m) => [m, false]);
+  for (const [m, fade] of k === 'writing' ? jobs.concat(twins) : twins.concat(jobs)) { if (m.userData[fade ? 'fade' : 'plain']) continue; const mats = [m.material].flat(), was = mats.map((x) => x.transparent); let job;
+    try { if (fade) mats.forEach((x) => { x.transparent = true; }); job = renderer.compileAsync(m, camera, scene).catch(() => {}); } finally { if (fade) mats.forEach((x, i) => { x.transparent = was[i]; x.needsUpdate = true; }); }
+    await Promise.race([job, after(4000)]); lateBuilt(m, fade); } }
 /* the NATO's own steel (its buckle and keepers), with its ghost twin */
 const mNatoSt = M('strap', { color: 0xd4d6d9, metalness: 1, roughness: 0.16, envMapIntensity: 1.3, side: THREE.DoubleSide }), mNatoStG = ghostPatch(M('strap', { color: 0xd4d6d9, metalness: 1, roughness: 0.16, envMapIntensity: 1.3, side: THREE.DoubleSide, transparent: true, depthWrite: false }));
 const mCoverC = M('strap', { color: 0xdfe2e5, metalness: 0.78, roughness: 0.5, roughnessMap: scuffTex, normalMap: hairTex, envMapIntensity: 1.9 }), mCoverCG = ghostPatch(M('strap', { color: 0xdfe2e5, metalness: 0.78, roughness: 0.5, roughnessMap: scuffTex, normalMap: hairTex, envMapIntensity: 1.9, transparent: true, depthWrite: false }));
@@ -1878,14 +1909,14 @@ function makeStrap(st, sy) {
     st.cs = { 1: strapCenter(st.rest, 0, 0, st.dz, st.dy, st.sn[0]), [-1]: strapCenter(st.rest, 0, 0, st.dz, st.dy, st.sn[1]) }; const WR = 9, UN = 25;
     const loop = (lift) => { const zb = ZBACK - 0.78 - lift * 0.9, out = [], side = (sg) => { const c = st.cs[sg], p0 = [15.2, zb], p1 = c[0], dl = Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]), m1 = [5 * (c[1][0] - c[0][0]) / dl, 5 * (c[1][1] - c[0][1]) / dl], pts = [];
         for (let i = 0; i < WR; i++) { const t = (i + 1) / (WR + 1), a = 2 * t * t * t - 3 * t * t + 1, b = t * t * t - 2 * t * t + t, d = -2 * t * t * t + 3 * t * t, e = t * t * t - t * t; pts.push([a * p0[0] + b * 5 + d * p1[0] + e * m1[0], a * p0[1] + d * p1[1] + e * m1[1]]); } return pts.concat(c).map((p) => [sg * p[0], p[1]]); };
-      side(-1).reverse().forEach((p) => out.push(p)); for (let i = 0; i < UN; i++) out.push([-15.2 + 30.4 * i / (UN - 1), zb]); side(1).forEach((p) => out.push(p));
+      side(-1).reverse().forEach((p) => out.push(p)); for (let i = 0; i < UN; i++) out.push([-15.2 + 30.4 * i / (UN - 1), zb]); side(1).forEach((p) => out.push(p)); tipRows(out);
       if (natoP < 0.999) {   // the whole strap slides along its own path: down from above twelve, over the bar, under the case, up and out at six, tail following
         const F = out.slice().reverse(), n = F.length, d0 = [F[0][0] - F[1][0], F[0][1] - F[1][1]], dl = Math.hypot(d0[0], d0[1]) || 1, E = [[F[0][0] + d0[0] / dl * 64, F[0][1] + d0[1] / dl * 64]].concat(F), cum = [0];
         for (let i = 1; i < E.length; i++) cum.push(cum[i - 1] + Math.hypot(E[i][0] - E[i - 1][0], E[i][1] - E[i - 1][1]));
         const shift = (1 - natoP) * cum[cum.length - 1]; let j = 1;
         for (let i = 0; i < n; i++) { const a = Math.max(0, cum[i + 1] - shift); while (j < E.length - 1 && cum[j] < a) j++; const t = cum[j] > cum[j - 1] ? clamp((a - cum[j - 1]) / (cum[j] - cum[j - 1]), 0, 1) : 0; out[n - 1 - i] = [lerp(E[j - 1][0], E[j][0], t), lerp(E[j - 1][1], E[j][1], t)]; } }
       return out; };
-    const geo = ribbonGeo(loop(0), () => st.w[0], () => st.th[0], 1, null, true), m = steel2(geo, [st.mat, st.mat, st.matEnd], g); m.frustumCulled = false; m.castShadow = false; st.natoMesh = m; st.thread = (lift) => { st.path = loop(lift); ribbonGeo(st.path, () => st.w[0], () => st.th[0], 1, geo, true); natoHard(st, false); }; st.loop = loop; st.geo = geo;
+    const wt = (t) => st.w[0] * tipW(Math.round(t * (st.rows - 1))), W0 = loop(0); st.rows = W0.length; const geo = ribbonGeo(W0, wt, () => st.th[0], 1, null, true), m = steel2(geo, [st.mat, st.mat, st.matEnd], g); m.frustumCulled = false; m.castShadow = false; st.natoMesh = m; st.thread = (lift) => { st.path = loop(lift); ribbonGeo(st.path, wt, () => st.th[0], 1, geo, true); natoHard(st, false); }; st.loop = loop; st.geo = geo;
     /* its hardware, on the end at twelve (the end that never passes under the bars): a steel pin buckle with the webbing turned round its bar, and two flat steel keepers behind it */
     { const hw = st.hw = { parts: [], keeps: [] }, pt = (x) => { hw.parts.push({ m: x, sol: mNatoSt, gho: mNatoStG, g: false, c: (x.geometry.boundingSphere || (x.geometry.computeBoundingSphere(), x.geometry.boundingSphere)).center, rad: x.geometry.boundingSphere.radius }); return x; };
       const b = hw.buck = gBuckle.clone(true); b.children.slice().forEach((ch) => { if (ch.isMesh && ch.material === STRAPS.consulting.ml) b.remove(ch); }); b.traverse((x) => { if (x.isMesh) { x.material = mNatoSt; x.castShadow = false; pt(x); } }); b.scale.x = 1.27; m.add(b);
@@ -1893,7 +1924,7 @@ function makeStrap(st, sy) {
       const hw2 = 10.25, b0 = -0.85, b1 = 2.35, t = 0.9, sh = new THREE.Shape(), rr = (P, x0, y0, x1, y1, r) => { P.moveTo(x0 + r, y0); P.lineTo(x1 - r, y0); P.quadraticCurveTo(x1, y0, x1, y0 + r); P.lineTo(x1, y1 - r); P.quadraticCurveTo(x1, y1, x1 - r, y1); P.lineTo(x0 + r, y1); P.quadraticCurveTo(x0, y1, x0, y1 - r); P.lineTo(x0, y0 + r); P.quadraticCurveTo(x0, y0, x0 + r, y0); };
       rr(sh, -hw2 - t, b0 - t, hw2 + t, b1 + t, 1.1); const ho = new THREE.Path(); rr(ho, -hw2, b0, hw2, b1, 0.5); sh.holes.push(ho);
       const kg = new THREE.ExtrudeGeometry(sh, { depth: 2.2, bevelEnabled: true, bevelThickness: 0.15, bevelSize: 0.15, bevelSegments: 1, curveSegments: 5 }); kg.translate(0, 0, -1.1); kg.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0)));
-      [7, 15].forEach((d) => { const k = pt(new THREE.Mesh(kg, mNatoSt)); m.add(k); hw.keeps.push({ m: k, d }); }); st.matG = [st.mat, st.matEnd].map((x) => { const g2 = ghostPatch(x.clone()); g2.userData = { src: x }; g2.transparent = true; return g2; }); }
+      [7, 15].forEach((d) => { const k = pt(new THREE.Mesh(kg, mNatoSt)); m.add(k); hw.keeps.push({ m: k, d }); }); st.matG = [st.mat, st.matEnd].map((x) => { const g2 = ghostPatch(x.clone()); g2.userData = { src: x }; g2.transparent = true; return g2; }); holePatch(st.matG[0], 'webbingGhost', st.matG[0].onBeforeCompile); LAY.strap.mats.push(st.matH = holePatch(st.mat.clone(), 'webbing')); }
     return { sy, obj: g, update(c, lift) { seat(lift); st.cs[1] = c; } }; }
   const geo = ribbonGeo(strapCenter(st.rest, 0), w, th, sy), m = steel2(geo, [st.mat, sy > 0 ? st.matBack : st.matBackM, st.matEnd], g); m.frustumCulled = false; m.castShadow = false;   // a domed sheet shadowing itself only makes acne; the case still shades it
   const tr = st.th[0] * 0.47, tube = add(g, uvMap(new THREE.CylinderGeometry(tr, tr, st.w[0] - 0.1, 20).rotateZ(Math.PI / 2), (u, v) => [v, (0.25 + 2.2 * Math.abs(2 * u - 1)) / 19.7]), st.mat);   // the strap end folded round its spring bar, in the clean leather above the seam
@@ -1910,14 +1941,16 @@ function natoHard(st, rows3) { const hw = st.hw; if (!hw) return; const n = rows
     if (rows3) { const R = NT.rows, r = R[i]; nhT.subVectors(R[Math.min(n - 1, i + 1)].p, R[i - 1].p).normalize(); nhM.makeBasis(r.x, nhT, r.n); obj.quaternion.setFromRotationMatrix(nhM); obj.position.copy(r.p); obj.scale.set(sx * NT.rG[i], NT.rG[i], NT.rG[i]); }
     else { const P = st.path, a = P[i - 1], b = P[Math.min(n - 1, i + 1)], p = P[i]; obj.position.set(0, p[0], p[1]); obj.rotation.set(Math.atan2(b[1] - a[1], b[0] - a[0]), 0, 0); obj.scale.set(sx, 1, 1); } };
   put(hw.buck, 0, 1.27); hw.keeps.forEach((K) => put(K.m, K.d, 1)); }
-function braceTick(dt) { const o = STRAPS.engineering.objs[0], U = GHU.uGhP.value, sn = STRAPS.writing, wornB = o.onW && o.obj.parent === gStrap && o.obj.visible && LAY.strap.o > 0.01, wornN = strapNow === 'writing' && LAY.strap.o > 0.01 && (!RAIL || RS.writing.state === 'worn'), worn = wornB || wornN;
-  U.x += ((worn && !GHU.off ? 1 : 0) - U.x) * (snap || GHU.off ? 1 : 1 - Math.exp(-dt * 5)); if (U.x < 0.002) U.x = 0;   // GHU.off: a test aid, to look at the clasp from behind
+function braceTick(dt) { if (!LATE.asked && (rl.role === 'writing' || rl.role === 'engineering')) lateNow(rl.role);
+  const o = STRAPS.engineering.objs[0], U = GHU.uGhP.value, sn = STRAPS.writing, wornB = o.onW && o.obj.parent === gStrap && o.obj.visible && LAY.strap.o > 0.01, wornN = strapNow === 'writing' && LAY.strap.o > 0.01 && (!RAIL || RS.writing.state === 'worn'), worn = wornB || wornN;
+  U.x += ((worn && LATE.back && !GHU.off ? 1 : 0) - U.x) * (snap || GHU.off ? 1 : 1 - Math.exp(-dt * 5)); if (U.x < 0.002) U.x = 0;   // GHU.off: a test aid, to look at the clasp from behind
   gStrap.updateWorldMatrix(true, false); brMi.copy(gStrap.matrixWorld).invert(); GHU.uGhM.value.copy(brMi); const C = GHU.uGhC.value.copy(camera.position).applyMatrix4(brMi);
   const each = (parts, back) => { for (const P of parts) { let v = 0; if (back) { P.m.localToWorld(brV.copy(P.c)).applyMatrix4(brMi); const dz = brV.z - C.z; if (brV.z < ZBACK + 1 + P.rad && dz > 1e-3) { const t = (ZBACK - C.z) / dz, r = Math.hypot(C.x + (brV.x - C.x) * t, C.y + (brV.y - C.y) * t) - P.rad * Math.max(1, t); v = (1 - sSmooth((r - 19) / 8)) * sSmooth((ZBACK - C.z) / brV.distanceTo(C) / 0.12) * U.x; } }   /* the nearest the piece could come to the back's middle, seen along the line of sight */
     const g = P.g ? v > 0.004 : v > 0.015; if (g !== P.g) { P.g = g; P.m.material = g ? P.gho : P.sol; P.m.castShadow = !g && parts === o.parts; } } };
-  each(o.parts, wornB && U.x > 0 && C.z < ZBACK); if (!sn.hw) return; const backN = wornN && U.x > 0 && C.z < ZBACK - 0.5; each(sn.hw.parts, backN);
+  each(o.parts, wornB && LATE.back && U.x > 0 && C.z < ZBACK); if (!sn.hw) return; const backN = wornN && LATE.back && U.x > 0 && C.z < ZBACK - 0.5; each(sn.hw.parts, backN);
   /* the webbing is one piece: seen from behind it wears its twin whole, which thins only where the line of sight lands on the back */
-  const mesh = sn.natoMesh; if (backN !== !!sn.gOn) { sn.gOn = backN; mesh.material = backN ? [sn.matG[0], sn.matG[0], sn.matG[1]] : [sn.mat, sn.mat, sn.matEnd]; sn.hw.fold.material = backN ? sn.matG[1] : sn.matEnd; }
+  const mesh = sn.natoMesh, face = backN ? sn.matG[0] : LATE.holes ? sn.matH : sn.mat, end = backN ? sn.matG[1] : sn.matEnd; if (mesh.material[0] !== face) { mesh.material = [face, face, end]; sn.hw.fold.material = end; }
+  if (face === sn.matH && face.map !== sn.mat.map) Object.assign(face, { map: sn.mat.map, normalMap: sn.mat.normalMap, roughnessMap: sn.mat.roughnessMap, needsUpdate: true });
   if (backN) sn.matG.forEach((g) => { const x = g.userData.src; g.opacity = LAY.strap.o; g.depthWrite = true; if (g.map !== x.map) { g.map = x.map; g.normalMap = x.normalMap; g.roughnessMap = x.roughnessMap; g.needsUpdate = true; } g.color.copy(x.color); }); }
 seed = 77;   // leave the shared random sequence where the dial expects it
 /* Until its real surface arrives a strap wears a neutral one: white, flat and full strength, so it looks as it would with none. The shader is then the finished strap's from the
@@ -1925,7 +1958,10 @@ seed = 77;   // leave the shared random sequence where the dial expects it
 { const plain = (r, g, b) => { const t = new THREE.DataTexture(new Float32Array([r, g, b, 1]), 1, 1, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; }, white = plain(1, 1, 1), flat = plain(0.5, 0.5, 1);
   Object.values(STRAPS).forEach((st) => { if (!st.maps) return;
     (st.len ? st.mats : [st.mat]).forEach((m) => Object.assign(m, { map: white, normalMap: flat, roughnessMap: white }, st.nap ? { sheenColorMap: white } : {}));
+    if (st.matG) [st.matG[0], st.matH].forEach((m) => Object.assign(m, { map: white, normalMap: flat, roughnessMap: white }));
     if (st.len) st.backs.forEach((m) => Object.assign(m, { map: white, normalMap: flat })); }); }
+{ const seen = new Set(), on = (geo, mats) => { if ([mats].flat().every((m) => seen.has(m))) return; [mats].flat().forEach((m) => seen.add(m)); LATE.g.add(new THREE.Mesh(geo, mats)); }, st = STRAPS.writing;
+  on(st.geo, [st.matH, st.matH, st.matH]); on(st.geo, [st.matG[0], st.matG[0], st.matG[1]]); [...st.hw.parts, ...STRAPS.engineering.objs[0].parts].forEach((P) => on(P.m.geometry, P.gho)); }
 // The strap on the watch gets its leather while the rest is still being built: the loader waits for it (see everythingReady).
 // Phones share the in-flight request above.
 dress(STRAPS.consulting);
@@ -2186,7 +2222,7 @@ const railG = new THREE.Group(); railG.visible = false; if (RAIL) scene.add(rail
 const tray = RAIL ? createTray() : null;
 if (tray) railG.add(tray);
 const rl = { op: -1, opDirty: true, t: 0, inCh: false, jt: -1, desk: false, gx: 0, drop: 0, s: 0.3, ppm: 2, vis: 0, el: null, btns: [], key: '', rodL: 100, force: false, slots: [], cw: 0, ch: 0, top: 10, mobBg: '' };
-const R_LATCH = 1.1, N_IN = 2.4, N_OUT = 2.3, N_LATCH = 1.75;   /* when the next strap is fetched; how long the NATO takes to come in and to go back; when the next strap is fetched after a NATO */
+const R_LATCH = 1.1, N_IN = 3, N_OUT = 2.7, N_TOOL = 1.5, N_LATCH = { consulting: 1.75, quant: 2, engineering: 2.1, banking: 2.58 };   /* when the next strap is fetched; how long the NATO takes to come in and to go back; when the next strap is fetched after a NATO: once that has gone by its place */
 const rs = { dep: 0, inK: null, arr: -1, arrAt: 0, click: false, latch: R_LATCH, nOut: false, nIn: false, toolIn: -1 };   // the swap in progress: 1 once the old strap has left, 2 if it goes straight back on; the strap coming in; when it reached the watch
 const rsReset = () => { rs.dep = 0; rs.inK = null; rs.arr = -1; rs.click = false; rs.latch = R_LATCH; rs.nOut = false; rs.nIn = false; rs.toolIn = -1; };
 const RS = {}, RSV = [];   // per strap: its slot, its halves and where it is ('worn', 'hang', 'out' going back, 'in' coming to the watch)
@@ -2255,86 +2291,171 @@ function shapeHalf(R, H, c, lift, rel) {
   if (H.kind === 'len' && H.i === 0 && R.buck && R.buck.visible) { const n = CALF.n[0], tip = c[n], ta = Math.atan2(tip[1] - c[n - 1][1], tip[0] - c[n - 1][0]); R.buck.position.set(0, tip[0], tip[1]); R.buck.rotation.x = ta + rel;
     R.keeps.forEach((K, j) => { const o = along(c, cKeep[j].s); K.position.set(0, o.y - Math.sin(o.ang) * cKeep[j].b0, o.z + Math.cos(o.ang) * cKeep[j].b0); K.rotation.x = o.ang; K.scale.z = R.kf ? lerp(0.6, 1, R.kf[j]) : 0.6; }); if (R.tangO) R.tangO.rotation.x = R.tang || 0; }
   if (H.kind === 'len') H.o.obj.children[1].visible = false; }   /* off the watch a spring bar's pivots are drawn in */
-/* ----- the NATO is one piece of webbing, always. Off the watch it is drawn as a ribbon whose every row follows one path: out of its place (folded over the spring bar in its block, or
-   lying in its channel), through the air, down past twelve, under the 12 o'clock bar, flat under the case, under the 6 o'clock bar and out. Sliding along that path is how it is taken
-   and how it goes back: q is how far along it is, 0 in its place, 1 threaded. A click the other way just turns q round ----- */
-const NT = { tw: 0, q: 1, q0: 1, t0: 0, to: 1, bars: true, c12: null, c6: null, n: 0, s: null, L: 0, disp: null, P: [], X: [], G: [], rP: [], rX: [], rG: [], pu: [] };
-const NRUN = 16, NBR = 30;   /* the straight run the webbing is fed along above twelve, in mm; the points along its flight through the air */
+/* ----- the NATO is one piece of webbing, always. Off the watch it is drawn as a ribbon, laid row by row. q is how far along it is, 0 folded in its place, 1 threaded; between the two it is held by
+   its buckle: up out of the tray, over in one sweep and down through the watch, or the other way about. A click the other way just turns q round ----- */
+const NT = { out0: 1, out: 1, tw: 0, q: 1, q0: 1, t0: 0, to: 1, bars: true, c12: null, c6: null, n: 0, s: null, L: 0, disp: null, bend: null, P: [], X: [], G: [], pace: null, paces: [{ key: '', D: null }, { key: '', D: null }], r: 1, pT: 0, tn: null, fall: { turn: 0, v: 0, wob: 0, wv: 0 }, rP: [], rX: [], rG: [], pu: [] };
+const NFTOP = PAIR.tip - 33;   /* how far short of the bar the tip is when the swing is done, in mm */
+/* the line it runs along: so many points while it hangs, round the bend, over to the watch, and out from under the bar.
+   In parts of the way: r1 the tip is off the tray, rt the hand is at the top, rc the lower end sets off, r2 all of it runs along the line, rw the last of it begins to lie down. K how much of its growing is coming nearer (1: all of it), gb how far along the way the rest is done.
+   In mm of webbing: rv the bend below the hand, dp how far below the tip it runs out, hc how far beyond the lug it comes in from, x0 to x1 before the lug where it turns to lie as the bar does, wa (and wn, how many) the wave on the way over, tx how far the hand leads over at the top, th, aim, hd and ro degrees:
+   the way out of the lug, how the side at twelve is held, how far the line sets off toward the visitor, and how much of its face it shows; yw how much later its upper end turns to the watch */
+const NS = 6, NL1 = 16, NL2 = 60, NARC = 6, NH = { r1: 0.28, rt: 0.44, rc: 0.34, r2: 0.47, gb: 0.5, gp: (t) => { const a = 0.3, k = 1 - a, h = (x) => x < a ? x * x / (2 * a) : x > 1 - a ? k - (1 - x) * (1 - x) / (2 * a) : x - a / 2; return h(t) / k; }, rw: 0.86, K: 0.26, rv: 90, sa: 0.4, dp: 6, h1: 0.54, hc: 40, ct: 0.92, pw: 2.2, wa: 4.3, wn: 1.4, w0: 0.5, w1: 0.95, x0: 92, x1: 10, ro: -15.7, hd: -31, kp: 1.8, on: 0.18, ws: 0.05, yw: 0.04, tx: -30, far: 3,
+  th: -20, up1: 82, top: 20.5, aim: -60, lc: 0.03, dc: 0.07, ln: 0, lnh: 0, mix: 0.6, lead: 0.4, turn: 0.1, go: 0.6, raise: 0.75, re: 0.34, even: 8 };
+
 const nW = new THREE.Vector3(), nV = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], nM = new THREE.Matrix4(), nQ3 = new THREE.Matrix3();
 /* the flat webbing's cross-section, as ribbonGeo draws it */
 const NHALF = [[0, 1], [0.93, 1], [0.975, 0.9], [1, 0.55]], NBE = -0.55, NTOP = NHALF.slice(1).reverse().map((p) => [-p[0], p[1]]).concat(NHALF), NBOT = [[1, NBE], [0.975, -0.94], [0.93, -1], [-0.93, -1], [-0.975, -0.94], [-1, NBE]], NEB = (x) => { const a = Math.abs(x); return a <= 0.93 ? -1 : a <= 0.975 ? lerp(-1, -0.94, (a - 0.93) / 0.045) : lerp(-0.94, NBE, (a - 0.975) / 0.025); };
 /* lay the ribbon through rows given anywhere in space: P the centre of each row, X the way across, g the scale. Row order and vertex order are ribbonGeo's, so the two hand over without a jump */
 function ribbon3(P, X, g, w, th, geo) { const n = P.length, a = geo.attributes.position.array, T = nV[0], N = nV[1], Xo = nV[2]; let k = 0; const rows = NT.rows || (NT.rows = P.map(() => ({ p: new THREE.Vector3(), x: new THREE.Vector3(), n: new THREE.Vector3(), w: 0, h: 0 })));
-  for (let i = 0; i < n; i++) { T.subVectors(P[Math.min(n - 1, i + 1)], P[Math.max(0, i - 1)]); if (T.lengthSq() < 1e-12) T.set(0, 1, 0); T.normalize(); N.crossVectors(X[i], T); if (N.lengthSq() < 1e-12) N.set(0, 0, 1); N.normalize(); Xo.crossVectors(T, N).normalize(); const r = rows[i]; r.p.copy(P[i]); r.x.copy(Xo); r.n.copy(N); r.w = w / 2 * g[i]; r.h = th / 2 * g[i]; }
+  for (let i = 0; i < n; i++) { T.subVectors(P[Math.min(n - 1, i + 1)], P[Math.max(0, i - 1)]); if (T.lengthSq() < 1e-12) T.set(0, 1, 0); T.normalize(); N.crossVectors(X[i], T); if (N.lengthSq() < 1e-12) N.set(0, 0, 1); N.normalize(); Xo.crossVectors(T, N).normalize(); const r = rows[i]; r.p.copy(P[i]); r.x.copy(Xo); r.n.copy(N); r.w = w / 2 * g[i] * tipW(i); r.h = th / 2 * g[i]; }
   const pt = (r, x, e) => { a[k++] = r.p.x + r.x.x * x * r.w + r.n.x * e * r.h; a[k++] = r.p.y + r.x.y * x * r.w + r.n.y * e * r.h; a[k++] = r.p.z + r.x.z * x * r.w + r.n.z * e * r.h; };
   const grid = (prof) => { for (let i = 0; i < n; i++) for (let j = 0; j < prof.length; j++) pt(rows[i], prof[j][0], prof[j][1]); };
   grid(NTOP); grid(NBOT); grid([[-1, NBE], [-1, 0.55]]); grid([[1, 0.55], [1, NBE]]); [rows[0], rows[n - 1]].forEach((r) => NTOP.forEach((p) => { pt(r, p[0], p[1]); pt(r, p[0], NEB(p[0])); }));
   geo.attributes.position.needsUpdate = true; geo.computeVertexNormals(); }
-/* the NATO's own frame on its hook or in its channel: u runs from the end that goes in last (the buckle end, at the hook or the back of the channel) to the end that goes in first */
-function natoDisp(u, out) { const L = NT.L;
-  return out.set(0, PAIR.tip - u, 0.5 + 0.5 * Math.sin(Math.PI * clamp(u / L, 0, 1))); }   /* hung from its hook by the buckle, full length, a hair of belly in it */
-/* which way the webbing leaves its place when it is drawn out: down off the front of the block, or forward out of the channel */
-const natoOut = (out) => out.set(0, 0.25, 0.97).normalize();   // off its hook: out toward the visitor, a little up
+/* the NATO's own frame in its tray, and how it is laid there: the way a person would, always holding it by the buckle. y runs up from the buckle's bar, z toward the visitor.
+   At rest it is folded, not quite in half: the longer part, with the tip, lies on the tray, the fold is at the bottom and the part with the buckle lies on top, a little crooked, the buckle some way below the tip, so the round end looks out above it.
+   Picked up, the buckle comes off first, the half on top peels away down to the fold, the fold opens, the half below peels away up to the tip, and the hand goes on without a stop, over to the watch. Laid down is the same thing backward: the tip touches down at the top, the webbing is paid out down the tray toward the visitor, and halfway the buckle is pushed back up and away, which makes the fold.
+   So the shape is one curve in the tray's own upright plane: th is which way the webbing runs from the tip on, half a turn (down) on the tray, nought (up) on top, and in between where it stands off toward the visitor */
+const NF = { top: NFTOP, over: 23.5, lean: 7.5, r0: 2.35, z0: 0.5, zf: 3.4, vt: 0.7, end: 0.6, sf: 0, dip: 0, y0: 0, open: 0, sd: 0, tab: null, shade: null, slot: null };
+const smd = (a, b, x) => sSmooth((x - a) / (b - a)), hEase = (t) => t < 1 ? t * (2 - t) : 1, HX = [], HY = [], HZ = [], HB = [];   // the rows of the shape, in mm, from the tip, and how far each is turned on the tray
+/* the shape with the webbing picked up as far as v: 0 at rest, NF.vt when the tip is about to leave, and on from there up and away. sd is where on it, from the tip, it comes off what it lies on */
+function handShape(v, out, le = 0) { const L = NT.L, s = NT.s, n = NT.n, w = clamp(v, 0, 1.6), ld = lerp(30, 50, smd(0.25, 0.7, w)), sd = NF.sd = L - 20 * hEase(w / 0.06) - w * (L + 30), free = Math.max(1, L - sd);
+  const mid = lerp(1.16, 0.92, out), ph = lerp(mid, NF.end, smd(0.36, 1.1, w)) * smd(-0.1, 0.16, w), o = NF.open = smd(sd, sd + ld, NF.sf), lf = Math.PI * lerp(NF.r0, 11, o), f0 = NF.sf - lf / 2, be = NF.lean / NF.sf;
+  let x = -NF.lean, y = 0, z = NF.z0; HX[0] = x; HY[0] = y; HZ[0] = z; HB[0] = be * (1 - sSmooth(-sd / ld));
+  for (let i = 1; i < n; i++) { const ds = (s[i] - s[i - 1]) / 3; for (let k = 0; k < 3; k++) { const a = s[i - 1] + (k + 0.5) * ds, t = clamp((a - f0) / lf, 0, 1), g = a - f0 - lf, l = sSmooth((a - sd) / ld), u = clamp((a - sd) / free, 0, 1);
+      const rest = Math.PI * (1 - t) - (g > 0 && g < 50 ? NF.dip * Math.sin(Math.PI * g / 50) : 0), th = lerp(rest, ph * (1.3 - 0.6 * u), l), a2 = le * l, b2 = be * (1 - l) * (1 - t); y += ds * Math.cos(th) * Math.cos(a2); z += ds * Math.sin(th); HB[i] = b2 + a2; x += ds * (b2 - Math.cos(th) * Math.sin(a2)); } HX[i] = x; HY[i] = y; HZ[i] = z; }
+  for (let i = 0; i < n; i++) HY[i] += NF.y0; }
+/* the hand is already on its way over while the last of the webbing comes up: what is off the tray leans after it, what still lies there stays put */
+const handLean = (v, out) => rad(lerp(NH.lnh, NH.ln, out)) * smd(NF.vt * 0.62, NF.vt * 1.25, v);
+/* where the fold falls, so the tip ends NF.over past the bar, and how much the half on top settles, so it lies on the half below */
+function handInit() { const n = NT.n; NF.sf = (NT.L + NF.over) / 2; NF.dip = 0; NF.y0 = 0; handShape(0, 1); NF.dip = (HZ[n - 1] - NF.zf) / (50 * 2 / Math.PI); handShape(0, 1); NF.y0 = NF.top - HY[n - 1]; handShape(0, 1); }
+/* where the buckle is as the tip comes off the tray, and how fast it moves there, to go on from. Worked out the first time it is picked up, not as the page loads */
+function handPace() { const n = NT.n - 1, e = 0.01; if (NF.tab) return; NF.tab = [0, 1].map((out) => { const at = (v) => { handShape(v, out, handLean(v, out)); return [HX[n], HY[n], HZ[n]]; }, a = at(NF.vt - e), [x, y, z] = at(NF.vt); return { x, y, z, vx: (x - a[0]) / e, vy: (y - a[1]) / e, vz: (z - a[2]) / e }; }); }
+/* its shadow on the tray, under as much as lies there, and the one the half on top lays on the half below */
+function handShade(v) { const on = rl.op < 0.999 ? 0 : 1, a = clamp(NF.sd, 0, NF.sf), S = NF.slot, m = NF.shade; if (!S) return; const h = S.shade, H = h.geometry.parameters.height, k = (a + H - NF.sf) / H;
+  h.position.x = 2 - NF.lean * (1 - a / 2 / NF.sf); h.rotation.z = NF.lean / NF.sf;
+  if (v > 0) { h.scale.y = k; h.position.y = 4 + NF.top + NF.over - k * H / 2; h.material.opacity = 0.83 * sSmooth(a / 26) * lerp(1, 0.35, NF.open); h.visible = h.material.opacity > 0.01 && on > 0; } else h.scale.y = 1;
+  const c = clamp(NF.sd - NF.sf + 22, 22, NF.sf - NF.over + 17), o = (1 - NF.open) * on; m.visible = o > 0.01; m.material.opacity = 0.9 * o; m.scale.set(30, c, 1); m.position.set(0.5, NF.top + NF.over - NF.sf + c / 2 - 6, NF.z0 + NF.th / 2 + 0.2);   // it goes just past the buckle and fades there, so the round end lies clear of it
+  }
 function natoInit(st) { const W0 = st.loop(0), n = W0.length, s = [0]; for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(W0[i][0] - W0[i - 1][0], W0[i][1] - W0[i - 1][1]));
   Object.assign(NT, { n, s, L: s[n - 1] }); st.natoG = new THREE.Group(); st.natoG.add(st.natoMesh); gStrap.add(st.natoG);
   const mk = (m) => { const a = []; for (let i = 0; i < m; i++) a.push(new THREE.Vector3()); return a; }; NT.rP = mk(n); NT.rX = mk(n); NT.rG = new Array(n).fill(1); NT.disp = mk(n);
-  for (let i = 0; i < n; i++) natoDisp(NT.L - s[i], NT.disp[i]); const m = 2 * n + NBR + 8; NT.P = mk(m); NT.X = mk(m); NT.G = new Array(m).fill(1); NT.pu = new Array(m).fill(0); }
+  NF.th = st.th[0]; handInit(); for (let i = 0; i < n; i++) NT.disp[i].set(HX[i], HY[i], HZ[i]); NT.bend = HB.slice(); for (const k of ['a', 'b', 'c']) { NT[k + 'P'] = mk(n); NT[k + 'X'] = mk(n); } const m = n + NS + NL1 + NL2 + 14; NT.cs = new Float64Array(m); NT.P = mk(m); NT.X = mk(m); NT.G = new Array(m).fill(1); NT.pu = new Array(m).fill(0); }
 /* what the physics would hold each side at: the side at twelve held up out of the way while the webbing is fed in, or both falling as they hang */
 function natoTurn(sy, up) { const st = STRAPS.writing, fl = up ? -1 : 1, gu = fl * sy * gv.y, gz = fl * gv.z, mag = Math.min(1, Math.hypot(gu, gz)); let dg = Math.atan2(gz, gu) - TH0; dg = rWrap(dg); dg = clamp(dg, rad(-170), rad(up ? 130 : 36)); return lerp(st.rest, dg, (up ? 1 : st.droop) * mag); }
 const nC12 = chainBuf(STRAPS.writing.sn[0] + 1), nC6 = chainBuf(STRAPS.writing.sn[1] + 1);
-/* while it is fed in, the side at twelve is held up and turned toward the hook it is coming from, so the webbing runs in one easy curve from there to the lug */
-function natoAim(piv) { const tgt = nV[0].setFromMatrixPosition(piv.matrixWorld), lug = nV[1].set(0, LH[0], LH[1]);   /* on a desktop it is turned toward the gutter it comes up, not at the display under the text */ nM.copy(gStrap.matrixWorld).invert(); tgt.applyMatrix4(nM); const up = natoTurn(1, true), aim = clamp(rWrap(Math.atan2(tgt.z - lug.z, tgt.y - lug.y) - TH0), rad(-10), rad(150)); return up + rWrap(aim - up) * 0.74; }
+/* while it is fed in, the side at twelve is held out behind the lug, already most of the way down to where it will hang, the same way however the watch is turned */
+const natoAim = () => rad(NH.aim);
+/* just before all of it is in, the hand lowers it and little by little lets go: so many seconds later it has come down this far, by the watch's own physics, which takes it over from there without a stop */
+function natoFall(t, from) { const st = STRAPS.writing, F = NT.fall; F.turn = from; F.v = F.wob = F.wv = 0; if (t <= 0) return F; const to = natoTurn(1, false), m = Math.ceil(t * 180), h = t / m;
+  for (let k = 0; k < m; k++) { const g = sSmooth((k + 0.5) * h / NH.go); F.v += (st.k * g * (to - F.turn) - st.c * F.v) * h; F.turn += F.v * h; F.wv += (120 * (-F.v * 0.03 - F.wob) - 9 * F.wv) * h; F.wob = clamp(F.wob + F.wv * h, -0.45, 0.45); } return F; }
+/* a hand's pace: it gathers speed, moves steadily, and slows */
+const natoE = (u, a, b) => { const g = (t) => t * t * (1 - t / 3), k = 1 - (a + b) / 3; return (u < a ? a * g(u / a) : u > 1 - b ? k - b * g((1 - u) / b) : u - a / 3) / k; };
 /* where the NATO is, by the swap's clock: eased from where it was when the last click came, to its place or to the watch */
-function natoQ(T) { const span = Math.abs(NT.to - NT.q0); if (span < 1e-4) return NT.to; const u = clamp((T - NT.t0) / ((NT.to ? N_IN : N_OUT) * span), 0, 1); if (u >= 1) return NT.to; return lerp(NT.q0, NT.to, u * u * u * (u * (u * 6 - 15) + 10)); }
-/* build the whole path in the scene's frame and slide the webbing to q along it. Each point carries the way across and the scale, so the webbing grows from the display's size to the watch's as it flies */
-const NXc = new THREE.Vector3(), Xt0 = (a, b) => NXc.crossVectors(a, b);
-function natoLay(R, q, T, sy0) { const st = R.st, n = NT.n, L = NT.L, s = NT.s, P = NT.P, X = NT.X, G = NT.G, pu = NT.pu, piv = R.slot.piv; let m = 0;
-  piv.updateWorldMatrix(true, false); gStrap.updateWorldMatrix(true, false); const gd = rl.s, gw = nV[3].setFromMatrixColumn(gStrap.matrixWorld, 0).length(), xd = nV[4].set(1, 0, 0).transformDirection(piv.matrixWorld), xw = nV[5].set(1, 0, 0).transformDirection(gStrap.matrixWorld);
-  /* first it is lifted off its hook, whole, up off the prong and out toward the visitor; only then does its free end lead it away */
-  const off = sSmooth(q / 0.07), lv = nV[0].set(0, 5 * off, 26 * off).transformDirection(piv.matrixWorld).multiplyScalar(Math.hypot(5, 26) * off * gd);
-  for (let i = n - 1; i >= 0; i--) { P[m].copy(NT.disp[i]).applyMatrix4(piv.matrixWorld).add(lv); X[m].copy(xd); G[m] = gd; pu[m] = L - s[i]; m++; }
-  /* on the watch: the side at twelve rises out of the way as it goes back, and is held up while it comes in; the side at six hangs */
-  const lift = sy0, wUp = R.state === 'out' && NT.c12 ? sSmooth((T - NT.t0) / 0.45) : 1, up12 = strapCenter(natoAim(piv), 0, lift, st.dz, st.dy, st.sn[0]), dn6 = strapCenter(natoTurn(-1, false), 0, lift, st.dz, st.dy, st.sn[1]);
-  if (R.state === 'out' && NT.c12) { chainMix(NT.c12, up12, wUp, nC12); chainMix(NT.c6, dn6, wUp, nC6); } else { chainCopy(up12, nC12); chainCopy(dn6, nC6); }
-  st.cs = { 1: nC12, [-1]: nC6 }; const W = st.loop(lift), mw = m + NBR, d0y = W[n - 1][0] - W[n - 2][0], d0z = W[n - 1][1] - W[n - 2][1], dl = Math.hypot(d0y, d0z) || 1;
-  /* the run in above twelve, then the loop from the tip at twelve to the tip at six */
-  for (let k = 0; k < 6; k++) { const f = (6 - k) / 6 * NRUN; P[mw + k].set(0, W[n - 1][0] + d0y / dl * f, W[n - 1][1] + d0z / dl * f); }
-  for (let i = n - 1; i >= 0; i--) P[mw + 6 + (n - 1 - i)].set(0, W[i][0], W[i][1]);
-  for (let k = 0; k < n + 6; k++) { P[mw + k].applyMatrix4(gStrap.matrixWorld); X[mw + k].copy(xw); G[mw + k] = gw; }
-  /* through the air: one smooth S, a single cubic from where it leaves its hook (heading out toward the visitor) to the start of the run in over twelve (heading down into it). Its two
-     end directions are the only bends it makes; a little bow toward the visitor, gone again at both ends, keeps it clear of the case. No waypoints, no ripple, so it never turns back on itself */
-  const B0 = P[m - 1], B3 = P[mw], t0 = natoOut(nV[0]).transformDirection(piv.matrixWorld), t3 = nV[1].subVectors(P[mw + 1], P[mw]).normalize(), dist = B0.distanceTo(B3), k0 = 0.28 * dist, k3 = 0.4 * dist;   /* the turn down into twelve is spread over a long last bend */
-  const C1 = nV[2].copy(B0).addScaledVector(t0, k0), C2 = NT.c2v || (NT.c2v = new THREE.Vector3()); C2.copy(B3).addScaledVector(t3, -k3); let bl = 0, prev = NT.pv || (NT.pv = new THREE.Vector3()); prev.copy(B0);
-  for (let k = 1; k <= NBR; k++) { const u = k / (NBR + 1), a = (1 - u) * (1 - u) * (1 - u), b = 3 * (1 - u) * (1 - u) * u, c = 3 * (1 - u) * u * u, d = u * u * u, V = P[m + k - 1];
-    V.set(a * B0.x + b * C1.x + c * C2.x + d * B3.x, a * B0.y + b * C1.y + c * C2.y + d * B3.y, a * B0.z + b * C1.z + c * C2.z + d * B3.z + 0.08 * dist * Math.sin(Math.PI * u) ** 2);
-    G[m + k - 1] = lerp(gd, gw, sSmooth(u)); bl += V.distanceTo(prev) / G[m + k - 1]; prev.copy(V); }
-  bl += B3.distanceTo(prev) / gw; for (let k = 0; k < NBR; k++) pu[m + k] = 0;
-  /* the webbing's way across in the air is carried along the flight without turning about its own length: each row takes the one before it, turned only as much as the strap bends
-     there. Whatever turn is still owed where it meets the watch is then spread smoothly over the whole flight, so it never flips or kinks */
-  { const Tk = nW, Tp = nV[0], Tq = NT.Tq || (NT.Tq = new THREE.Vector3()), qb = NT.qb || (NT.qb = new THREE.Quaternion()), Xc = NT.Xc || (NT.Xc = new THREE.Vector3());
-    Tp.subVectors(B0, P[m - 2]); if (Tp.lengthSq() < 1e-10) Tp.copy(t0); Tp.normalize(); Xc.copy(xd).addScaledVector(Tp, -Tp.dot(xd)).normalize();
-    for (let k = 0; k <= NBR; k++) { if (k < NBR) Tk.subVectors(k < NBR - 1 ? P[m + k + 1] : B3, k ? P[m + k - 1] : B0).normalize(); else Tk.copy(t3);
-      if (Tp.dot(Tk) > -0.999) Xc.applyQuaternion(qb.setFromUnitVectors(Tp, Tk)); Xc.addScaledVector(Tk, -Tk.dot(Xc)).normalize(); Tp.copy(Tk); if (k < NBR) X[m + k].copy(Xc); }
-    Tq.copy(xw).addScaledVector(t3, -t3.dot(xw)).normalize(); const owe = Math.atan2(Xt0(Xc, Tq).dot(t3), Xc.dot(Tq));
-    for (let k = 0; k < NBR; k++) { const u = (k + 1) / (NBR + 1); Tk.subVectors(k < NBR - 1 ? P[m + k + 1] : B3, k ? P[m + k - 1] : B0).normalize(); X[m + k].applyAxisAngle(Tk, owe * sSmooth(u)).addScaledVector(Tk, -Tk.dot(X[m + k])).normalize(); }
-    NT.endDot = X[m + NBR - 1].dot(xw); }
-  /* the length of each stretch, in mm of webbing */
-  { let acc = L, pv = P[m - 1]; for (let k = 0; k < NBR; k++) { acc += P[m + k].distanceTo(pv) / G[m + k]; pu[m + k] = acc; pv = P[m + k]; } acc = L + bl; for (let k = 0; k < 6; k++) pu[mw + k] = acc + NRUN * k / 6; acc += NRUN; for (let i = n - 1; i >= 0; i--) pu[mw + 6 + (n - 1 - i)] = acc + L - s[i]; }
-  const tot = mw + 6 + n, Pt = pu[tot - 1], p0 = q * (Pt - L); let j = 1;
-  for (let i = n - 1; i >= 0; i--) { const u = p0 + L - s[i]; while (j < tot - 1 && pu[j] < u) j++; const f = pu[j] > pu[j - 1] ? clamp((u - pu[j - 1]) / (pu[j] - pu[j - 1]), 0, 1) : 0;
-    NT.rP[i].lerpVectors(P[j - 1], P[j], f); NT.rX[i].lerpVectors(X[j - 1], X[j], f).normalize(); NT.rG[i] = lerp(G[j - 1], G[j], f); }
-  ribbon3(NT.rP, NT.rX, NT.rG, st.w[0], st.th[0], st.geo); natoHard(st, true);
-  { let tw = 0; const R = NT.rows; for (let i = 1; i < n; i++) tw = Math.max(tw, Math.acos(clamp(R[i].x.dot(R[i - 1].x), -1, 1))); NT.tw = tw; } }   /* a test aid: the most the way across turns between one row and the next */
+function natoQ(T) { const span = Math.abs(NT.to - NT.q0); if (span < 1e-4) return NT.to; const u = clamp((T - NT.t0) / ((NT.to ? N_IN : N_OUT) * span), 0, 1); if (u >= 1) return NT.to; return lerp(NT.q0, NT.to, NT.to ? natoE(u, 0.42, 0.5) : natoE(u, 0.36, 0.56)); }
+/* the way over: held by the buckle, up off the tray until it hangs straight, and then pulled like a string: its lower end sets off, down and round toward the visitor, over to the watch, up over the lug, in at twelve,
+   under the case and out at six, and every bit of the rest goes the very way the end went, the buckle last. That way is one line that stays where it is; the webbing only runs along it.
+   What lies small in the tray is taken to be farther off: the line comes nearer all the way, so the webbing is as long and as wide at every moment as it is on the watch, and only looks as big as it is near */
+const NXc = new THREE.Vector3(), nTA = new THREE.Vector3(), nTB = new THREE.Vector3(), nNv = new THREE.Vector3(), nH = new THREE.Vector3(), nHB = new THREE.Vector3(), nqA = new THREE.Quaternion(), nqB = new THREE.Quaternion(), nqD = new THREE.Quaternion(), nqP = new THREE.Quaternion();
+const frameQ = (T, X, q) => { nNv.crossVectors(X, T).normalize(); NXc.crossVectors(T, nNv).normalize(); return q.setFromRotationMatrix(nM.makeBasis(NXc, T, nNv)); };
+const NV = () => new THREE.Vector3(), nC = (m) => Array.from({ length: m }, NV), NQ = { E: NV(), t: NV(), S: NV(), V: NV(), D: NV(), N: NV(), C: NV(), Q: NV(), a: NV(), b: NV(), c: NV(), T: NV(), X: NV(), Ba: NV(), Bh: NV(), w: NV(), v0: NV(), top: NV(), m: 1, K: 1, q: new THREE.Quaternion() };
+const bez = (A, B, C, D, u, V) => { const a = (1 - u) * (1 - u) * (1 - u), b = 3 * (1 - u) * (1 - u) * u, c = 3 * (1 - u) * u * u, d = u * u * u; return V.set(a * A.x + b * B.x + c * C.x + d * D.x, a * A.y + b * B.y + c * C.y + d * D.y, a * A.z + b * B.z + c * C.z + d * D.z); };
+/* a place on the page, as (x, y in the plane of the watch, how many times as far away as that): so the way over can be said as it is seen */
+const toEye = (p, V) => { const c = camera.position, k = (c.z - p.z) / c.z; return V.set((p.x - c.x) / k, (p.y - c.y) / k, k); }, fromEye = (e, V) => { const c = camera.position; return V.set(c.x + e.x * e.z, c.y + e.y * e.z, c.z * (1 - e.z)); };
+const near = (P, m) => P.sub(camera.position).multiplyScalar(m).add(camera.position);   /* the same to the eye, only m times as far off (and to be drawn m times as big) */
+/* the line, from the hand down to the lug and through the watch, and how far along it the leading end is, r of the way (u is counted from the lug, less than nought before it) */
+function natoPath(R, W, gd, gw, xw, out, r) { const n = NT.n, L = NT.L, s = NT.s, P = NT.P, X = NT.X, pu = NT.pu, piv = R.slot.piv, il = NT.il = n - 1 - STRAPS.writing.sn[0], ma = 3 + NS + NL1 + NL2, { E, t, S, V, D, N, C, Q, T } = NQ, cz = camera.position.z;
+  /* on the watch: out from under the bar it turns up in a small arc */
+  let y = W[il][0], z = W[il][1]; for (let k = 1; k <= NARC; k++) { const th = lerp(TH0, rad(NH.th), sSmooth((k - 0.5) / NARC)); y += SSTEP * Math.cos(th); z += SSTEP * Math.sin(th); P[ma + NARC - k].set(0, y, z); }
+  for (let i = il; i >= 0; i--) P[ma + NARC + il - i].set(0, W[i][0], W[i][1]); const tot = NT.tot = ma + NARC + il + 1; for (let k = ma; k < tot; k++) { P[k].applyMatrix4(gStrap.matrixWorld); X[k].copy(xw); }
+  E.copy(P[ma]); t.set(0, -Math.cos(rad(NH.th)), -Math.sin(rad(NH.th))).transformDirection(gStrap.matrixWorld); const all = NT.all = (NARC * SSTEP + s[il]) * gw;
+  /* where the hand is as the tip comes off the tray, how fast it goes there, and how far off that is */
+  const A = NF.tab, S0 = NQ.a.set(lerp(A[0].x, A[1].x, out), lerp(A[0].y, A[1].y, out), lerp(A[0].z, A[1].z, out)).applyMatrix4(piv.matrixWorld), k0 = (cz - S0.z) / cz, K = NQ.K = Math.pow(gw / gd * k0, NH.K), m = NQ.m = K / k0, g1 = NT.g1 = gd * m;
+  NQ.v0.set(lerp(A[0].vx, A[1].vx, out), lerp(A[0].vy, A[1].vy, out), lerp(A[0].vz, A[1].vz, out)).multiplyScalar(g1 * NF.vt / NH.r1).applyQuaternion(piv.getWorldQuaternion(NQ.q)); near(S0, m); NQ.Ba.copy(S0);
+  const top = Math.tan(rad(camera.fov / 2)) * cz; NQ.top.copy(S0); toEye(NQ.top, T); T.y = Math.min(top - NH.top * g1 / K, T.y + NH.up1 * gd / k0); fromEye(T, NQ.top); NQ.top.x += NH.tx * g1;
+  /* down as long as it hangs, round toward the watch in a wide bend, over to it in an easy wave, and from above and behind in at twelve */
+  S.copy(NQ.top); S.y -= NH.sa * L * g1; D.subVectors(E, S); D.applyAxisAngle(nTA.set(0, 1, 0), rad(NH.hd)); const drop = D.y; D.y = 0; const dh = D.length(); D.divideScalar(dh); N.set(-D.z, 0, D.x); if (N.x < 0) N.negate();
+  const Rv = Math.min(NH.rv * g1, dh * 0.3), Rh = ((1 - NH.sa) * L + NH.dp) * g1; V.copy(S).addScaledVector(D, Rv); V.y -= Rh;
+  C.copy(E).addScaledVector(t, -NH.hc * gw); toEye(C, T); if (T.y > top * NH.ct) { const f = (top * NH.ct - NQ.b.copy(toEye(E, NQ.b)).y) / (T.y - NQ.b.y); C.lerpVectors(E, C, clamp(f, 0.2, 1)); }
+  const c0 = 2 + NS, kq = 0.5523; P[0].copy(NQ.top); P[0].y += 3 * L * g1; for (let k = 1; k < c0; k++) { P[k].copy(NQ.top); P[k].y -= NH.sa * L * g1 * (k - 1) / (NS + 1); }
+  P[c0].copy(S); Q.copy(V).addScaledVector(D, -Rv * kq); NQ.c.copy(S); NQ.c.y -= Rh * kq; for (let k = 1; k <= NL1; k++) bez(S, NQ.c, Q, V, k / NL1, P[c0 + k]);
+  const len = NQ.b.subVectors(C, V).length(); NQ.w.set(0, 1, 0).applyAxisAngle(D, rad(NH.ro)); NQ.b.copy(V).addScaledVector(D, len * NH.h1);
+  for (let k = 1; k <= NL2; k++) { const f = k / NL2, u = 1 - Math.pow(1 - f, NH.pw) ; bez(V, NQ.b, C, E, u, P[c0 + NL1 + k]); const W2 = smd(0, 0.25, u) * (1 - smd(NH.w0, NH.w1, u)); P[c0 + NL1 + k].addScaledVector(NQ.w, NH.wa * gw * W2 * Math.sin(2 * Math.PI * NH.wn * u)); }   /* the wave goes the way the webbing bends */
+  pu[ma] = 0; for (let k = ma - 1; k >= 0; k--) pu[k] = pu[k + 1] - P[k].distanceTo(P[k + 1]); for (let k = ma + 1; k < tot; k++) pu[k] = pu[k - 1] + P[k].distanceTo(P[k - 1]); NT.ul = pu[ma + NARC]; NT.ma = ma;
+  /* it lies across that line, so it only ever bends over its flat side: carried along from the hand without a twist, and over the last of the way it turns to lie as the bar does, the same way round from one frame to the next however the watch is turned */
+  for (let k = 0; k <= ma; k++) { T.subVectors(P[k + 1], P[Math.max(0, k - 1)]).normalize(); NQ.X.copy(k ? NQ.X : N); NQ.X.addScaledVector(T, -T.dot(NQ.X)).normalize(); if (k < ma) X[k].copy(NQ.X); }
+  const ta = Math.atan2(nTA.crossVectors(NQ.X, xw).dot(T), NQ.X.dot(xw)), tn = NT.tn = NT.tn === null ? ta : NT.tn + rWrap(ta - NT.tn);
+  for (let k = 0; k < ma; k++) { T.subVectors(P[k + 1], P[Math.max(0, k - 1)]).normalize(); X[k].applyAxisAngle(T, tn * smd(-NH.x0 * gw, -NH.x1 * gw, pu[k]) + rad(NH.ro) * smd(pu[c0], pu[c0 + NL1], pu[k]) * smd(-NH.x1 * gw, -NH.x0 * gw, pu[k])); }   /* tilted a little, so a sliver of its face shows */
+  /* how far the leading end has got: from where it hangs to where it has to be on the watch, by how far that looks */
+  const cs = NT.cs, u0 = NT.uS = pu[1] + L * g1; let k1 = 0; cs[c0] = 0; for (let k = c0 + 1; k < tot; k++) { k1 = (cz - (P[k].z + P[k - 1].z) / 2) / cz; cs[k] = cs[k - 1] + (pu[k] - pu[k - 1]) / Math.pow(Math.max(1, k1), NH.kp); if (k > ma && pu[k] >= all - 1e-4) { break; } }
+  let ke = tot - 1, j0 = c0 + 1; while (pu[j0] < u0) j0++; const s0 = lerp(cs[j0 - 1], cs[j0], (u0 - pu[j0 - 1]) / (pu[j0] - pu[j0 - 1])); const x = clamp((r - NH.rc) / (1 - NH.rc), 0, 1), h = NH.on, f = (x < h ? x * x / (2 * h) : x - h / 2) / (1 - h / 2); let end = 0; for (let k = ma; k < tot; k++) if (pu[k] <= all + 1e-3) { ke = k; } end = cs[ke]; const w = lerp(s0, end, f); let j = c0 + 1; while (j < ke && cs[j] < w) j++;
+  NT.U = pu[j - 1] + (pu[j] - pu[j - 1]) * clamp((w - cs[j - 1]) / Math.max(1e-6, cs[j] - cs[j - 1]), 0, 1);
+  /* what coming nearer does not make up for, it grows on the way, never so fast that its end would fall back */
+  NT.g = lerp(g1, gw, NH.gp(clamp((NT.U - u0) / (NH.gb * all - u0), 0, 1)));
+  /* the hand while it still goes up: it comes to rest at the top, all of the webbing straight below it */
+  const q = clamp((r - NH.r1) / (NH.rt - NH.r1), 0, 1), e = 1 - q, a = q * q * (6 - 8 * q + 3 * q * q); NQ.Bh.copy(NQ.Ba).multiplyScalar(1 - a).addScaledVector(NQ.top, a).addScaledVector(NQ.v0, (NH.rt - NH.r1) * q * e * e * e); const b = smd(NH.r1 + 0.02, NH.rt, r) - a; NQ.Bh.x += b * (NQ.top.x - S0.x); NQ.Bh.z += b * (NQ.top.z - S0.z); }
+/* the place u along that line */
+function natoAt(u, j, Vp, Xv) { const P = NT.P, X = NT.X, pu = NT.pu, d = pu[j] - pu[j - 1], f = Math.min(1, d > 1e-6 ? (u - pu[j - 1]) / d : 1);
+  /* between two points of it, on a curve through their neighbours, so it is as smooth as it looks */
+  if (j >= 2 && j < NT.tot - 1 && f > 0) { const a = P[j - 2], b = P[j - 1], c = P[j], e = P[j + 1], d0 = Math.max(1e-6, pu[j - 1] - pu[j - 2]), d2 = Math.max(1e-6, pu[j + 1] - pu[j]), f2 = f * f, f3 = f2 * f, h0 = 2 * f3 - 3 * f2 + 1, h1 = f3 - 2 * f2 + f, h2 = 3 * f2 - 2 * f3, h3 = f3 - f2;
+    for (const k of ['x', 'y', 'z']) { const m1 = (c[k] - a[k]) / (d + d0) * d, m2 = (e[k] - b[k]) / (d + d2) * d; Vp[k] = h0 * b[k] + h1 * m1 + h2 * c[k] + h3 * m2; } } else Vp.lerpVectors(P[j - 1], P[j], f);
+  Xv.lerpVectors(X[j - 1], X[j], Math.max(0, f)).normalize(); }
+/* from one lie of the webbing to another, row by row from the row that is held on: each piece only turned as far as it has got, never stretched. w says how far, by row */
+function natoTurnInto(A, XA, B, XB, i0, i1, w, g) { const P = NT.rP, s = NT.s, st = i1 > i0 ? 1 : -1; nqP.set(0, 0, 0, 0);
+  for (let i = i0; i !== i1; i += st) { const j = i + st, q = w(i); nTA.subVectors(A[j], A[i]).normalize(); nTB.subVectors(B[j], B[i]).normalize();
+    frameQ(nTA, XA[i], nqA); nqD.copy(nqA).invert().premultiply(frameQ(nTB, XB[i], nqB)); if (nqP.lengthSq() ? nqD.dot(nqP) < 0 : nqD.w < 0) nqD.set(-nqD.x, -nqD.y, -nqD.z, -nqD.w); nqP.copy(nqD);
+    const ha = Math.atan2(Math.hypot(nqD.x, nqD.y, nqD.z), nqD.w), sh = Math.sin(ha); if (sh > 1e-5) { const c = Math.sin(ha * q) / sh; nqD.set(nqD.x * c, nqD.y * c, nqD.z * c, Math.cos(ha * q)); } else nqD.identity();
+    nTA.applyQuaternion(nqD); NT.rX[i].copy(XA[i]).applyQuaternion(nqD); P[j].copy(P[i]).addScaledVector(nTA, Math.abs(s[j] - s[i]) * g); }
+  NT.rX[i1].copy(NT.rX[i1 - st]); }
+/* where every row is, r of the way. Up to NH.r1 it is lifted off the tray by the buckle (handShape), then drawn up until it hangs straight down from the hand, all of it clear of the tray. As the hand gets there the lower end
+   is already off along the line, and from then on the webbing runs along it, all of it at once. As the last of it goes in, the side at twelve comes down to lie as the watch has it */
+function natoRowsAt(R, r, out, W, gd, gw, xd, xw) { const n = NT.n, L = NT.L, s = NT.s, pu = NT.pu, piv = R.slot.piv, v = r / NH.r1 * NF.vt, up = r < NH.r1 + NH.lc + NH.dc;
+  if (up) { handShape(v, out, handLean(v, out)); for (let i = 0; i < n; i++) { NT.aP[i].set(HX[i], HY[i], HZ[i]).applyMatrix4(piv.matrixWorld); NT.aX[i].set(Math.cos(HB[i]), Math.sin(HB[i]), 0).transformDirection(piv.matrixWorld); } }
+  if (r <= NH.r1) { NT.U = -1e9; for (let i = 0; i < n; i++) { NT.rP[i].copy(NT.aP[i]); NT.rX[i].copy(NT.aX[i]); NT.rG[i] = gd; } return; }
+  natoPath(R, W, gd, gw, xw, out, r); const g = NT.g, U = NT.U, tot = NT.tot; let j = 1, c = -1;
+  for (let i = n - 1; i >= 0; i--) { const u = U - s[i] * g; if (u < NT.ul) c = i; while (j < tot - 1 && pu[j] < u) j++; natoAt(u, j, NT.bP[i], NT.bX[i]); }
+  if (r < NH.r2) { /* straight below the hand, turning toward the watch as it hangs; and from there into the line, lower end first */
+    const { Bh, N, X } = NQ, wB = smd(NH.rc, NH.r2, r); for (let i = 0; i < n; i++) { NT.cP[i].copy(Bh); NT.cP[i].y -= (L - s[i]) * g; NT.cX[i].copy(xd).lerp(N, smd(NH.r1 + NH.yw * s[i] / L, NH.r1 + NH.yw * s[i] / L + 0.08, r)); NT.cX[i].y = 0; NT.cX[i].normalize(); }
+    if (up) { for (let i = 0; i < n; i++) near(NT.aP[i], NQ.m); NT.rP[n - 1].copy(Bh); natoTurnInto(NT.aP, NT.aX, NT.cP, NT.cX, n - 1, 0, (i) => smd(NH.r1 + NH.lc * (1 - s[i] / L), NH.r1 + NH.lc * (1 - s[i] / L) + NH.dc, r), g); for (let i = 0; i < n; i++) { NT.cP[i].copy(NT.rP[i]); NT.cX[i].copy(NT.rX[i]); } }
+    NT.rP[n - 1].copy(Bh).lerp(NT.bP[n - 1], wB); natoTurnInto(NT.cP, NT.cX, NT.bP, NT.bX, n - 1, 0, (i) => { const a = NH.rc + NH.ws * s[i] / L; return smd(a, a + NH.r2 - NH.rc - NH.ws, r); }, g); }
+  else for (let i = 0; i < n; i++) { NT.rP[i].copy(NT.bP[i]); NT.rX[i].copy(NT.bX[i]); }
+  const w = smd(NH.rw, 1, r); if (w > 0 && c >= 0 && c < n - 1) { const dy = W[n - 1][0] - W[n - 2][0], dz = W[n - 1][1] - W[n - 2][1], dl = Math.hypot(dy, dz) || 1, back = (NT.all - U) / g; let k = NT.il;
+    for (let i = c; i < n; i++) { const h = s[i] + back; while (k < n - 2 && s[k + 1] < h) k++; const f = (h - s[k]) / (s[k + 1] - s[k]), e = Math.max(0, h - L); if (e > 0) NT.cP[i].set(0, W[n - 1][0] + dy / dl * e, W[n - 1][1] + dz / dl * e); else NT.cP[i].set(0, lerp(W[k][0], W[k + 1][0], f), lerp(W[k][1], W[k + 1][1], f)); NT.cP[i].applyMatrix4(gStrap.matrixWorld); NT.cX[i].copy(xw); }
+    NT.rP[c].lerpVectors(NT.bP[c], NT.cP[c], w); natoTurnInto(NT.bP, NT.bX, NT.cP, NT.cX, c, n - 1, () => w, g); }
+  /* far off it is drawn nearer and smaller, all of it alike, which looks the same: the camera does not see that far */
+  let far = 0; const cz = camera.position.z; for (let i = 0; i < n; i += 6) far = Math.max(far, (cz - NT.rP[i].z) / cz); const q = Math.min(1, NH.far / far); if (q < 1) for (let i = 0; i < n; i++) near(NT.rP[i], q); for (let i = 0; i < n; i++) NT.rG[i] = g * q; }
+/* so that it never stops and never lurches, the whole way is walked once beforehand, to see how far the webbing travels before the eye in each part of it (the mean of all of it, and the hand and the leading end a little more), how fast the leading end twists and how sharply both ends change their course,
+   and is then gone along at a hand's even pace. Done the first time it is picked up in this window, once for each direction, not as the page loads */
+function natoPace(R, W, gd, gw, xd, xw) { const M = 80, n = NT.n, D = [0], a = [], d = []; for (let j = 0; j <= M; j++) { natoRowsAt(R, j / M, NT.to, W, gd, gw, xd, xw); let m = 0, h = 0, l = 0, t = 0, c = 0; const fly = NT.U < 0; for (let i = n - 1; i >= 0; i -= 6, c += 2) { const p = nH.copy(NT.rP[i]).project(camera), x = p.x * camera.aspect, u = x - a[c], v = p.y - a[c + 1];
+      if (j) { const e = Math.hypot(u, v); m += e; if (!c) h = e; else if (i < 6 && fly) l = e; if (j > 1 && (!c || i < 6 && fly)) t += Math.hypot(u - d[c], v - d[c + 1]); d[c] = u; d[c + 1] = v; } a[c] = x; a[c + 1] = p.y; }
+    if (j) D.push(Math.hypot(m / Math.ceil(n / 6), NH.mix * h, NH.lead * l) + NH.turn * t); }
+  const a0 = Math.ceil(NH.re * M), a1 = M - 6; for (let k = 0; k < NH.even; k++) { let b = D[a0]; for (let j = a0 + 1; j < a1; j++) { const v = D[j]; D[j] = (b + 2 * v + D[j + 1]) / 4; b = v; } } for (let j = 1; j <= M; j++) D[j] += D[j - 1]; return D; }
+const natoR = (q) => { const D = NT.pace, M = D.length - 1, d = q * D[M]; if (q <= 0 || q >= 1) return clamp(q, 0, 1); let j = 0; while (D[j + 1] < d) j++; const f = (d - D[j]) / (D[j + 1] - D[j]), sl = (k) => k <= 0 || k >= M ? 1 / Math.max(1e-6, D[Math.min(M, k + 1)] - D[Math.max(0, k - 1)]) * (k <= 0 || k >= M ? 1 : 2) : 2 / (D[k + 1] - D[k - 1]), h = D[j + 1] - D[j], m0 = sl(j) * h, m1 = sl(j + 1) * h;
+  return clamp((j + f * f * (3 - 2 * f) + m0 * f * (1 - f) * (1 - f) - m1 * f * f * (1 - f)) / M, 0, 1); };
+function natoLay(R, q, T, sy0) { const st = R.st, n = NT.n, piv = R.slot.piv;
+  piv.updateWorldMatrix(true, false); gStrap.updateWorldMatrix(true, false); camera.updateMatrixWorld();
+  const gd = rl.s, gw = nV[3].setFromMatrixColumn(gStrap.matrixWorld, 0).length(), xd = nV[4].set(1, 0, 0).transformDirection(piv.matrixWorld), xw = nV[5].set(1, 0, 0).transformDirection(gStrap.matrixWorld), out = NT.out = lerp(NT.out0, NT.to, sSmooth((T - NT.t0) / 0.3));
+  /* on the watch: the side at twelve rises out of the way as it goes back, and is held up while it comes in, until the hand lets it go; the side at six hangs */
+  const lift = sy0, dn6 = strapCenter(natoTurn(-1, false), 0, lift, st.dz, st.dy, st.sn[1]), aim = natoAim();
+  const key = W0key(gd), pc = NT.paces[NT.to]; if (pc.key !== key) { pc.key = key; chainCopy(strapCenter(aim, 0, lift, st.dz, st.dy, st.sn[0]), nC12); chainCopy(dn6, nC6); st.cs = { 1: nC12, [-1]: nC6 }; const W = st.loop(lift), tn = NT.tn; NT.tn = null; pc.D = natoPace(R, W, gd, gw, xd, xw); NT.tn = tn; }
+  if (NT.pace !== pc.D) { NT.pace = pc.D; if (NT.q0 > 1e-3 && NT.q0 < 0.999) { let lo = 0, hi = 1; for (let k = 0; k < 20; k++) { const m = (lo + hi) / 2; if (natoR(m) < NT.r) lo = m; else hi = m; } q = NT.q = NT.q0 = lo; NT.t0 = T; } }   /* turned round halfway: on from the very place it is in */
+  const dur = (NT.to ? N_IN : N_OUT) * Math.abs(NT.to - NT.q0), wUp = NT.c12 && dur > 0 ? sSmooth((T - NT.t0) / Math.min(NH.raise, dur)) : 1;
+  const F = natoFall(NT.to ? (q === 1 ? NT.pT : T) - Math.max(NT.t0, NT.t0 + dur - NH.go) : 0, aim), up12 = strapCenter(F.turn, F.wob, lift, st.dz, st.dy, st.sn[0]);
+  if (NT.c12) { chainMix(NT.c12, up12, wUp, nC12); chainMix(NT.c6, dn6, wUp, nC6); } else { chainCopy(up12, nC12); chainCopy(dn6, nC6); }
+  st.cs = { 1: nC12, [-1]: nC6 }; const W = st.loop(lift), r = NT.r = natoR(q); natoRowsAt(R, r, out, W, gd, gw, xd, xw); if (r >= NH.r1 + NH.lc + NH.dc) { NF.sd = -99; NF.open = 1; } handShade(Math.max(r, 1e-6));
+  NT.pT = T; ribbon3(NT.rP, NT.rX, NT.rG, st.w[0], st.th[0], st.geo); natoHard(st, true); }   /* the last frame is the watch's own to draw, so it is handed the frame before */
+const W0key = (gd) => innerWidth + 'x' + innerHeight + ':' + gd.toFixed(3);
 /* the NATO in its place: its ribbon is laid once in the slot's own frame and swings with it */
 function natoHome(R) { const st = R.st, n = NT.n; R.slot.piv.add(st.natoG); st.natoG.position.set(0, 0, 0); st.natoG.quaternion.identity(); st.natoG.scale.set(1, 1, 1);
-  for (let i = 0; i < n; i++) { NT.rP[i].copy(NT.disp[i]); NT.rX[i].set(1, 0, 0); NT.rG[i] = 1; } ribbon3(NT.rP, NT.rX, NT.rG, st.w[0], st.th[0], st.geo); natoHard(st, true); NT.q = 0; NT.bars = false; natoBarsSet(0); }
+  for (let i = 0; i < n; i++) { NT.rP[i].copy(NT.disp[i]); NT.rX[i].set(Math.cos(NT.bend[i]), Math.sin(NT.bend[i]), 0); NT.rG[i] = 1; } ribbon3(NT.rP, NT.rX, NT.rG, st.w[0], st.th[0], st.geo); natoHard(st, true); NF.open = 0; NF.sd = NT.L; handShade(0); NT.q = 0; NT.bars = false; natoBarsSet(0); }
 /* its spring bars are fitted to the watch by the tool before it is threaded, and taken out after it has gone */
 function natoBarsSet(lift) { const st = STRAPS.writing; st.objs.forEach((o) => { o.obj.visible = NT.bars; if (o.obj.parent !== gStrap) gStrap.add(o.obj); o.obj.position.set(0, 0, 0); o.obj.quaternion.identity(); o.obj.scale.set(1, 1, 1);
   const sy = o.sy, b = o.obj.children[0], t = o.obj.children[1]; b.position.set(0, sy * (LH[0] + HEAD[0] * lift), LH[1] + HEAD[1] * lift); t.position.copy(b.position); t.visible = lift < 0.05; }); }
 function natoGo(dir, T) { const R = RS.writing; if (!R) return;
   if (R.state === 'worn') { NT.c12 = SIDES[0].c.map((p) => p.slice()); NT.c6 = SIDES[1].c.map((p) => p.slice()); NT.q = 1; }
   if (R.state === 'hang' || R.state === 'worn') { scene.attach(R.st.natoG); R.st.natoG.position.set(0, 0, 0); R.st.natoG.quaternion.identity(); R.st.natoG.scale.set(1, 1, 1); }
-  if (dir === 'in') NT.c12 = null; NT.q0 = NT.q; NT.t0 = T; NT.to = dir === 'in' ? 1 : 0; R.state = dir === 'in' ? 'in' : 'out'; railSwapMats(R, true); railVis(R); }
+  else { NT.c12 = nC12.map((p) => p.slice()); NT.c6 = nC6.map((p) => p.slice()); }
+  if (R.state === 'hang') NT.c12 = null; if (!/^(in|out)$/.test(R.state)) NT.tn = null; NT.pT = T; handPace(); NT.q0 = NT.q; NT.t0 = T; NT.to = dir === 'in' ? 1 : 0; NT.out0 = NT.q < 1e-3 || NT.q > 0.999 ? NT.to : NT.out; R.state = dir === 'in' ? 'in' : 'out'; railSwapMats(R, true); railVis(R); }
 /* every frame of a NATO on its way: lay it along the path; at the end, hand it to the watch or leave it in its place */
 function natoTick(T, sy0) { const R = RS.writing; if (!R || (R.state !== 'in' && R.state !== 'out')) return;
   const q = NT.q = natoQ(T); natoLay(R, q, T, sy0); natoBarsSet(sy0);
@@ -2342,14 +2463,14 @@ function natoTick(T, sy0) { const R = RS.writing; if (!R || (R.state !== 'in' &&
   if (R.state === 'in') { if (rs.inK === 'writing' && rs.arr < 0) { natoArrive(); rs.arr = T; rs.nIn = true; natoCheck(sy0); } return; }
   railHang('writing'); ping({ f: 2400, q: 3, dur: 0.03, vol: 0.03, sharp: 3 }); }
 /* a test aid: how far, in mm, the webbing the watch takes over lies from where the path left it (the watch's own shape at the hand over, before the physics moves it) */
-function natoCheck(lift) { const st = STRAPS.writing, v = nV[0]; st.cs = { 1: strapCenter(SIDES[0].turn, 0, lift, st.dz, st.dy, st.sn[0]), [-1]: strapCenter(SIDES[1].turn, 0, lift, st.dz, st.dy, st.sn[1]) }; const W = st.loop(lift); gStrap.updateWorldMatrix(true, false); let g = 0; W.forEach((p, i) => { v.set(0, p[0], p[1]).applyMatrix4(gStrap.matrixWorld); g = Math.max(g, v.distanceTo(NT.rP[i])); }); NT.gap = g / nV[1].setFromMatrixColumn(gStrap.matrixWorld, 0).length(); }
-/* threaded: the watch takes it over exactly as it is, the side at twelve still held up, and the physics lets it fall */
-function natoArrive() { const R = RS.writing, a = natoAim(R.slot.piv); railPutOn('writing'); strapNow = 'writing'; SIDES.forEach((S, i) => { S.turn = i ? natoTurn(S.sy, false) : a; S.v = 0; S.wob = 0; S.wv = 0; }); if (RS.upcycle) railVis(RS.upcycle); }
+function natoCheck(lift) { const st = STRAPS.writing, v = nV[0]; st.cs = { 1: strapCenter(SIDES[0].turn, SIDES[0].wob, lift, st.dz, st.dy, st.sn[0]), [-1]: strapCenter(SIDES[1].turn, 0, lift, st.dz, st.dy, st.sn[1]) }; const W = st.loop(lift); gStrap.updateWorldMatrix(true, false); let g = 0; W.forEach((p, i) => { v.set(0, p[0], p[1]).applyMatrix4(gStrap.matrixWorld); g = Math.max(g, v.distanceTo(NT.rP[i])); }); NT.gap = g / nV[1].setFromMatrixColumn(gStrap.matrixWorld, 0).length(); }
+/* threaded: the watch takes it over exactly as it is, the side at twelve already falling */
+function natoArrive() { const R = RS.writing, F = NT.fall; railPutOn('writing'); strapNow = 'writing'; SIDES.forEach((S, i) => { S.turn = i ? natoTurn(S.sy, false) : F.turn; S.v = i ? 0 : F.v; S.wob = i ? 0 : F.wob; S.wv = i ? 0 : F.wv; }); if (RS.upcycle) railVis(RS.upcycle); }
 /* set every strap up: its slot, its halves, a buckle and keepers of its own for when it is off the watch */
 function railInit() { const home = railG, shadowMap = strapShadowMap();
   RJ.order.forEach((job, j) => { const h = new THREE.Group(), piv = new THREE.Group(); home.add(h); h.add(piv); const st0 = STRAPS[job], kind = st0.links ? 'brace' : st0.under ? 'nato' : 'len';
     const S = { job, j, h, lift:0, piv, kind };
-    const length = kind === 'brace' ? 94 : kind === 'nato' ? 160 : 116;
+    const length = kind === 'brace' ? 94 : kind === 'nato' ? 86 : 116;
     const shade = new THREE.Mesh(new THREE.PlaneGeometry(34, length + 14),
       new THREE.MeshBasicMaterial({ map: shadowMap, transparent: true, depthWrite: false, opacity: 0 }));
     shade.position.set(2.4, -length / 2 - 3, RB.z + RB.t + .69);
@@ -2358,7 +2479,7 @@ function railInit() { const home = railG, shadowMap = strapShadowMap();
     rl.slots.push(S); });
   Object.keys(STRAPS).forEach((k) => { const st = STRAPS[k], slot = rl.slots[RJ.order.indexOf(k === 'upcycle' ? 'consulting' : k)], yaw = rad([-3, 2.5, -1.5, 3, -2][slot.j % 5]);
     const R = RS[k] = { k, st, slot, state: 'hang', halves: [], aux: null, buck: null, keeps: [], mlR: null };
-    if (st.under) natoInit(st);
+    if (st.under) { natoInit(st); const m = NF.shade = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: slot.shade.material.map, transparent: true, depthWrite: false })); slot.piv.add(m); NF.slot = slot; handShade(0); }
     else if (st.links) { const pose = brHangPose(), hang = brPts(pose, chainBuf(BRC.S + 1)), a = new THREE.Vector3(0, hang[BRC.m][0], hang[BRC.m][1]), Q = rBasis(1, 1, 0);
       R.halves.push({ o: st.objs[0], sy: 1, i: 0, tr: null, kind: 'brace', pose, hang, a, Q, A: new THREE.Vector3(0, BRY, 0), P0: brCopy(pose), PtW: brCopy(pose), Pt: pose, Pb: brCopy(pose), tgtB: chainBuf(BRC.S + 1), buf: chainBuf(BRC.S + 1), c0: chainBuf(BRC.S + 1) }); }
     else st.objs.forEach((o, i) => { const sy = i ? -1 : 1, H = { o, sy, i, tr: null };
@@ -2382,7 +2503,7 @@ function railHang(k) { const R = RS[k], P = R.slot.piv; if (R.st.len) { R.kf = [
 /* put a strap straight on the watch: back into the watch's own frame, where the strap physics takes it from here */
 function railPutOn(k) { const R = RS[k];
   R.halves.forEach((H) => { H.tr = null; gStrap.add(H.o.obj); H.o.obj.position.set(0, 0, 0); H.o.obj.quaternion.identity(); H.o.obj.scale.set(1, 1, 1); H.o.obj.visible = true; if (H.kind === 'brace') { H.o.onW = true; H.o.fl = BCL.fl; } });
-  if (R.st.under) { const g = R.st.natoG; gStrap.add(g); g.position.set(0, 0, 0); g.quaternion.identity(); g.scale.set(1, 1, 1); g.visible = true; NT.q = 1; NT.bars = true; natoBarsSet(0); }
+  if (R.st.under) { const g = R.st.natoG; gStrap.add(g); g.position.set(0, 0, 0); g.quaternion.identity(); g.scale.set(1, 1, 1); g.visible = true; NT.q = 1; NT.bars = true; natoBarsSet(0); NF.shade.visible = false; }
   if (R.buck) { R.buck.visible = false; R.keeps.forEach((m) => { m.visible = false; }); const bg = R.st.objs[0].obj; bg.add(gBuckle); cKeep.forEach((K) => bg.add(K.m)); ubk.rel = 0; ubk.relV = 0; }
   if (R.swap) { railSwapMats(R, false); railFade(R.own, LAY.strap.o); } R.state = 'worn'; }
 /* the webbing for the upcycled dial shares the consulting place: it shows once it has replaced the suede, and the suede never again */
@@ -2417,19 +2538,19 @@ function railDrop(k) { const R = RS[k], o = R.st.objs[0].obj; strapFall(R.halves
 /* the swap's own clock. A strap the tool unpins leaves at 0.7 and the next is fetched at 1.1, fitted by the tool when it gets there. The NATO is never unpinned:
    it is drawn out from under its bars at once, and the tool takes the bars when it has gone; coming in, the tool fits its bars first and it is threaded after */
 function railStep(was, T, sy0) { const sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); }, nNow = !!STRAPS[strapNow].under;
-  if (!rs.dep && nNow && strapNext && strapNext !== strapNow && T >= 0.02) { natoGo('out', T); rs.dep = 1; rs.nOut = true; rs.latch = N_LATCH; }
+  if (!rs.dep && nNow && strapNext && strapNext !== strapNow && T >= 0.02) { natoGo('out', T); rs.dep = 1; rs.nOut = true; }
   if (!rs.dep && STRAPS[strapNow].links && strapNext && strapNext !== strapNow && BCL.cl > 0.001) { BCL.clTo = 0; if (!swapHold) swapT = Math.min(swapT, 0.01); return 0; }   /* a shut bracelet is opened first; the swap's clock waits for it */
   if (was < 0.34 && T >= 0.34 && !rs.nOut && !nNow) snd.strap(0);
   if (!rs.dep && T >= 0.7) { if (strapNext && strapNext !== strapNow) { if (strapNow === 'consulting' && upGone) railDrop('consulting'); else railFly(strapNow, 'rail', 0.7, sy0 + 12); rs.dep = 1; } else { if (strapNext === strapNow) tintNow(); strapNext = null; rs.dep = 2; } }
   if (rs.dep === 2) { if (was < 0.98 && T >= 0.98) snd.strap(1); if (!nNow) toolPose(T); if (T >= 1.2) railDone(); return nNow ? 0 : T < 0.38 ? 0 : T < 0.7 ? sm((T - 0.38) / 0.32) : sm(1 - (T - 0.7) / 0.34); }
   if (rs.dep === 1) {
-    if (!rs.inK && T >= rs.latch) { rs.inK = strapNext || strapNow; strapNext = null; dress(STRAPS[rs.inK]);
+    if (!rs.inK && T >= (rs.nOut ? N_LATCH[strapNext] || N_LATCH.consulting : rs.latch)) { if (rs.nOut) rs.latch = T; rs.inK = strapNext || strapNow; strapNext = null; dress(STRAPS[rs.inK]);
       if (STRAPS[rs.inK].under) { natoGo('in', T); rs.toolIn = T; rs.arrAt = T + 9; } else { railFly(rs.inK, 'watch', rs.latch, 0); rs.arrAt = rs.latch + 0.06 + 0.84; rs.toolIn = rs.arrAt - 0.28; } }
     /* the tool only takes the old strap's bars out (at once, or after the NATO has gone); the new strap clicks on without it */
-    const tOut = rs.nOut ? T - 1.0 : T; if (tOut >= 0 && tOut < 0.76) toolPose(tOut); else gTool.visible = false;
-    if (rs.nOut && NT.bars && RS.writing.state === 'out' && T >= 1.37) { NT.bars = false; natoBarsSet(sy0); snd.strap(0); }   /* flags, not crossings, so a held clock still lands on the right side of each */
+    const tOut = rs.nOut ? T - N_TOOL : T; if (tOut >= 0 && tOut < 0.76) toolPose(tOut); else gTool.visible = false;
+    if (rs.nOut && NT.bars && RS.writing.state === 'out' && T >= N_TOOL + 0.37) { NT.bars = false; natoBarsSet(sy0); snd.strap(0); }   /* flags, not crossings, so a held clock still lands on the right side of each */
     if (rs.inK === 'writing' && !NT.bars && T >= rs.toolIn + 0.37) { NT.bars = true; natoBarsSet(sy0); snd.strap(1); }
-    if (rs.arr >= 0) { if (rs.nIn) { if (T >= rs.arr + 0.2) railDone(); return 0; } if (!rs.click && T >= rs.arr + 0.3) { rs.click = true; snd.strap(1); } if (T >= rs.arr + 0.52) { railDone(); return 0; } return sm(1 - (T - rs.arr) / 0.35); }
+    if (rs.arr >= 0) { if (rs.nIn) { if (T >= rs.arr + 0.2) railDone(); return 0; } if (!rs.click && T >= rs.arr + 0.3) { rs.click = true; snd.strap(1); } if (T >= rs.arr + 0.52 && !(rs.nOut && RS.writing.state === 'out')) { railDone(); return 0; } return sm(1 - (T - rs.arr) / 0.35); }
     return rs.inK && STRAPS[rs.inK].under ? 0 : 1; }   /* a NATO is laid along its path at the watch's own lift, so the watch is not lifted for it: lifting it would make the webbing and its bars jump for the one frame it is handed over */
   if (!nNow) toolPose(T); return nNow ? 0 : T < 0.38 ? 0 : sm((T - 0.38) / 0.32); }
 function railDone() { swapT = strapNext ? 0 : -1; gTool.visible = false; rsReset(); }
@@ -2593,10 +2714,11 @@ function railTick(dt, pe, je, sy0, mob, visW, visH) { if (!rl.el) return;
     S.lift = lerp(S.lift, raised ? 1 : 0, 1-Math.exp(-17*dt));
     const centerOffset = S.kind === 'nato' ? 0 : S.kind === 'brace' ? -31 : -18;
     S.piv.position.y = centerOffset + S.lift * 5;
-    S.shade.position.y = -S.shade.geometry.parameters.height / 2 + 4 - S.lift * 9;
+    S.shade.position.y = -S.shade.geometry.parameters.height / 2 + 4 - S.lift * 9 + (S.kind === 'nato' ? NF.top + NF.over : 0);
     S.shade.position.x = 2 + 3 * S.lift;
     S.shade.material.opacity = lerp(S.shade.material.opacity, loaded ? .83 - S.lift * .31 : 0, reduce ? 1 : 1 - Math.exp(-14 * dt));
     S.shade.visible = S.shade.material.opacity > .01 && !tr;
+    if (S.kind === 'nato' && loaded) handShade(0);
   }
   railG.updateMatrixWorld(true);
   for (let ri = 0; ri < RSV.length; ri++) { const R = RSV[ri], st = R.st; if (st.len && R.state !== 'worn') { st.mats[1].color.copy(st.mat.color); if (st.nap) st.mats.forEach((m) => napSheen(m.sheenColor, st.mat.color)); if (R.k === 'consulting' || R.k === 'upcycle') R.mlR.color.copy(st.mat.color).multiplyScalar(0.6); else R.mlR.color.setHex(st.base).multiplyScalar(0.8); R.mlR.roughness = st.nap ? 0.95 : 0.52; } }
@@ -4577,7 +4699,8 @@ const quiet = () => performance.now() - (window.__act || 0) > 1500;   // nobody 
 function warmParts(options) {
   proofs.length = 0; scene.traverse((o) => { if (o.isLight) o.layers.enable(PROOF); });
   const straps = RAIL ? [gStrap, railG] : [gStrap];   // the straps are needed both as they stand and as they fade, the ones waiting in the tray too
-  return warmWatch({ renderer, camera, scene, strap: straps.map((g) => RAIL || M2 ? { traverseVisible: (f) => g.traverse(f) } : g), movement: [gMov, gBack, gUnder, ...straps], ...options });
+  const late = first ? [] : [LATE.g];
+  return warmWatch({ renderer, camera, scene, strap: straps.map((g) => RAIL || M2 ? { traverseVisible: (f) => g.traverse(f) } : g).concat(late.map((g) => ({ traverseVisible: (f) => g.traverse(f) }))), movement: [gMov, gBack, gUnder, ...straps, ...late], ...options, built: (job) => { if (job.mesh.parent === LATE.g) lateBuilt(job.mesh, job.fade); options.built(job); } });
 }
 /* Behind the loader: the strap's leather, the finished movement, every shader a turn of the watch can bring into view, and one tiny drawing of each part.
    Nothing is left to stop the watch the first time somebody takes hold of it. Whatever isn't done after LIMIT waits for a quiet moment */

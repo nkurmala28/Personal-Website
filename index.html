@@ -9,7 +9,7 @@
 <link rel="icon" href="data:,">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="preload" as="script" href="./bundle.20261123-hints.js?v=59" fetchpriority="high" media="(max-width:800px)">
+<link rel="preload" as="script" href="./bundle.20261123-hints.js?v=60" fetchpriority="high" media="(max-width:800px)">
 <link rel="preload" as="fetch" href="./textures/straps/manifest.json" crossorigin media="(max-width:800px)">
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Caveat:wght@600&display=swap">
 <script>/* The phone redesign on trial: ?m=2 turns it on, on a phone only. Nothing changes without it */ if (/[?&]m=2\b/.test(location.search) && matchMedia('(max-width:800px)').matches) document.documentElement.classList.add('m2');</script>
@@ -986,71 +986,82 @@ body.mobile-selector .strap-drawer-surface footer{padding-bottom:max(22px,env(sa
   .spec div{padding:4px 0}
 }
 /* ---------- the phone redesign on trial (html.m2, see the script in <head>) ----------
-   The page is one scroll, one screen at a time. The watch stays put behind it; the texts are the page. */
-#m-menu,#m-sheet:not([open]){display:none}
+   One page at a time, and nothing scrolls by itself: src/main.js plays every move. The watch stays behind; the texts lie over it. */
+#m-menu,#m-sheet:not([open]),#feed,#side{display:none}
 @media(max-width:800px){
-  html.m2.mobile-tabs{height:auto;overflow:visible auto;overscroll-behavior-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none}
-  html.m2.mobile-tabs::-webkit-scrollbar{display:none}
-  html.m2.mobile-tabs body{height:auto;overflow:visible;--rail:0px}
-  html.m2.mobile-tabs:has(#theater.open,dialog[open]){overflow:hidden}
-  /* a hobby takes every swipe for itself. Not by locking the page: the swipe that closes the hobby would then carry on into it */
-  html.m2.mobile-tabs body.zoomed,html.m2.mobile-tabs body.zoomed #gl{touch-action:pinch-zoom}
-  html.m2.mobile-tabs #feed .panel.zoomed{overscroll-behavior:contain}
-  html.m2.mobile-tabs #track{position:relative;height:auto!important}
-  html.m2.mobile-tabs #stage{position:sticky;top:0;height:100lvh}
-  html.m2 #gl{touch-action:pan-y pinch-zoom}
+  html.m2.mobile-tabs body{--rail:0px}
+  html.m2.mobile-tabs #stage{isolation:isolate}
+  /* every one-finger swipe is the page's own; two fingers still pinch */
+  html.m2 :is(body,#gl,#wr-ui,#wr-ui *,#loupe-ui){touch-action:pinch-zoom}
+  html.m2.pinched :is(body,#gl,#wr-ui,#wr-ui *,#loupe-ui,#feed *){touch-action:auto}
   html.m2 #rail,html.m2 #copy,html.m2 #top-li,html.m2 #more,html.m2 body.focused #zback{display:none!important}
   /* the texts: a clear pane over the watch that lets every touch through except on the words */
-  #feed{position:relative;z-index:1;margin-top:-100lvh;pointer-events:none}
-  html.m2 body:is(:not(.ready),.intro,:has(#theater.open)) :is(#feed,#feed-work){visibility:hidden}
-  #feed-work{position:fixed;z-index:1;inset:0 0 auto;height:100svh;pointer-events:none}
-  #feed::after{content:"";display:block;height:calc(100lvh - 100svh)}   /* inside the feed: the stage has to stay put on the last screen too */
-  #feed .screen{position:relative;height:100svh;scroll-snap-align:start;scroll-snap-stop:always}
-  html.m2.mobile-tabs #feed .screen>*,html.m2.mobile-tabs #feed-work>#focus{position:absolute;inset:auto 0 0;height:auto;max-height:calc(100% - var(--tb) - 150px);padding:26px calc(22px + var(--sar)) calc(58px + var(--sab)) calc(22px + var(--sal));gap:12px;overflow:hidden;overscroll-behavior:auto;scrollbar-width:none;touch-action:pan-y pinch-zoom;background:linear-gradient(180deg,#0c101600,#0c1016d9 56px,#0c1016f2 120px);box-shadow:0 140px 0 #0c1016f2}   /* the shadow carries the shade on below, where the browser's bar was */
-  html.m2.mobile-tabs #feed .screen>*.long,html.m2.mobile-tabs #feed-work>#focus.long{overflow-y:auto}
+  #feed{display:block;position:fixed;z-index:1;inset:0 0 auto;height:100dvh;pointer-events:none;overflow:hidden}
+  html.m2 body:is(:not(.ready),.intro,:has(#theater.open)) #feed{opacity:0;pointer-events:none!important}
+  html.m2 body:is(:not(.ready),.intro,:has(#theater.open)) #feed *{pointer-events:none!important}
+  #feed .screen{position:absolute;inset:0;visibility:hidden;opacity:0;will-change:opacity,transform}
+  html.m2.mobile-tabs #feed .screen>*{position:absolute;inset:auto 0 0;height:auto;max-height:calc(100% - var(--tb) - 150px);padding:26px calc(22px + var(--sar)) calc(58px + var(--sab)) calc(22px + var(--sal));gap:12px;overflow:hidden;overscroll-behavior:contain;scrollbar-width:none;touch-action:pinch-zoom;pointer-events:none;background:linear-gradient(180deg,#0c101600,#0c1016d9 56px,#0c1016f2 120px);box-shadow:0 60px 0 #0c1016f2}
+  html.m2.mobile-tabs #feed .live{pointer-events:auto}
   html.m2.mobile-tabs #feed .screen>.panel{opacity:1;visibility:inherit}
-  html.m2.mobile-tabs #feed .screen>*::-webkit-scrollbar,html.m2.mobile-tabs #feed-work>#focus::-webkit-scrollbar{display:none}
+  html.m2.mobile-tabs #feed .long{overflow-y:auto;touch-action:pan-y pinch-zoom}
+  html.m2.mobile-tabs #feed .long::-webkit-scrollbar{display:none}
+  html.m2.mobile-tabs #feed .panel.long:not([data-ch="0"],[data-ch="7"]){bottom:calc(56px + var(--sab));max-height:calc(100% - var(--tb) - 206px - var(--sab));padding-bottom:12px}   /* what scrolls stops short of the foot */
+  .card.long{padding-bottom:18px;-webkit-mask-image:linear-gradient(#000 calc(100% - 24px),#0000);mask-image:linear-gradient(#000 calc(100% - 24px),#0000)}
   html.m2.mobile-tabs #feed .panel[data-ch="0"]{padding-bottom:calc(84px + var(--sab));background:none;box-shadow:none}
   html.m2.mobile-tabs #feed .panel[data-ch="7"]{padding-bottom:calc(26px + var(--sab))}
-  /* one job, one screen. All five start at the same height */
-  html.m2.mobile-tabs #feed .job{min-height:var(--job,0);justify-content:flex-start;gap:0}
-  .job h3{margin-top:8px;font:400 34px/1.05 'Instrument Serif',serif}
-  .job-meta{display:flex;justify-content:space-between;gap:14px;margin-top:12px;padding-bottom:10px;border-bottom:1px solid var(--line);font-size:14.5px;line-height:1.35}
+  /* cards side by side: the one in front, and the edge of the next */
+  html.m2.mobile-tabs #feed .deck{display:flex;flex-direction:column;gap:0;padding-inline:0}
+  .deck-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none;min-height:24px;padding:0 calc(22px + var(--sar)) 0 calc(22px + var(--sal))}
+  .deck-count{font:500 12px/1 'JetBrains Mono',monospace;color:var(--brass);white-space:nowrap}
+  .deck-dots{display:flex;margin-right:-6px}
+  .deck-dots button{position:relative;width:19px;height:24px;padding:0;border:0;background:none;cursor:pointer}
+  .deck-dots button::before{content:"";position:absolute;inset:-10px 0}
+  .deck-dots button::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#eef1f4;opacity:.3;transition:opacity .35s,background .35s,transform .35s}
+  .deck-dots button[aria-current]::after{background:var(--brass);opacity:1;transform:scale(1.35)}
+  .deck-dots:has(button:nth-child(8)) button{width:14px}
+  .deck-row{display:flex;flex:0 1 auto;min-height:0;gap:14px;padding-left:calc(22px + var(--sal));will-change:transform}
+  .card{flex:0 0 calc(100vw - 62px - var(--sal) - var(--sar));display:flex;flex-direction:column;align-items:flex-start;overflow:hidden;min-height:0;padding-top:10px;scrollbar-width:none}
+  .card>*{flex-shrink:0}
+  .card h3{align-self:stretch;font:400 32px/1.06 'Instrument Serif',serif;text-wrap:balance}
+  .screen[data-screen="4"] .card h3{font-size:24px;line-height:1.14}
+  .card p{align-self:stretch;margin-top:10px;font-size:16px;line-height:1.48;white-space:pre-line}
+  .card blockquote{align-self:stretch;margin:12px 0 0;padding-left:12px;border-left:1px solid var(--brass);font:italic 400 16px/1.35 'Instrument Serif',serif;color:#c5cdd6}
+  .card img{width:100%;border-radius:8px;margin-top:12px}
+  .card>:is(a,button){display:inline-flex;align-items:center;min-height:44px;margin-top:2px;padding:0;border:0;background:none;color:var(--ink);font:400 15px/1.2 'Inter Tight',sans-serif;text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:#dcb8728c;text-underline-offset:5px;cursor:pointer}
+  .job-meta{align-self:stretch;display:flex;justify-content:space-between;gap:14px;margin-top:10px;padding-bottom:9px;border-bottom:1px solid var(--line);font-size:14.5px;line-height:1.35}
   .job-place{color:#e6d1ae}
   .job-years{flex:none;color:var(--mut);white-space:nowrap}
-  .job p{margin-top:12px;font-size:16px;line-height:1.5;white-space:pre-line}
-  /* the last line of every screen: a link on the left when there is one, what comes next on the right */
-  html.m2.mobile-tabs body :is(#feed .job a,#feed-work #f-link:not([hidden]),#feed-work #focus[data-work="date"] #view-frame){align-self:flex-start;display:inline-flex;align-items:center;min-height:44px;margin:auto 0 -48px;padding:0;border:0;border-radius:0;background:none;color:var(--ink);font:400 15px/1.2 'Inter Tight',sans-serif;text-decoration:underline;text-decoration-thickness:1px;text-decoration-color:#dcb8728c;text-underline-offset:5px}
-  html.m2.mobile-tabs #cue{position:fixed;display:inline-flex;align-items:center;gap:8px;left:auto;right:calc(12px + var(--sar));top:calc(100svh - 54px - var(--sab));bottom:auto;width:auto;height:44px;padding:0 10px;z-index:2;font:500 15px/1 'Inter Tight',sans-serif}
-  html.m2.mobile-tabs #cue:not(.off){opacity:1;pointer-events:auto}
-  html.m2.mobile-tabs #cue svg{width:12px;height:20px}
-  html.m2.mobile-tabs #cue.big{left:50%;right:auto;top:calc(100svh - 72px - var(--sab));width:64px;height:60px;margin-left:-32px;justify-content:center}
-  html.m2 body:is(.zoomed,.intro,:not(.ready),:has(#theater.open)) #cue{opacity:0!important;pointer-events:none!important}
-  /* projects, articles, photos: which one of how many, and the way to the others */
-  html.m2.mobile-tabs #feed-work .fbar{display:flex;align-items:center;gap:10px;margin:0;padding:0;border:0}
-  html.m2 #f-count{order:-1;margin-right:auto;font:500 12px/1 'JetBrains Mono',monospace;color:var(--brass)}
-  html.m2.mobile-tabs #feed-work .fbar .btn{width:44px;min-width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:50%;font-size:0}
-  html.m2 #feed-work .fbar .btn::before{content:"";width:9px;height:9px;border:solid currentColor;border-width:1.6px 1.6px 0 0;transform:translateX(-2px) rotate(45deg)}
-  html.m2 #feed-work .fbar #f-prev::before{transform:translateX(2px) rotate(-135deg)}
-  html.m2.mobile-tabs #feed-work>#focus{padding-top:10px;justify-content:flex-start}
+  /* the foot of the page: down to the next page on the left, on to the next card on the right */
+  html.m2.mobile-tabs :is(#cue,#side:not([hidden])){position:fixed;z-index:2;display:inline-flex;align-items:center;gap:9px;top:calc(100dvh - 54px - var(--sab));bottom:auto;width:auto;height:44px;padding:0 10px;border:0;background:none;color:var(--brass);font:500 15px/1 'Inter Tight',sans-serif;white-space:nowrap;cursor:pointer;opacity:1;pointer-events:auto;transition:opacity .3s}
+  html.m2.mobile-tabs :is(#cue,#side).off{opacity:0;pointer-events:none}
+  html.m2.mobile-tabs #cue{left:calc(12px + var(--sal));right:auto}
+  html.m2.mobile-tabs #cue.quiet{color:#b4bdc7;font-weight:400}
+  html.m2.mobile-tabs #cue svg{width:11px;height:18px}
+  html.m2.mobile-tabs #side{right:calc(12px + var(--sar))}
+  #side span{max-width:calc(100vw - 232px);overflow:hidden;text-overflow:ellipsis;line-height:1.3}
+  html.m2 #side svg{width:22px;height:14px;flex:none}
+  html.m2 #side:not(.off) svg{animation:sidebob 2.6s ease-in-out infinite}
+  html.m2.mobile-tabs #cue.quiet svg{animation:none}
+  html.m2.mobile-tabs #cue.big{left:50%;top:calc(100dvh - 72px - var(--sab));width:64px;height:60px;margin-left:-32px;justify-content:center}
+  html.m2.mobile-tabs #cue.big svg{width:26px;height:40px}
+  html.m2 body:is(.intro,:not(.ready),:has(#theater.open)) :is(#cue,#side){opacity:0!important;pointer-events:none!important}
   /* Writing: the watch and the four to choose from, without the small print */
-  html.m2 #wr-ui,html.m2 #wr-ui *{touch-action:pan-y pinch-zoom}
   html.m2 :is(.wr-lab,#wr-badge){display:none}
-  /* inside a hobby the last line leads to the next one */
-  html.m2.mobile-tabs #feed .panel.zoomed{border-top:0;padding-top:52px;background:linear-gradient(180deg,#0c101600,#0c1016e8 50px,#0c1016 110px);box-shadow:0 140px 0 #0c1016}
-  html.m2.mobile-tabs #feed #int-nav{order:9;justify-content:flex-end;margin:auto 0 -48px}
-  html.m2.mobile-tabs #feed #int-next{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:0;border:0;background:none;color:var(--brass);font:500 15px/1 'Inter Tight',sans-serif}
-  html.m2 #int-next::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:1.5px 1.5px 0 0;transform:translateY(-2px) rotate(135deg)}
+  /* inside a hobby */
+  html.m2.mobile-tabs #feed .panel[data-ch="6"]>*{translate:var(--sx,0) 0;opacity:var(--so,1)}   /* the words move, the shade behind them stays */
+  html.m2 .panel.zoomed>.eyebrow{display:none}
+  html.m2.mobile-tabs #feed .panel.zoomed{border-top:0;padding-top:44px;background:linear-gradient(180deg,#0c101600,#0c1016e8 50px,#0c1016 110px);box-shadow:0 60px 0 #0c1016}
+  html.m2 .panel:not(.zoomed)>.deck-head,html.m2 #int-nav,html.m2 #int-mechanism{display:none!important}
+  html.m2 .panel.zoomed>.deck-head{padding:0;display:flex}
   /* an arrow that stays on the site points along, not out */
   html.m2 .hub .warr,html.m2 .igrid i{transform:rotate(45deg)}
-  html.m2 .igrid button.seen>span::after,html.m2 #int-hint,html.m2 #int-back{display:none}
+  html.m2 .igrid button.seen>span::after,html.m2 #int-hint{display:none}
   /* inside a hobby the menu's place is the way back */
   html.m2 body.zoomed #m-menu{visibility:hidden}
   html.m2.mobile-tabs #zback{top:calc(var(--sat) + 4px);left:calc(12px + var(--sal));gap:9px;min-height:44px;padding:0 16px 0 14px;background:#101722d9;font:500 15px/1 'Inter Tight',sans-serif}
   html.m2 #zback svg{display:none}
   html.m2 #zback::before{content:"";width:9px;height:9px;border:solid currentColor;border-width:0 0 1.6px 1.6px;transform:translateX(2px) rotate(45deg)}
   html.m2 body[data-screen="3"] #snd{visibility:hidden}   /* the film has its own */
-  html.m2.mobile-tabs #cue.big svg{width:26px;height:40px}
   /* the top: where you are and the way to everywhere else, then the dial and the sound */
   html.m2 #top{padding-top:calc(var(--sat) + 4px);height:calc(var(--tb) + 4px);z-index:12}
   html.m2 #m-menu{pointer-events:auto;display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:0 15px 0 12px;border:1px solid var(--line);border-radius:99px;background:#101722ba;color:var(--ink);font:500 15px/1 'Inter Tight',sans-serif;cursor:pointer}
@@ -1070,17 +1081,18 @@ body.mobile-selector .strap-drawer-surface footer{padding-bottom:max(22px,env(sa
   .m-close{align-self:flex-end;width:44px;height:44px;display:grid;place-items:center;border:1px solid var(--line);border-radius:50%;background:none;color:var(--ink)}
   #m-sheet nav{display:flex;flex-direction:column;margin-block:auto}
   #m-sheet nav button{min-height:52px;padding:4px 0;border:0;background:none;color:var(--ink);font:400 34px/1.1 'Instrument Serif',serif;text-align:left}
-  #m-sheet nav .m-sub{min-height:44px;padding-left:22px;font:400 19px/1.2 'Inter Tight',sans-serif;color:#c5cdd6}
   #m-sheet nav button[aria-current]{color:var(--brass)}
   .m-links{display:flex;gap:26px;padding-top:14px;border-top:1px solid var(--line)}
   .m-links a{display:inline-flex;align-items:center;min-height:44px;font-size:16px;text-underline-offset:5px;text-decoration-color:#dcb8728c}
 }
+@keyframes sidebob{0%,55%,100%{transform:none}75%{transform:translateX(5px)}}
+@media(prefers-reduced-motion:reduce){html.m2 #side svg{animation:none!important}}
 @media(max-width:800px) and (max-height:600px){
-  html.m2.mobile-tabs #feed .job{padding-top:18px}
-  .job h3{margin-top:5px;font-size:28px}
-  .job-meta{margin-top:8px;padding-bottom:7px;font-size:14px}
-  .job p{margin-top:9px;font-size:15px;line-height:1.42}
-  html.m2.mobile-tabs #feed .hub{padding-top:14px}
+  html.m2.mobile-tabs #feed .deck{padding-top:16px}
+  .card{padding-top:4px}
+  .card h3{font-size:27px}
+  .job-meta{margin-top:7px;padding-bottom:7px;font-size:14px}
+  .card p{margin-top:8px;font-size:15px;line-height:1.42}
   html.m2.mobile-tabs #feed .panel[data-ch="7"]{padding-top:18px;padding-bottom:calc(18px + var(--sab))}
 }
 </style>
@@ -1253,7 +1265,7 @@ try { history.scrollRestoration = 'manual'; } catch (e) {} try { scrollTo(0, 0);
 })();
 </script>
 <script defer src="./content.js"></script>
-<script defer src="./bundle.20261123-hints.js?v=59"></script>
+<script defer src="./bundle.20261123-hints.js?v=60"></script>
 
 <script>
 /* A native disclosure keeps keyboard and touch behavior independent of WebGL. */

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { laneAngle, advanceLaneBall, ballSubsteps, keeperDifficulty, predictGoalOffset, reboundGoal } from './penalty-physics.mjs';
 import { createSoccerBoard } from './soccer-leaderboard.mjs';
 import { createMobileFramePolicy } from './mobile-frame-policy.mjs';
-import { chapterAt, strapAt } from './phone-flow.mjs';
+import { glide, turnTime, give, follow, pushOff, axisOf, meant } from './phone-flow.mjs';
 import { createStrapMapLoader } from './strap-map-loader.mjs';
 import { createMotionQuality, mobilePixelRatio, movementIsCovered, ribbonNeedsUpdate, shadowUpdateDue } from './mobile-render-policy.mjs';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -499,7 +499,7 @@ function photoTex(n) {
       g.fillStyle = '#0a0b0e'; g.fillRect(0, 0, S, S);
       const r = img.naturalWidth / img.naturalHeight; let w = S - 2 * m, h = w / r;
       if (h > S - 2 * m) { h = S - 2 * m; w = h * r; }
-      g.drawImage(img, (S - w) / 2, (S - h) / 2, w, h); t.needsUpdate = true;
+      g.drawImage(img, (S - w) / 2, (S - h) / 2, w, h); t.needsUpdate = true; t.userData.ready?.();
       wakeMobileFrames();
     };
     img.onerror = () => { asked = false; };
@@ -1496,9 +1496,10 @@ if (!RAIL) {
   mobileViewport.addEventListener('change', upgradeDesktop);
   shortTouchViewport.addEventListener('change', upgradeDesktop);
 }
-/* The phone redesign on trial: the page is one scroll, one screen at a time. Up and down moves on, a sideways drag turns the watch, and every job is a screen with its own strap. Open the site with ?m=2 (set in index.html) */
+/* The phone redesign on trial: up and down turns to the next page, sideways goes through what is on it (jobs, projects, articles, photos, hobbies). Nothing scrolls by itself: every move is played here, at its own pace. Open the site with ?m=2 (set in index.html) */
 const M2 = !RAIL && document.documentElement.classList.contains('m2');
-const FLOW = { on: false, at: 0, h: 1, screens: [], chapters: [], off: 0, wait: 0, pick: null, text: 1, stopOf: (ch) => FLOW.chapters.indexOf(ch) };   // M2: the screens, how tall one is, where the page is (in screens, following the finger), and how far the strap is off
+const FLOW = { on: false, stops: [0, 1, 3, 4, 5, 6, 7], at: 0, screens: [], decks: {}, job: 0, turn: null, je: 0, next: 0, touch: null, pull: { x: 0, v: 0 }, strap: { x: 0, v: 0 }, off: 0, pick: null, hint: null, sided: false,
+  stopOf: (ch) => FLOW.stops.indexOf(ch === 2 ? 3 : ch) };   // M2: the chapters that are a page (the overview of the three works is left out), the page the visitor is on, each page's row of cards, and what the finger is doing
 let natoP = 1;
 const gStrap = LAY.strap.g;
 /* the cross-section, as [across, height]: a padded strap is domed between its seams and thin at its edges, webbing is flat with a rolled selvedge. Faces are one smooth sheet; groups are face, lining, edges (with the cut ends) */
@@ -2963,13 +2964,13 @@ function poseAt(c) { const i = Math.min(N - 2, Math.floor(c)), t = ease(c - i), 
    That includes the zoom: a jump that crosses the three complications does not dive into them on the way past */
 let cur = 0, jump = null, lastPose = poseAt(0), zNow = { fe: 0, c: [0, MC], s: 6.2, r: 3.1, k: null };
 function zsnap(c) { focusPath(c); return { fe: focusAmount(c), c: FZ.c.slice(), s: FZ.s, r: FZ.r, k: stopKey(c) }; }
-function jumpTo(i, then) { caught[i] = true; sPrev = i; workHold = null; if (typeof WG !== 'undefined') WG.to = -1; if (i > 1) lockOff = true;   // a jump is not a skim: the catch leaves it alone
+function jumpTo(i, then) { if (mobileViewport.matches && FLOW.on) { if (i === CD) i = S0; if (!FLOW.leave(i)) { if (then) then(); return; } }
+  caught[i] = true; sPrev = i; workHold = null; if (typeof WG !== 'undefined') WG.to = -1; if (i > 1) lockOff = true;   // a jump is not a skim: the catch leaves it alone
   // Phone sections are explicit destinations. Reading within a section never changes the scene.
   const phone = mobileViewport.matches;
   if (phone) {
     mobileChapter = i;
     const sheet = sheetOf(i); if (sheet) sheet.scrollTop = 0;
-    if (FLOW.on) { FLOW.at = FLOW.stopOf(i); FLOW.wear = RJ.order[i < 2 ? 0 : RJ.order.length - 1]; window.scrollTo({ top: FLOW.at * FLOW.h, behavior: 'instant' }); }   // the strap the neighbouring job would leave on
     if (reduce) { cur = i; jump = null; if (then) then(); return; }
   }
   const top = SNAP ? PITCH * stopOf(i) : total() * i / (N - 1);
@@ -2979,7 +2980,7 @@ function jumpTo(i, then) { caught[i] = true; sPrev = i; workHold = null; if (typ
   if (!down && (FLOW.on || (i > 1 && i < N - 1))) { from.ry += hy * freeNow; if (hp) from.rx += hp * freeNow; heroYaw = hy = heroPitch = hp = 0; }
   const to = Object.assign({}, K[i], { bg: BG[i] }); to.ry = to.ry + 360 * Math.round((from.ry - to.ry) / 360);
   const c0 = jump && jump.cv != null ? jump.cv : cur;
-  jump = { from, to, i, c0, t: 0, then, far: Math.abs(i - c0), duration: phone ? 0.65 : null, zA: { fe: zNow.fe, c: zNow.c.slice(), s: zNow.s, r: zNow.r, k: zNow.k }, zB: zsnap(i) };
+  jump = { from, to, i, c0, t: 0, then, far: Math.abs(i - c0), duration: phone ? FLOW.on ? turnTime(Math.round(c0), i) : 0.65 : null, glide: FLOW.on, zA: { fe: zNow.fe, c: zNow.c.slice(), s: zNow.s, r: zNow.r, k: zNow.k }, zB: zsnap(i) };
   if (!phone) window.scrollTo({ top, behavior: 'instant' }); cur = i;
 }
 /* the strap display's test pages (window.STRAPSKIP): no unboxing, and the page opens on the Strap chapter. Without the flag nothing here changes */
@@ -3003,10 +3004,10 @@ NAV.forEach(([n, i], k) => {
   if (i === CD) rail.appendChild(railSub);
 });
 function syncSectionLabels() { railMainBtns.forEach((b, k) => { const label = mobileViewport.matches ? MOBILE_LABELS[k] : NAV[k][0]; b.textContent = label; b.setAttribute('aria-label', 'Go to ' + label); });
-  canvas.setAttribute('aria-label', mobileViewport.matches ? M2 ? 'Interactive mechanical watch. Scroll to explore; drag sideways to turn it.' : 'Interactive mechanical watch. Use the section buttons below to explore.' : 'A 3D mechanical watch that comes apart as you scroll'); }
+  canvas.setAttribute('aria-label', mobileViewport.matches ? M2 ? 'Interactive mechanical watch. Swipe up for the next page; on the first and the last page, drag sideways to turn it.' : 'Interactive mechanical watch. Use the section buttons below to explore.' : 'A 3D mechanical watch that comes apart as you scroll'); }
 navigationReady = true; syncSectionLabels();
 /* the arrow at the foot: on to the next chapter, stepping into Coding projects -> Writing -> Film from Projects */
-let cueY0 = null, cueGone = false; const cueEl = $('cue'); cueEl.addEventListener('click', () => { audioOn(); if (FLOW.on) { FLOW.go(Math.min(FLOW.screens.length - 1, Math.round(scrollY / FLOW.h) + 1)); return; } jumpTo(Math.min(N - 1, Math.round(cur) + 1)); });
+let cueY0 = null, cueGone = false; const cueEl = $('cue'); cueEl.addEventListener('click', () => { audioOn(); if (FLOW.on) { FLOW.page(1); return; } jumpTo(Math.min(N - 1, Math.round(cur) + 1)); });
 const inWork = () => { const c = jump ? jump.i : Math.round(cur); return c >= S0 && c < S0 + 3; };
 /* back on a menu after opening one of its items, the items not yet opened glow softly and the opened ones go quiet. Before anything is opened nothing glows */
 const seenI = new Set();
@@ -3439,8 +3440,7 @@ function paint() {
   { const fm = $('f-media'), src = focus === 'moon' && !it.video && it.image; fm.hidden = !src; if (src && fm.dataset.src !== src) { fm.dataset.src = src; fm.replaceChildren(); const m = document.createElement('img'); m.src = src; m.alt = it.t; fm.appendChild(m); } }
   filmFor(focus === 'moon' && it.video ? it : null);
   const l = $('f-link'); l.hidden = !(it.link && it.url); if (it.url) { l.textContent = focus === 'sec' ? 'Read article ↗' : it.link; l.href = it.url; l.target = '_blank'; l.rel = 'noopener'; }   // no button until there is somewhere to go
-  $('f-note').textContent = D.note || ''; $('f-note').hidden = !D.note; $('f-count').textContent = (FLOW.on ? { moon: 'Project ', sec: 'Article ', date: 'Photo ' }[focus] : '') + (idx[focus] + 1) + ' of ' + n; $('f-hint').textContent = '';
-  if (FLOW.on) FLOW.fit();
+  $('f-note').textContent = D.note || ''; $('f-note').hidden = !D.note; $('f-count').textContent = (idx[focus] + 1) + ' of ' + n; $('f-hint').textContent = '';
   stopsPaint();
 }
 // Keep the controls and article link in reach before long summaries on phones.
@@ -3505,7 +3505,7 @@ fEl.addEventListener('pointerup', e => {
   if (Math.abs(dx) > Math.max(48, Math.abs(e.clientY - start.y) * 1.6)) stepFocus(dx < 0 ? 1 : -1);
 });
 function stepFocus(dir) {
-  if (!focus || slide) return; const n = DATA[focus].items.length; idx[focus] = (idx[focus] + dir + n) % n;
+  if (!focus || slide) return; const n = DATA[focus].items.length; if (FLOW.on) { FLOW.pick1((idx[focus] + dir + n) % n); return; } idx[focus] = (idx[focus] + dir + n) % n;
   if (focus === 'date') { if (viewer.open) showFrame(); loadPhotos(idx.date); photoB.material.map = photos[idx.date]; photoB.visible = true; slide = { t: 0, dir }; snd.date(); }
   if (focus === 'moon') { moonTarget += -dir * TAU / NPROJ; if (reduce) moonRot = moonTarget; snd.moon(); }
   if (focus === 'sec') { secSteps += dir > 0 ? dir : n + dir; snd.sec(); }   // a seconds hand only goes forward: back is most of a turn on
@@ -3545,11 +3545,11 @@ let freeNow = 1, swayS = 1;   // the drag's current weight on the pose, and the 
 let heroYaw = 0, heroPitch = 0, hy = 0, hp = 0, tx = 0, ty = 0, dragX = 0, dragY = 0, down = null;
 const wv = new THREE.Vector3(); let touchHold = false;
 function onWatch(e) { const r = canvas.getBoundingClientRect(), px = (v) => { v.project(camera); return [r.left + (v.x * 0.5 + 0.5) * r.width, r.top + (0.5 - v.y * 0.5) * r.height]; }; root.getWorldPosition(wv); const z = wv.z, x0 = wv.x, y0 = wv.y, c = px(wv), ed = px(wv.set(x0 + 21 * root.scale.x, y0, z)); return Math.hypot(e.clientX - c[0], e.clientY - c[1]) < Math.abs(ed[0] - c[0]); }
-canvas.addEventListener('pointerdown', (e) => { touchHold = false; if (focus || intro.on) return; if (propsGrab(e)) { touchHold = true; return; } if (qrPick(e)) return; const hero = cur < 1.3 || cur > N - 1.2, own = e.pointerType !== 'mouse' && (hero || Math.round(cur) === CB) && onWatch(e);   /* a finger on the watch does not hold the page: the canvas is touch-action pan-y, so a swipe up or down still scrolls and a sideways drag comes here to turn the watch (and may then tilt it too) */
+canvas.addEventListener('pointerdown', (e) => { touchHold = false; if (focus || intro.on) return; if (propsGrab(e)) { touchHold = true; return; } if (qrPick(e)) return; const hero = FLOW.on ? cur < 0.5 || cur > N - 1.5 : cur < 1.3 || cur > N - 1.2, own = e.pointerType !== 'mouse' && (hero || Math.round(cur) === CB) && onWatch(e);   /* a finger on the watch does not hold the page: the canvas is touch-action pan-y, so a swipe up or down still scrolls and a sideways drag comes here to turn the watch (and may then tilt it too) */
   down = { x: e.clientX, y: e.clientY, yaw: heroYaw, pitch: heroPitch, tx, ty, hero, mouse: e.pointerType === 'mouse' || own }; });
 canvas.addEventListener('touchstart', (e) => { if (touchHold && e.cancelable) e.preventDefault(); }, { passive: false });
 canvas.addEventListener('touchmove', (e) => { if (touchHold && e.cancelable) e.preventDefault(); }, { passive: false });
-addEventListener('pointermove', (e) => { if (!down) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; if (down.hero) { heroYaw = down.yaw + dx * 0.5; if (down.mouse) heroPitch = clamp(down.pitch + dy * 0.4, -80, 80); } else { tx = clamp(down.tx + dx * 0.35, -70, 70); if (down.mouse) ty = clamp(down.ty + dy * 0.2, -25, 25); } });
+addEventListener('pointermove', (e) => { if (!down || (FLOW.on && e.pointerType === 'touch' && FLOW.touch?.mode !== 'turn')) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; if (down.hero) { heroYaw = down.yaw + dx * 0.5; if (down.mouse) heroPitch = clamp(down.pitch + dy * 0.4, -80, 80); } else { tx = clamp(down.tx + dx * 0.35, -70, 70); if (down.mouse) ty = clamp(down.ty + dy * 0.2, -25, 25); } });
 ['pointerup', 'pointercancel'].forEach((ev) => addEventListener(ev, () => { down = null; touchHold = false; }));
 
 
@@ -3622,82 +3622,110 @@ chips.forEach((c) => c.addEventListener('click', () => { if (strapDrawer.mobile 
 }
 pickStrap(c.dataset.strap); })); pickStrap('consulting');
 if (M2) phoneFlow();
-/* M2: the page as one scroll. The texts leave the stage and stand in the page itself, one screen each, so the browser moves them with the finger; the watch stays put behind them and follows */
+/* M2: each page's text stands in a screen of its own, all in the same place, and one shows at a time. What is on a page (jobs, projects, articles, photos) lies side by side as cards under the finger; the hobbies stay in the movement and take turns */
 function phoneFlow() {
-  const feed = document.createElement('div'), copy = $('copy'), home = [...copy.children]; feed.id = 'feed'; const work = document.createElement('div'); work.id = 'feed-work';
+  const feed = document.createElement('div'), copy = $('copy'), home = [...copy.children], side = document.createElement('button'); feed.id = 'feed'; side.id = 'side'; side.className = 'off';
   const tag = (name, cls, text) => { const el = document.createElement(name); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
-  const screen = (ch, name) => { const el = tag('section', 'screen'); el.dataset.screen = ch; el.setAttribute('aria-label', name); feed.appendChild(el); FLOW.screens.push(el); FLOW.chapters.push(ch); return el; };
-  const names = ['Home', 'Experience', 'Projects', 'Coding projects', 'Writing', 'Film', 'Interests', 'Contact'];
-  for (let ch = 0; ch < N; ch++) {
-    if (ch !== 1) { screen(ch, names[ch]); continue; }
-    RJ.order.forEach((k, i) => { const R = ROLES[k], sheet = tag('div', 'panel job'), meta = tag('div', 'job-meta');
-      meta.append(tag('span', 'job-place', R[4]), tag('span', 'job-years', RJ.years[k]));
-      sheet.append(tag('div', 'part', 'Experience ' + (i + 1) + ' of ' + RJ.order.length), tag('h3', '', R[0]), meta, tag('p', '', R[1]));
-      if (R[3]) { const a = tag('a', '', R[2] || R[3]); a.href = R[3]; a.target = '_blank'; a.rel = 'noopener'; sheet.appendChild(a); }
-      screen(1, R[0]).appendChild(sheet); });
-  }
-  FLOW.names = names;
-  /* the picture answers a finger like its text does: sideways for the one beside it, a tap for a photo in full */
-  let pic = null; const gl = $('gl');
-  addEventListener('pointerdown', (e) => { pic = FLOW.on && focus && e.isPrimary && e.pointerType === 'touch' && e.target.closest('#stage') && !e.target.closest('.scrub-hit,input,#top') ? { x: e.clientX, y: e.clientY, focus } : null; });
-  addEventListener('pointercancel', () => { pic = null; });
-  addEventListener('pointerup', (e) => { const w = pic; pic = null; if (!w || w.focus !== focus) return; const dx = e.clientX - w.x, dy = e.clientY - w.y;
-    if (Math.abs(dx) > Math.max(48, Math.abs(dy) * 1.6)) stepFocus(dx < 0 ? 1 : -1); });
-  gl.addEventListener('click', () => { if (FLOW.on && focus === 'date' && !jump) $('view-frame').click(); });
-  /* a group's texts all take the room of its longest, so the arrows and the picture stay put from one to the next */
-  let heights = {};
-  FLOW.fit = () => { if (!FLOW.on || !focus) return; if (FLOW.h < 600) { fEl.style.minHeight = ''; return; }   // a short phone needs that room for the picture
-    const key = focus + innerWidth;
-    if (!heights[key]) { const c = fEl.cloneNode(true), q = (id) => c.querySelector('#' + id); c.style.cssText = 'visibility:hidden'; work.appendChild(c); let tall = 0;
-      DATA[focus].items.forEach((it) => { q('f-title').textContent = it.t; q('f-body').textContent = it.d; const fact = focus === 'sec' && it.fact || ''; q('f-fact').textContent = fact; q('f-fact').hidden = !fact; q('f-link').hidden = !(it.link && it.url); q('f-media').hidden = !(focus === 'moon' && !it.video && it.image); tall = Math.max(tall, c.offsetHeight); });
-      c.remove(); heights[key] = tall; }
-    fEl.style.minHeight = heights[key] + 'px'; };
-  const eyebrows = [...document.querySelectorAll('.panel > .eyebrow')].map((el) => [el, el.textContent, el.textContent.replace(/^\d+\s*\/\s*/, '')]);   // the numbers belong to the wide layout's list
-  /* each screen says what the next one is */
-  const cueWord = document.createElement('span'); cueEl.prepend(cueWord);
-  FLOW.cue = (i) => { const ch = FLOW.chapters[i], nx = FLOW.chapters[i + 1], word = i === 0 || nx == null ? '' : ch === CD ? 'See them all' : ch === nx ? 'Earlier job' : names[nx]; if (cueWord.textContent !== word || !i) { cueWord.textContent = word; cueEl.classList.toggle('big', !i); cueEl.setAttribute('aria-label', nx == null ? 'End of the page' : 'Next: ' + names[nx]); } };
-  FLOW.cue(0);
-  /* a sideways swipe over the words goes to the job or the hobby beside it, as it does for the projects */
-  const go = (i) => scrollTo({ top: i * FLOW.h, behavior: reduce ? 'instant' : 'smooth' }); FLOW.go = go; let swipe = null;
-  feed.addEventListener('pointerdown', (e) => { swipe = e.isPrimary && e.pointerType === 'touch' && e.target.closest('.job,.zoomed') ? { x: e.clientX, y: e.clientY, i: Math.round(scrollY / FLOW.h) } : null; });
-  feed.addEventListener('pointercancel', () => { swipe = null; });
-  feed.addEventListener('pointerup', (e) => { const w = swipe; swipe = null; if (!w) return; const dx = e.clientX - w.x, i = w.i + (dx < 0 ? 1 : -1); if (Math.abs(dx) < Math.max(48, Math.abs(e.clientY - w.y) * 1.6)) return;
-    if (zoomK) hobby(dx < 0 ? 1 : -1); else if (FLOW.chapters[i] === 1) go(i); });
-  /* the page stays put while a hobby is open (touch-action on body.zoomed), and the same finger leads through the four: up for the next, as its last line says, down for the list again. After the fourth the page goes on */
-  const hobbies = ['music', 'soccer', 'cooking', 'snow'], hobby = (d) => { const i = hobbies.indexOf(zoomK) + d; if (!musicAcrossSite) setNeedle(false); if (hobbies[i]) pickInt(hobbies[i]); else { zoomOut(); if (i > 0) go(FLOW.stopOf(CB) + 1); } };
-  FLOW.lastHobby = (k) => { if (FLOW.on && k === hobbies.at(-1)) $('int-next').textContent = names[CB + 1]; };
-  $('int-next').addEventListener('click', (e) => { if (!FLOW.on) return; e.stopImmediatePropagation(); audioOn(); hobby(1); }, true);
-  let hop = null; const sheet = document.querySelector('.panel[data-ch="6"]');
-  addEventListener('touchstart', (e) => { hop = FLOW.on && zoomK && e.touches.length === 1 && !e.target.closest('.hot,[type=range]') ? { x: e.touches[0].clientX, y: e.touches[0].clientY, page: scrollY, sheet: sheet.scrollTop } : null; }, { passive: true });
-  addEventListener('touchend', (e) => { const w = hop, t = e.changedTouches[0]; hop = null; if (!w || !zoomK) return; const dx = t.clientX - w.x, dy = t.clientY - w.y;
-    if (Math.abs(dy) < Math.max(56, Math.abs(dx) * 1.4) || Math.abs(scrollY - w.page) > 4 || Math.abs(sheet.scrollTop - w.sheet) > 1) return;   // the page or a long text took the swipe for itself
-    if (dy < 0) hobby(1); else zoomOut(); }, { passive: true });
-  const measure = () => { if (!FLOW.on) return; FLOW.h = feed.firstElementChild.getBoundingClientRect().height || innerHeight;
-    heights = {}; FLOW.fit(); feed.style.removeProperty('--job'); feed.style.setProperty('--job', Math.max(...FLOW.screens.filter((el, i) => FLOW.chapters[i] === 1).map((el) => el.firstElementChild.offsetHeight)) + 'px'); mobL.n = 0; };   // every job starts at the same height, so nothing jumps between them
-  const place = () => { const on = mobileViewport.matches; if (on === FLOW.on) return; const ch = Math.round(cur); FLOW.on = on; FLOW.off = 0; FLOW.text = 1; eyebrows.forEach(([el, wide, flow]) => { el.textContent = on ? flow : wide; });
-    if (on) { track.appendChild(feed); document.body.appendChild(cueEl); panels.forEach((p) => { if (p.dataset.ch !== '1') FLOW.screens[FLOW.stopOf(+p.dataset.ch)].appendChild(p); }); document.body.appendChild(work); work.appendChild(fEl); measure(); FLOW.at = FLOW.stopOf(ch); scrollTo({ top: FLOW.at * FLOW.h, behavior: 'instant' }); }
-    else { feed.remove(); work.remove(); stage.appendChild(cueEl); copy.append(...home); [...panels, fEl].forEach((p) => { p.style.cssText = ''; }); }
+  const names = ['Home', 'Experience', 'Projects', 'Coding projects', 'Writing', 'Film', 'Interests', 'Contact'], hobbies = ['music', 'soccer', 'cooking', 'snow'], bare = (t) => t.replace(/[“”"]/g, '');
+  FLOW.names = names; FLOW.job = Math.max(0, RJ.order.indexOf(rl.role));
+  FLOW.screens = FLOW.stops.map((ch) => { const el = tag('section', 'screen'); el.dataset.screen = ch; el.setAttribute('aria-label', names[ch]); feed.appendChild(el); return el; });
+  /* the line above the cards: which one of how many, and a dot for each */
+  const head = (D, one) => { const el = tag('div', 'deck-head'), dots = tag('div', 'deck-dots'); D.one = one; D.count = tag('span', 'deck-count'); D.count.setAttribute('aria-live', 'polite');
+    D.marks = D.titles.map((t, i) => { const b = tag('button'); b.setAttribute('aria-label', one + ' ' + (i + 1) + ': ' + bare(t)); b.onclick = () => { audioOn(); FLOW.set(D, i + D.first); }; dots.appendChild(b); return b; }); el.append(D.count, dots); return el; };
+  const link = (text, url) => { const a = tag('a', '', text); a.href = url; a.target = '_blank'; a.rel = 'noopener'; return a; };
+  const deck = (ch, one, item, list) => { const D = FLOW.decks[ch] = { ch, n: list.length, first: 0, item, x: 0, v: 0, pitch: innerWidth, was: -1, titles: list.map((c) => c.title), next: list.map((c) => c.next || bare(c.title)) }, sheet = tag('div', 'deck');
+    D.line = tag('div', 'deck-row'); D.cards = list.map((c) => { const el = tag('article', 'card'); el.append(tag('h3', '', c.title), ...c.body.filter(Boolean)); D.line.appendChild(el); return el; });
+    D.line.addEventListener('click', (e) => { if (!e.target.closest('.card') || e.target.closest('.card') !== D.cards[D.item()]) FLOW.side(1); });   // a tap on the one that peeks in
+    sheet.append(head(D, one), D.line); FLOW.screens[FLOW.stopOf(ch)].appendChild(sheet); };
+  deck(1, 'Experience', () => FLOW.job, RJ.order.map((k) => { const R = ROLES[k], meta = tag('div', 'job-meta'); meta.append(tag('span', 'job-place', R[4]), tag('span', 'job-years', RJ.years[k])); return { title: R[0], next: (CT.jobs?.[k] || {}).chip, body: [meta, tag('p', '', R[1]), R[3] && link(R[2] || R[3], R[3])] }; }));
+  deck(3, 'Project', () => idx.moon, DATA.moon.items.map((it) => { const im = !it.video && it.image && tag('img'); if (im) { im.src = it.image; im.alt = it.t; im.loading = 'lazy'; } return { title: it.t, next: it.video || it.image ? '' : 'Next project', body: [im, tag('p', '', it.d), it.link && it.url && link(it.link, it.url)] }; }));
+  deck(4, 'Article', () => idx.sec, DATA.sec.items.map((it) => ({ title: it.t, next: 'Next article', body: [tag('p', '', it.d), it.fact && tag('blockquote', '', it.fact), it.url && link('Read article ↗', it.url)] })));
+  deck(5, 'Photo', () => idx.date, DATA.date.items.map((it) => { const b = tag('button', '', 'Full screen'); b.onclick = () => $('view-frame').click(); return { title: it.t, next: 'Next photo', body: [it.d && tag('p', '', it.d), b] }; }));
+  FLOW.texts = [...feed.querySelectorAll('.card')];
+  const names0 = [...document.querySelectorAll('.panel > .eyebrow')].map((el) => [el, el.textContent, el.textContent.replace(/^\d+\s*\/\s*/, '')]);   // the numbers belong to the wide layout's list
+  const cueWord = tag('span'); cueEl.prepend(cueWord);
+  side.append(tag('span')); side.insertAdjacentHTML('beforeend', '<svg viewBox="0 0 38 24" aria-hidden="true"><path d="M2 12h31M26 5l8 7-8 7" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>');
+  side.onclick = () => { audioOn(); FLOW.side(1); }; FLOW.sideEl = side;
+  const here = () => FLOW.stops[FLOW.at], deckNow = () => FLOW.decks[here()];
+  /* the foot of the page names both ways on: down on the left, sideways on the right */
+  let foot = ''; FLOW.foot = () => { const D = deckNow(), k = D ? D.item() : 0, on = D && D.next[k + 1] || '', key = FLOW.at + ':' + k; if (key === foot) return; foot = key; const down = FLOW.at < FLOW.stops.length - 1 ? names[FLOW.stops[FLOW.at + 1]] : '';
+    cueWord.textContent = FLOW.at ? down : ''; cueEl.setAttribute('aria-label', down ? 'Next page: ' + down : 'Last page'); cueEl.classList.toggle('big', !FLOW.at); cueEl.classList.toggle('quiet', !!on); if (on) { side.firstElementChild.textContent = innerWidth < 360 && here() === 1 ? 'Next job' : on; side.setAttribute('aria-label', 'Next: ' + on); } side.hidden = !on; };
+  /* the page is about to turn to chapter i. Says false when it is already there */
+  FLOW.leave = (i) => { const to = FLOW.stopOf(i); if (zoomK) zoomOut(); if (to === FLOW.at && !jump) return false; FLOW.hint = null; FLOW.next = 0; FLOW.je = 0;
+    FLOW.turn = { from: FLOW.at, to, dir: Math.sign(to - FLOW.at) || 1, o: FLOW.screens.map((el) => +el.style.opacity || 0) }; FLOW.at = to; FLOW.screens[to].querySelectorAll('.card').forEach((c) => { c.scrollTop = 0; }); return true; };
+  /* one page up or down. A second swipe during a turn waits until that one is nearly done, so none is lost and none is rushed */
+  FLOW.page = (dir) => { const to = FLOW.at + dir; if (intro.on || to < 0 || to >= FLOW.stops.length) return; if (jump && FLOW.je < 0.72 && FLOW.turn && FLOW.turn.dir === dir) { FLOW.next = dir; return; } jumpTo(FLOW.stops[to]); wakeMobileFrames(); };
+  /* the card, or the hobby, a visitor asks for */
+  FLOW.set = (D, k) => { if (D !== deckNow() || k < 0 || k >= D.n || k === D.item() || (jump && FLOW.je < 0.6)) return false; const w = { 3: 'moon', 4: 'sec', 5: 'date' }[D.ch]; if (w && focus !== w) return false; FLOW.sided = true; FLOW.hint = null; wakeMobileFrames();
+    if (D.ch === 1) FLOW.job = k; else if (D.ch === CB) { if (k) pickInt(hobbies[k - 1]); else zoomOut(); } else if (w === 'sec') wrGo(k); else { idx[w] = k; if (w === 'date') { loadPhotos(k); snd.date(); if (viewer.open) showFrame(); } else snd.moon(); paint(); } return true; };
+  FLOW.side = (dir) => { const D = deckNow(); return !!D && FLOW.set(D, D.item() + dir); }; FLOW.pick1 = (k) => FLOW.set(deckNow(), k);
+
+  /* one finger, one meaning: it is read once, as it sets off, and stays what it is. Up and down turns the page, sideways goes through the cards, or turns the watch on the pages without any. A text too long for its place scrolls first */
+  const deaf = '#top,dialog,#theater,#nudge,#intro,input,select,textarea,.scrub-hit,#kick,#pan,#arm', room = (el, dy) => !!el && (dy < 0 ? el.scrollTop + el.clientHeight < el.scrollHeight - 1 : el.scrollTop > 0);
+  addEventListener('touchstart', (e) => { if (!FLOW.on) return; const t = e.touches[0]; if (e.touches.length > 1) { drop(); return; }
+    if (intro.on || !document.body.classList.contains('ready') || touchHold || visualViewport?.scale > 1.05 || e.target.closest(deaf) || document.querySelector('dialog[open],#theater.open')) { FLOW.touch = null; return; }
+    FLOW.touch = { mode: null, x: t.clientX, y: t.clientY, dx: 0, dy: 0, vx: 0, vy: 0, at: e.timeStamp, sheet: e.target.closest('.long') }; wakeMobileFrames(); }, { passive: true });
+  addEventListener('touchmove', (e) => { const g = FLOW.touch; if (!g || e.touches.length > 1) return; const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y, dt = Math.max(1, e.timeStamp - g.at), k = Math.min(1, dt / 50);
+    g.vx += ((dx - g.dx) / dt - g.vx) * k; g.vy += ((dy - g.dy) / dt - g.vy) * k; g.dx = dx; g.dy = dy; g.at = e.timeStamp;
+    if (!g.mode) { const way = axisOf(dx, dy); if (!way) return; const D = deckNow(), flying = zoomK === 'soccer' && PIT.mode === 'fly', early = jump && FLOW.je < 0.6;
+      g.mode = way === 'y' ? room(g.sheet, dy) ? 'read' : 'y' : !D || flying ? 'turn' : early ? 'none' : 'x';
+      if (g.mode === 'turn') { if (down) { down.x = t.clientX; down.y = t.clientY; } } else down = null;
+      if (g.mode === 'x') { g.deck = D; g.from = D.x; g.x0 = dx; FLOW.hint = null; } }
+    if (g.mode === 'read') return; if (e.cancelable) e.preventDefault(); wakeMobileFrames(); if (reduce) return;
+    if (g.mode === 'y') { FLOW.pull.x = give(dy, 44); FLOW.pull.v = 0; if (Math.abs(dy) > innerHeight * 0.16) { g.mode = 'done'; FLOW.page(dy < 0 ? 1 : -1); } }   // far enough: no need to wait for the finger to let go
+    else if (g.mode === 'x') { const D = g.deck, d = dx - g.x0; if (D.shift) { D.shift.x = give(d, 52); D.shift.v = 0; } else { const x = g.from - d / D.pitch, end = clamp(x, 0, D.n - 1); D.x = end + give(x - end, 0.16); D.v = 0; } deckPaint(D); } }, { passive: false });
+  const drop = () => { FLOW.touch = null; wakeMobileFrames(); };
+  addEventListener('touchcancel', drop, { passive: true });
+  addEventListener('touchend', (e) => { const g = FLOW.touch; if (!g) return; drop(); if (!g.mode || g.mode === 'read') return; if (e.cancelable) e.preventDefault();   // that was a swipe, not a tap
+    if (e.timeStamp - g.at > 90) g.vx = g.vy = 0;
+    if (g.mode === 'y') { const d = meant(g.dy, g.vy, 56); if (d) FLOW.page(d); }
+    if (g.mode === 'x') { const D = g.deck, d = meant(g.dx, g.vx, Math.min(96, D.pitch * 0.24)); if (d) FLOW.side(d); if (!D.shift) D.v = pushOff(-g.vx * 1000 / D.pitch, D.x, D.item(), 7.5); } }, { passive: false });
+  /* the same moves without a finger: a wheel or trackpad in a narrow window, and the arrow keys */
+  const wheel = { at: 0, done: false, x: 0, y: 0 }; addEventListener('wheel', (e) => { if (!FLOW.on || intro.on || e.ctrlKey || document.querySelector('dialog[open],#theater.open')) return; const long = e.target.closest?.('.long'); if (room(long, -e.deltaY) && Math.abs(e.deltaY) > Math.abs(e.deltaX)) return; e.preventDefault();
+    if (e.timeStamp - wheel.at > 180) { wheel.done = false; wheel.x = wheel.y = 0; } wheel.at = e.timeStamp; if (wheel.done) return; wheel.x += e.deltaX; wheel.y += e.deltaY; const dx = Math.abs(wheel.x), dy = Math.abs(wheel.y); if (Math.max(dx, dy) < 24) return; wheel.done = true; if (dy >= dx) FLOW.page(Math.sign(wheel.y)); else FLOW.side(Math.sign(wheel.x)); }, { passive: false });
+  addEventListener('keydown', (e) => { if (!FLOW.on || intro.on || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.('input,select,textarea,dialog') || document.querySelector('#theater.open')) return;
+    const page = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }[e.key], next = !focus && { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (page) { e.preventDefault(); FLOW.page(page); } else if (next) { e.preventDefault(); FLOW.side(next); } else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); jumpTo(e.key === 'Home' ? 0 : N - 1); } });
+  $('gl').addEventListener('click', () => { if (FLOW.on && focus === 'date' && !jump) $('view-frame').click(); });   // a tap shows a photo in full
+
+  FLOW.measure = () => { for (const D of Object.values(FLOW.decks)) if (D.cards) D.pitch = D.cards.length > 1 && D.cards[1].offsetLeft - D.cards[0].offsetLeft || innerWidth; };   // how far it is from one card to the next
+  const measure = () => { if (!FLOW.on) return; mobL.n = 0; wakeMobileFrames(); };
+  const place = () => { const on = mobileViewport.matches; if (on === FLOW.on) return; let ch = Math.round(cur); FLOW.on = on; FLOW.off = FLOW.strap.x = FLOW.pull.x = 0; FLOW.touch = FLOW.turn = null; names0.forEach(([el, wide, flow]) => { el.textContent = on ? flow : wide; });
+    if (on) { if (ch === CD) cur = mobileChapter = ch = S0; FLOW.at = FLOW.stopOf(ch); track.appendChild(feed); document.body.append(cueEl, side); panels.forEach((p) => { if (+p.dataset.ch !== 1 && +p.dataset.ch !== CD) FLOW.screens[FLOW.stopOf(+p.dataset.ch)].appendChild(p); }); cbPanel.prepend(FLOW.decks[CB].head); moonRot = moonTarget = -idx.moon * TAU / NPROJ; measure(); }
+    else { feed.remove(); side.remove(); FLOW.decks[CB].head.remove(); stage.appendChild(cueEl); copy.append(...home); [...panels, fEl].forEach((p) => { p.style.cssText = ''; }); photoA.position.x = photoB.position.x = DX; photoB.visible = false; photoA.material.map = photos[idx.date]; }
     zbLabel('Zoom out'); if (focus) paint(); };
-  /* a phone turned on its side leaves the scroll for the wide layout and comes back to the same section. The browser's bar sliding away changes the height only, and moves nothing */
-  const fits = () => { const at = Math.round(FLOW.at); const w = FLOW.w, h = FLOW.h; place(); if (!FLOW.on) return; FLOW.w = innerWidth; measure(); if (w === innerWidth && Math.abs(h - FLOW.h) < 1) return; FLOW.at = at; scrollTo({ top: at * FLOW.h, behavior: 'instant' }); };
-  FLOW.start = () => { place(); FLOW.w = innerWidth; mobileViewport.addEventListener('change', fits); addEventListener('resize', fits); document.fonts?.ready.then(measure); };
+  FLOW.start = () => { window.__flow = FLOW; photos.forEach((t) => { t.userData.ready = () => { if (FLOW.on) uploads.push(t); }; });
+    { const D = FLOW.decks[CB] = { ch: CB, n: 5, first: 1, item: () => zoomK ? hobbies.indexOf(zoomK) + 1 : 0, x: 0, v: 0, pitch: innerWidth, was: 0, shift: { x: 0, v: 0 }, titles: hobbies.map((k) => INT_NAME[k]), next: ['', ...hobbies.map((k) => INT_NAME[k])] }; D.sheet = cbPanel; D.head = head(D, 'Interest'); }
+    FLOW.texts.push(...panels.filter((p) => p.dataset.ch !== '1' && +p.dataset.ch !== CD)); place(); mobileViewport.addEventListener('change', place); addEventListener('resize', measure); document.fonts?.ready.then(measure); FLOW.screens.forEach((el) => mobileLayoutObserver.observe(el.firstElementChild));
+    if (visualViewport) visualViewport.addEventListener('resize', () => document.documentElement.classList.toggle('pinched', visualViewport.scale > 1.05)); };   // a page someone has pinched larger is theirs to move about
   phoneMenu(names);
 }
-/* a text fades as it leaves its place, so it never lies across the watch */
-function flowPaint(act, je) { const at = scrollY / FLOW.h, near = Math.round(at);
-  FLOW.cue(near);
-  FLOW.screens.forEach((el, i) => { const o = clamp(1.1 - Math.abs(at - i) * 3.2, 0, 1) * (jump ? clamp(je * 3 - 2, 0, 1) : 1), live = i === near && !jump, sheet = el.firstElementChild;
-    el.style.opacity = o; el.style.visibility = o < 0.01 ? 'hidden' : 'visible'; el.inert = !live; if (sheet) sheet.classList.toggle('live', live); });
-  /* one text serves all three works, so it floats over the page and is carried along with it. It must never change its place in the page itself: Safari drops a scroll under way when that happens */
-  if (focus) { const k = FLOW.stopOf(stopCh(focus)), d = at - k; FLOW.text = clamp(1.1 - Math.abs(d) * 3.2, 0, 1); fEl.style.transform = 'translateY(' + (-d * FLOW.h).toFixed(1) + 'px)'; }
-  const name = FLOW.names[FLOW.chapters[near]]; if (FLOW.title.textContent !== name) { FLOW.title.textContent = name; document.body.dataset.screen = FLOW.chapters[near]; } }
-/* the strap follows the scroll from job to job; on a jump it changes on the way */
-function flowStrap(je, dt) { let want = FLOW.wear, off = 0;
-  if (jump) { if (want === rl.role && !FLOW.off) return 0; off = je < 0.5 ? ease(je * 2) : ease(2 - je * 2); if (je < 0.5) want = rl.role; }
-  else { const s = strapAt(RJ.order.length, FLOW.at - 1); off = reduce ? 0 : s.off; want = RJ.order[s.job]; }
-  if (want && want !== rl.role) { buzz(6); snd.strap(1); const pick = FLOW.pick = pickStrap(want).finally(() => { if (FLOW.pick === pick) FLOW.pick = null; }); }
-  FLOW.wait = FLOW.pick ? 1 : FLOW.wait * Math.exp(-dt * 14); if (FLOW.wait < 0.004 || reduce) FLOW.wait = 0;   // a surface still on its way: the watch stays bare until it is here
-  return FLOW.off = Math.max(off, FLOW.wait); }
+/* one row of cards, wherever the finger or its own glide has it */
+function deckPaint(D) { const k = D.item(), x = D.x + (FLOW.hint && FLOW.hint.D === D ? FLOW.hint.x : 0), fresh = k !== D.was;
+  if (D.line) { D.line.style.transform = 'translate3d(' + (-x * D.pitch).toFixed(1) + 'px,0,0)'; D.cards.forEach((c, i) => { const d = Math.abs(i - x); if (d < 2.2 || fresh) c.style.opacity = (1 - 0.7 * Math.min(1, d)).toFixed(3); if (fresh) c.inert = i !== k; }); }
+  else { if (fresh && !jump && !reduce) { D.shift.x = 64 * Math.sign(k - D.was); D.shift.v = 0; } const p = D.shift.x; D.sheet.style.setProperty('--sx', p.toFixed(1) + 'px'); D.sheet.style.setProperty('--so', (1 - Math.min(1, Math.abs(p) / 64)).toFixed(3)); }
+  if (!fresh) return; D.was = k; const i = k - D.first; if (i < 0) return; D.count.textContent = D.one + ' ' + (i + 1) + ' of ' + D.titles.length; D.marks.forEach((b, j) => { if (j === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }); }
+/* anything still on its way */
+function flowBusy() { const t = FLOW.touch, D = FLOW.decks[FLOW.stops[FLOW.at]]; return !!(t && t.mode && t.mode !== 'read') || !!FLOW.turn || !!FLOW.next || !!FLOW.hint || !!FLOW.pick || FLOW.pull.x !== 0 || FLOW.strap.x > 0 || RJ.order[FLOW.job] !== rl.role || (!!D && (D.x !== D.item() || D.item() !== D.was || (!!D.shift && D.shift.x !== 0))); }
+function flowTick(dt) { const g = FLOW.touch, held = g && g.mode === 'x' ? g.deck : null;
+  if (FLOW.next && (!jump || FLOW.je >= 0.72)) { const d = FLOW.next; FLOW.next = 0; FLOW.page(d); }
+  if (FLOW.turn && !jump) { FLOW.turn = null; const D = FLOW.decks[FLOW.stops[FLOW.at]]; if (D && D.line && !FLOW.sided && !D.told && !reduce && D.item() < D.n - 1) { D.told = true; FLOW.hint = { D, t: 0, x: 0 }; } if (Math.abs(FLOW.at - FLOW.stopOf(5)) === 1) loadPhotos(idx.date); }   // the photos of the page next door are made ready while the visitor reads. And the first time on a page with cards, the row moves over a little and back, to show there is more beside it
+  if (FLOW.hint) { const h = FLOW.hint; h.t += dt; const u = clamp((h.t - 0.5) / 1.15, 0, 1), w = Math.sin(Math.PI * u); h.x = 0.17 * w * w; if (u >= 1) FLOW.hint = null; }
+  if (!(g && g.mode === 'y')) follow(FLOW.pull, 0, dt, 7);
+  FLOW.stops.forEach((ch, i) => { const D = FLOW.decks[ch]; if (!D || D === held) return; const k = D.item(); if (reduce || FLOW.screens[i].style.visibility === 'hidden') { D.x = k; D.v = 0; if (D.shift) D.shift.x = D.shift.v = 0; } else { follow(D, k, dt, 7.5); if (D.shift) follow(D.shift, 0, dt, 7.5); } });
+  moonTarget = -FLOW.decks[3].x * TAU / NPROJ;   // the moon turns with the cards
+  if (focus === 'date' || wDate > 0.01) { const x = clamp(FLOW.decks[5].x, 0, photos.length - 1), i = Math.floor(x + 0.001), f = Math.abs(x - i) < 0.002 ? 0 : x - i, b = f > 0 && photos[i + 1]; photoA.material.map = photos[i]; photoA.position.x = DX - f * 2.63; photoB.visible = !!b; if (b) { photoB.material.map = b; photoB.position.x = DX + (1 - f) * 2.63; } } }   // and the photos lie edge to edge, as their titles do
+/* the old text is gone before the watch is half way; the new one comes up as the watch arrives */
+function flowPaint(je) { const T = jump ? FLOW.turn : null, near = T && je < 0.5 ? T.from : FLOW.at, sm = (u) => { u = clamp(u, 0, 1); return u * u * (3 - 2 * u); }, away = T ? sm(je / 0.3) : 1, here = T ? sm((je - 0.56) / 0.4) : 1;
+  FLOW.screens.forEach((el, i) => { const to = i === FLOW.at, o = to ? Math.max(here, T ? T.o[i] * (1 - away) : 0) : T ? T.o[i] * (1 - away) : 0, y = FLOW.pull.x + (T ? to && here > 0 ? T.dir * 30 * (1 - here) : -T.dir * 34 * away : 0), live = to && (!T || je > 0.6), on = o > 0.004;
+    if (on || el.style.visibility !== 'hidden') { el.style.opacity = o.toFixed(3); el.style.transform = 'translate3d(0,' + y.toFixed(1) + 'px,0)'; el.style.visibility = on ? 'visible' : 'hidden'; }
+    if (el.inert === live) el.inert = !live; el.firstElementChild.classList.toggle('live', live); const D = FLOW.decks[FLOW.stops[i]]; if (D && (on || to)) deckPaint(D); });
+  if (!T || je > 0.45) FLOW.foot(); const quiet = !!T && je < 0.62; cueEl.classList.toggle('off', quiet || FLOW.at === FLOW.stops.length - 1); FLOW.sideEl.classList.toggle('off', quiet);
+  const ch = FLOW.stops[near], name = FLOW.names[ch]; if (FLOW.title.textContent !== name) { FLOW.title.textContent = name; document.body.dataset.screen = ch; } }
+/* another job, another strap: the old one slides off, and only once the watch is bare does the new one come on. It loosens a little while the finger is still deciding */
+function flowStrap(dt) { const S = FLOW.strap, want = RJ.order[FLOW.job], other = want !== rl.role, D = FLOW.decks[1];
+  if (reduce) S.x = FLOW.pick ? 1 : 0; else follow(S, other || FLOW.pick ? 1 : Math.min(0.24, Math.abs(D.x - FLOW.job) * 0.5), dt, 9.5);
+  if (other && (reduce || S.x > 0.975)) { buzz(6); snd.strap(1); S.v = 0; const pick = FLOW.pick = pickStrap(want).finally(() => { if (FLOW.pick === pick) FLOW.pick = null; }); }   // a surface still on its way: the watch stays bare until it is here
+  return FLOW.off = clamp(S.x, 0, 1); }
 /* one small button for anyone who wants to go straight somewhere */
 function phoneMenu(names) {
   const button = document.createElement('button'), menu = document.createElement('dialog'); button.id = 'm-menu'; menu.id = 'm-sheet';
@@ -3705,9 +3733,9 @@ function phoneMenu(names) {
   menu.setAttribute('aria-label', 'Menu'); const c = CT.contact || {};
   menu.innerHTML = '<button class="m-close" aria-label="Close menu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m4.5 4.5 11 11M15.5 4.5l-11 11"/></svg></button><nav aria-label="Sections"></nav><div class="m-links"></div>'; document.body.appendChild(menu);
   const nav = menu.querySelector('nav'), links = menu.querySelector('.m-links'), close = () => menu.close();
-  names.forEach((name, ch) => { const b = document.createElement('button'); b.textContent = name; b.dataset.ch = ch; if (ch >= S0 && ch < S0 + 3) b.className = 'm-sub'; b.onclick = () => { close(); audioOn(); jumpTo(ch); }; nav.appendChild(b); });
+  FLOW.stops.forEach((ch) => { const b = document.createElement('button'); b.textContent = names[ch]; b.dataset.ch = ch; b.onclick = () => { close(); audioOn(); jumpTo(ch); }; nav.appendChild(b); });
   if (c.email) links.insertAdjacentHTML('beforeend', '<a href="mailto:' + c.email + '">Email</a>'); if (c.linkedin) links.insertAdjacentHTML('beforeend', '<a href="' + c.linkedin + '" target="_blank" rel="noopener">LinkedIn</a>');
-  button.onclick = () => { const here = FLOW.chapters[Math.round(scrollY / FLOW.h)]; nav.querySelectorAll('button').forEach((b) => { if (+b.dataset.ch === here) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); menu.showModal(); };
+  button.onclick = () => { const here = FLOW.stops[FLOW.at]; nav.querySelectorAll('button').forEach((b) => { if (+b.dataset.ch === here) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); menu.showModal(); };
   menu.querySelector('.m-close').onclick = close; menu.addEventListener('click', (e) => { if (e.target === menu) close(); });
 }
 /* the pen: a beat after the strap copy comes into view, "straps" gets struck out and "caps" written over it */
@@ -3989,7 +4017,7 @@ for (const pin of intPins) {
     for (const type of ['pointerenter','pointerleave','focus','blur']) source.addEventListener(type,sync);
   }
 }
-function pickInt(k) { $('alpine').hidden = k !== 'snow'; $('int-mechanism').textContent = partLabels[k]; seenI.add(k); menuNudge(); zbLabel('Zoom out'); document.body.classList.add('dotted'); selInt = zoomK = k; const r = INTS[k]; cbPanel.classList.add('zoomed'); document.body.classList.add('zoomed'); $('int-d').hidden = false; $('int-t').textContent = r[1]; { const nx = INT_LOOP[(INT_LOOP.indexOf(k) + 1) % INT_LOOP.length], nb = $('int-next'); if (nb) { nb.textContent = 'Next: ' + INT_NAME[nx]; nb.dataset.next = nx; FLOW.lastHobby?.(k); } } footFix(k === 'soccer'); $('int-b').textContent = r[2]; $('int-l').textContent = r[3];
+function pickInt(k) { $('alpine').hidden = k !== 'snow'; $('int-mechanism').textContent = partLabels[k]; seenI.add(k); menuNudge(); zbLabel('Zoom out'); document.body.classList.add('dotted'); selInt = zoomK = k; const r = INTS[k]; cbPanel.classList.add('zoomed'); document.body.classList.add('zoomed'); $('int-d').hidden = false; $('int-t').textContent = r[1]; { const nx = INT_LOOP[(INT_LOOP.indexOf(k) + 1) % INT_LOOP.length], nb = $('int-next'); if (nb) { nb.textContent = 'Next: ' + INT_NAME[nx]; nb.dataset.next = nx; } } footFix(k === 'soccer'); $('int-b').textContent = r[2]; $('int-l').textContent = r[3];
   const ol = $('int-list'); ol.className = r[6] ? 'num' : ''; ol.hidden = !r[4].length; $('int-l').hidden = !r[4].length || !r[3]; ol.replaceChildren(...r[4].map((t) => { const li = document.createElement('li'); const item = typeof t === 'string' ? { name: t } : t; const url = item.url || ''; if (/^https:\/\//i.test(url)) { const a = document.createElement('a'); a.textContent = item.name; a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; li.appendChild(a); } else li.textContent = item.name; return li; }));
   $('int-ph').replaceChildren(...r[5].map((p) => { const im = document.createElement('img'); im.src = p.src; im.alt = p.alt || ''; im.loading = 'lazy'; return im; }));
   intPins.forEach((p) => p.classList.toggle('sel', p.dataset.int === k)); $('int-deck').hidden = k !== 'music'; document.body.classList.toggle('deck', k === 'music'); document.body.classList.toggle('cook', k === 'cooking'); document.body.classList.toggle('pitch', k === 'soccer'); $('int-score').hidden = k !== 'soccer'; { const cb = $('pit-curl'); if (cb) cb.hidden = k !== 'soccer'; } soccerBoard.show(k === 'soccer'); if (!musicAcrossSite && k !== 'music') setNeedle(false); spotShow(k === 'music'); }
@@ -4727,14 +4755,14 @@ const HERO_VIEW = Math.atan(0.4 * 1.6 * Math.tan(rad(camera.fov / 2)));   // the
    begins is read from the page (it changes with the screen, the fonts and what is open), and the watch eases between them as the chapters turn */
 const mobL = { t: new Array(N).fill(-1), top: 48, pt: -1, n: 0, more: false }, moreEl = $('more'), topEl = $('top');
 const workBack = $('zback');
-const sheetOf = (k) => FLOW.on && k === 1 ? FLOW.screens[1].firstElementChild : k >= S0 && k < S0 + 3 ? fEl : panels.find((q) => +q.dataset.ch === k);
+const sheetOf = (k) => FLOW.on ? FLOW.screens[FLOW.stopOf(k)].firstElementChild : k >= S0 && k < S0 + 3 ? fEl : panels.find((q) => +q.dataset.ch === k);
 function mobMeasure() { mobL.top = topEl.offsetHeight; mobL.workTop = FLOW.on && focus ? mobL.top - 6 : workBack.offsetTop + workBack.offsetHeight + 6; for (let k = 0; k < N; k++) { const p = sheetOf(k); mobL.t[k] = p ? p.offsetTop : H * 0.62; }
-  if (FLOW.on) [...FLOW.screens.map((el) => el.firstElementChild), fEl].map((p) => { return p && [p, p.scrollHeight - p.clientHeight > 6]; }).forEach((x) => x && x[0].classList.toggle('long', x[1])); }   // only a text that really is too long scrolls by itself: one that is a pixel over would swallow the swipe meant for the page
+  if (FLOW.on) FLOW.measure(), FLOW.texts.map((p) => [p, p.scrollHeight - p.clientHeight > 6]).forEach(([p, long]) => p.classList.toggle('long', long)); }   // only a text that really is too long scrolls by itself: one that is a pixel over would swallow the swipe meant for the page
 function mobLayout(P, je) {
   const active = jump ? jump.i : Math.round(P.pe), layoutKey = (focus || '') + ':' + active + ':' + !!jump;
   if (mobL.key !== layoutKey) { mobL.key = layoutKey; mobL.n = 0; }
   if (mobL.n <= 0) { mobL.n = 1; mobMeasure();
-    const lp = focus ? fEl : sheetOf(active); let more = false;   /* a sheet with more than fits scrolls inside itself, and says so */
+    const lp = focus && !FLOW.on ? fEl : sheetOf(active); let more = false;   /* a sheet with more than fits scrolls inside itself, and says so */
     [fEl, ...panels].forEach((p) => { if (p === lp) { const ovf = p.scrollHeight > p.clientHeight + 2, m = ovf && p.scrollHeight - p.scrollTop - p.clientHeight > 8; p.classList.toggle('ovf', ovf); p.classList.toggle('more', m); p.classList.toggle('scr', p.scrollTop > 4); more = m; } else { if (p.scrollTop && !(parseFloat(p.style.opacity) > 0.01)) p.scrollTop = 0; p.classList.remove('more', 'scr'); } });
     if (more !== mobL.more) { mobL.more = more; moreEl.classList.toggle('on', more); } }
   const T = mobL.t, a = jump ? clamp(Math.round(jump.c0), 0, N - 1) : Math.min(N - 2, Math.floor(P.pe)), b = jump ? jump.i : a + 1, u = jump ? je : clamp(P.pe - a, 0, 1), to = lerp(T[a], T[b], u);
@@ -4763,7 +4791,7 @@ async function frame(now) {
     live: (cur >= CD - 0.05 && cur <= CB + 0.05) || !!zoomK || cz > 0.002 || !muted || (!!FILM.it && !filmV.paused),
     interactive: intro.on || !!jump || !!down || swapT >= 0 || !!armDrag || !!PAN.tgt || !!slide ||
       (zoomK === 'soccer' && (PIT.mode === 'fly' || !!PIT.aim)) || QR.some((q) => q.t >= 0) ||
-      Math.abs(cur - mobileChapter) > 0.002 || (FLOW.on && (FLOW.wait > 0 || !!FLOW.pick || Math.abs(FLOW.at - clamp(scrollY / FLOW.h, 0, FLOW.screens.length - 1)) > 0.0008)) ||
+      Math.abs(cur - mobileChapter) > 0.002 || (FLOW.on && flowBusy()) ||
       Math.abs(tx) + Math.abs(ty) + Math.abs(dragX - tx) + Math.abs(dragY - ty) + Math.abs(hy - heroYaw) + Math.abs(hp - heroPitch) > 0.02
   })) { requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); }); return; }
   // Deliberate idle gaps aren't dropped frames. Restore full detail once motion stops.
@@ -4772,9 +4800,8 @@ async function frame(now) {
   quality = motionQuality(now, now - last, moving);
   const dt = clamp((now - last) / 1000, 0, 0.05), motionDt = mobileViewport.matches ? clamp((now - last) / 1000, 0, 0.25) : dt; last = now; size();   // clamped: the first frame's timestamp can be earlier than the moment the script finished
   if (intro.on) { if (scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' }); cur = 0; sPrev = 0; }
-  if (FLOW.on && !intro.on) {   // the watch keeps up with the finger, a breath behind it so a jerky scroll still looks smooth
-    const to = clamp(scrollY / FLOW.h, 0, FLOW.screens.length - 1); if (!jump) { FLOW.at = reduce ? to : FLOW.at + (to - FLOW.at) * (1 - Math.exp(-motionDt * 16)); if (Math.abs(to - FLOW.at) < 0.0008) FLOW.at = to; mobileChapter = Math.round(cur = chapterAt(FLOW.chapters, FLOW.at)); if (zoomK && Math.abs(to - FLOW.stopOf(CB)) > 0.12) zoomOut(); } }
-  brakeCheck(); let target = FLOW.on ? cur : mobileViewport.matches ? mobileChapter : cur;
+  if (FLOW.on && !intro.on) flowTick(motionDt);
+  brakeCheck(); let target = mobileViewport.matches ? mobileChapter : cur;
   if (!mobileViewport.matches && !SNAP) target = settle(clamp(scrollY / total(), 0, 1) * (N - 1));
   else if (!mobileViewport.matches && !jump && !intro.on) { const u = clamp(scrollY / PITCH, 0, SLAST), AB = N - 2;
     /* inside an About Me interest, a scroll first zooms back out to the About Me menu; everywhere else scroll steps continuously through Home -> Experience -> Projects -> Coding projects -> Writing -> Film -> About Me -> Contact */
@@ -4784,7 +4811,7 @@ async function frame(now) {
     else { const d = target - cur, moonZoom = (cur >= CD - 0.05 && cur <= S0 + 0.05) && (target >= CD - 0.05 && target <= S0 + 0.05), cap = motionDt * Math.max(moonZoom ? 1 / 1.15 : 1 / 0.6, Math.abs(d) / 0.9); cur += clamp(d * (1 - Math.exp(-motionDt * (moonZoom ? 3.2 : 6))), -cap, cap); if (Math.abs(target - cur) < 0.0005) cur = target; } }   /* the camera follows the scroll at its own pace: gently gliding into Coding projects, crisp elsewhere */
   if (!jump && !intro.on && cur <= S0 - 0.9 && STOP.join() !== WORK0.join()) workOrder(WORK0);   // back at the dial or before it: the three works return to their usual order
   let P = poseAt(cur), cv = cur, je = 1;
-  if (jump) { if (jump.hold != null) jump.t = jump.hold; else jump.t += motionDt / (jump.duration || lerp(0.9, 1.5, clamp(jump.far / 5, 0, 1))); const x = clamp(jump.t, 0, 1); je = x * x * x * (x * (x * 6 - 15) + 10); const A = jump.from, B = jump.to;
+  if (jump) { if (jump.hold != null) jump.t = jump.hold; else jump.t += motionDt / (jump.duration || lerp(0.9, 1.5, clamp(jump.far / 5, 0, 1))); const x = clamp(jump.t, 0, 1); je = jump.glide ? FLOW.je = glide(x) : x * x * x * (x * (x * 6 - 15) + 10); const A = jump.from, B = jump.to;
     P = { rx: lerp(A.rx, B.rx, je), ry: lerp(A.ry, B.ry, je), rz: lerp(A.rz, B.rz, je), sc: lerp(A.sc, B.sc, je) * (1 - 0.1 * Math.sin(Math.PI * je) * clamp(jump.far / 3, 0, 1)), sy: lerp(A.sy, B.sy, je), f: mix(A.f, B.f, je), z: mix(A.z, B.z, je), o: mix(A.o, B.o, je), bg: mix(A.bg, B.bg, je), pe: jump.i };
     cv = lerp(jump.c0, jump.i, je); jump.cv = cv; if (x >= 1) { const th = jump.then; jump = null; cur = Math.round(cv); if (th) th(); } }
   lastPose = P; const pe = P.pe, act = Math.round(pe);
@@ -4820,8 +4847,6 @@ async function frame(now) {
   /* whole turns the visitor spun in are dropped while they can't be seen (fully free or fully hidden), so leaving Home or Experience never unwinds several turns at once */
   /* by the clock, not by the frame: the watch keeps up with the hand just as closely at 60 frames a second as at 120 */
   const chase = (rate) => 1 - Math.exp(-dt * rate);
-  /* the turn a visitor gave the watch belongs to the screen they gave it on: moving on, it comes back round to face them */
-  if (FLOW.on && !down && Math.abs(FLOW.at - Math.round(FLOW.at)) > 0.08) { heroYaw += (360 * Math.round(heroYaw / 360) - heroYaw) * chase(9); heroPitch -= heroPitch * chase(9); }
   if (!down) { const ease = Math.exp(-dt * 8.7); tx *= ease; ty *= ease; if (freeW > 0.999 || freeW < 0.001) { const k = 360 * Math.round(hy / 360); if (k) { hy -= k; heroYaw -= k; } } }
   dragX += (tx - dragX) * chase(26); dragY += (ty - dragY) * chase(26); hy += (heroYaw - hy) * chase(24); hp += (heroPitch - hp) * chase(24);
   const swayT = reduce || mobileViewport.matches ? 0 : (act === 0 || act === N - 1) ? 1 : (act === CB || act === 1 ? 1 : 0.3) * (1 - fe) * (1 - 0.8 * cz);
@@ -4856,13 +4881,13 @@ async function frame(now) {
      dial would burn out to white: turn it by the angle it lost, so the light falls on every screen as it does on the laptop */
   const front = (c) => Math.max(1 - clamp(c, 0, 1), clamp(c - (N - 2), 0, 1)), faceOn = jump ? lerp(front(jump.c0), front(jump.i), je) : front(cv);   // Home and Contact only
   const lost = camera.aspect < 1.2 ? HERO_VIEW - Math.atan((mob ? 0 : 0.4 * camera.aspect) * Math.tan(rad(camera.fov / 2))) : 0;
-  e.set(rad(lerp(P.rx, -6, fe) + dragY + hp * freeW + Math.sin(s * 0.5) * 1.5 * sway + ZSIGN * zTilt[0] + Math.sin(s * 0.31) * 2.5 * pan), rad(P.ry + dragX + hy * freeW + Math.sin(s * 0.33) * 4 * sway + zTilt[1] + Math.sin(s * 0.23 + 1) * 6 * pan) - lost * faceOn, rad(P.rz + zTilt[2]), 'XYZ');
+  e.set(rad(lerp(P.rx, -6, fe) + dragY + hp * freeW + Math.sin(s * 0.5) * 1.5 * sway + ZSIGN * zTilt[0] + Math.sin(s * 0.31) * 2.5 * pan), rad(P.ry + dragX + hy * freeW + Math.sin(s * 0.33) * 4 * sway + zTilt[1] + Math.sin(s * 0.23 + 1) * 6 * pan) - lost * faceOn, rad(P.rz + zTilt[2]), 'XYZ'); if (FLOW.pull.x) e.x += rad(FLOW.pull.x * 0.09);   // held by a finger, the watch gives a little
   root.quaternion.setFromEuler(e); root.scale.setScalar(sc);
   const fc = FZ.c;
   v.set(lerp(P.f[0], fc[0], fe), lerp(P.f[1], fc[1], fe), lerp(P.f[2], ZD + P.z[2] * (1 - fe), fe)).multiplyScalar(sc).applyQuaternion(root.quaternion);
   // Leave room for the left navigation and writing labels on landscape phones.
   const landscapeShift = !mob && W <= 1000 && H <= 540 ? 0.041 * fe : 0;
-  const cx = mob ? 0 : visW * (landscapeShift - 0.2), cy = mob ? visH * (0.5 - mobileCenter / H) : 0;
+  const cx = mob ? 0 : visW * (landscapeShift - 0.2), cy = mob ? visH * (0.5 - (mobileCenter + FLOW.pull.x * 0.8) / H) : 0;
   root.position.set(cx - v.x, cy - v.y, -v.z); glow.position.x = cx; glow.position.y = cy;
   zoomApply(dt, sc, cx, cy, act);
   let lc = [cx, cy], scU = sc; if (intro.on) { const r = introPose(dt, visW, visH, mob, sc, cx, cy); lc = r.lc; scU = r.s; glow.position.x = lc[0]; glow.position.y = lc[1]; }
@@ -4886,7 +4911,7 @@ async function frame(now) {
   if (!movementStarted && (!movementHidden || jump?.i === CB)) prepareMovement();
   rotorPhysics(dt);
   let so = 0; natoP = 1;
-  if (FLOW.on) so = flowStrap(je, motionDt);
+  if (FLOW.on) so = flowStrap(motionDt);
   if (swapT >= 0 && RAIL) { const was = swapT; if (!swapHold) swapT += dt; so = railStep(was, swapT, P.sy); }
   else if (swapT >= 0) { const was = swapT; if (!swapHold) swapT += dt; const T = swapT, sm = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
     if (was < 0.34 && T >= 0.34) snd.strap(0);
@@ -4942,10 +4967,10 @@ async function frame(now) {
     if (needShadow) renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera); if (RAIL) railOverlay(mob);
   }
-  if (FLOW.on) flowPaint(act, je); else panels.forEach((p) => { const k = +p.dataset.ch; let o, ty2 = 0; if (jump) o = k === jump.i ? clamp(je * 3 - 2, 0, 1) : clamp(1 - je * 3, 0, 1) * (parseFloat(p.style.opacity) > 0.01 ? 1 : 0); else { o = clamp(1 - Math.abs(pe - k) * 2.4, 0, 1); ty2 = (k - pe) * 40; }
+  if (FLOW.on) flowPaint(je); else panels.forEach((p) => { const k = +p.dataset.ch; let o, ty2 = 0; if (jump) o = k === jump.i ? clamp(je * 3 - 2, 0, 1) : clamp(1 - je * 3, 0, 1) * (parseFloat(p.style.opacity) > 0.01 ? 1 : 0); else { o = clamp(1 - Math.abs(pe - k) * 2.4, 0, 1); ty2 = (k - pe) * 40; }
     o *= (k === CD ? 1 - fe : 1); p.style.opacity = o; p.style.transform = 'translateY(' + ty2 + 'px)'; p.classList.toggle('live', k === act && !jump && !(k === CD && focus)); p.style.visibility = o < 0.01 ? 'hidden' : 'visible'; });
   fixTick(dt);
-  { const o = fe * tf * FLOW.text; fEl.style.opacity = o; fEl.style.visibility = o < 0.01 ? 'hidden' : 'visible'; }
+  { const o = fe * tf; fEl.style.opacity = o; fEl.style.visibility = o < 0.01 ? 'hidden' : 'visible'; }
   { const subOpen = act >= S0 && act < CB, na = navOf(act);
     if (rail.classList.contains('sub-open') !== subOpen) {
       rail.classList.toggle('sub-open', subOpen);
@@ -4969,7 +4994,7 @@ async function frame(now) {
       : [[0, 0], [1, 0.25], [2, 0.5], [CB - 1, 0.5], [CB, 0.75], [N - 1, 1]];
     let q = 1; for (let k = 0; k < PTS.length - 1; k++) if (pe < PTS[k + 1][0]) { const a = PTS[k], b = PTS[k + 1]; q = a[1] + (b[1] - a[1]) * clamp((pe - a[0]) / (b[0] - a[0]), 0, 1); break; }
     rail.style.setProperty('--p', clamp(q, 0, 1).toFixed(4)); }
-  if (!intro.on && cueY0 == null) cueY0 = scrollY; if (!cueGone && cueY0 != null && (Math.abs(scrollY - cueY0) > 8 || jump)) cueGone = true; cueEl.classList.toggle('off', FLOW.on ? !!jump || Math.abs(scrollY / FLOW.h - Math.round(scrollY / FLOW.h)) > 0.12 || scrollY > FLOW.h * (FLOW.screens.length - 1.5) : cueGone || act >= N - 1);   /* the arrow is only an invitation: the first scroll or move puts it away for the visit */
+  if (!intro.on && cueY0 == null) cueY0 = scrollY; if (!cueGone && cueY0 != null && (Math.abs(scrollY - cueY0) > 8 || jump)) cueGone = true; if (!FLOW.on) cueEl.classList.toggle('off', cueGone || act >= N - 1);   /* the arrow is only an invitation: the first scroll or move puts it away for the visit */
   const near = !jump && Math.abs(pe - act) < 0.15 && !focus && fe < 0.2;
   hots.forEach((h) => { const on = near && +h.dataset.ch === act && !(zoomK && h.dataset.int); h.classList.toggle('on', on); if (h.inert === on) h.inert = !on; if (on) { anchors[h.dataset.k].getWorldPosition(v).project(camera); h.style.transform = 'translate(' + ((v.x * 0.5 + 0.5) * W) + 'px,' + ((-v.y * 0.5 + 0.5) * H) + 'px)'; } });
   pullTick(W, H);

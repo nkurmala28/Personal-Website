@@ -1498,8 +1498,8 @@ if (!RAIL) {
 }
 /* The phone redesign on trial: up and down turns to the next page, sideways goes through what is on it (jobs, projects, articles, photos, hobbies). Nothing scrolls by itself: every move is played here, at its own pace. Open the site with ?m=2 (set in index.html) */
 const M2 = !RAIL && document.documentElement.classList.contains('m2');
-const FLOW = { on: false, stops: [0, 1, 3, 4, 5, 6, 7], at: 0, screens: [], decks: {}, job: 0, turn: null, je: 0, next: 0, touch: null, pull: { x: 0, v: 0 }, strap: { x: 0, v: 0 }, off: 0, pick: null, hint: null, sided: false,
-  stopOf: (ch) => FLOW.stops.indexOf(ch === 2 ? 3 : ch) };   // M2: the chapters that are a page (the overview of the three works is left out), the page the visitor is on, each page's row of cards, and what the finger is doing
+const FLOW = { on: false, stops: [0, 1, 2, 3, 4, 5, 6, 7], at: 0, screens: [], decks: {}, job: 0, turn: null, je: 0, next: 0, touch: null, pull: { x: 0, v: 0 }, strap: { x: 0, v: 0 }, off: 0, pick: null, hint: null, sided: false,
+  stopOf: (ch) => FLOW.stops.indexOf(ch) };   // M2: the chapters that are a page, the page the visitor is on, each page's row of cards, and what the finger is doing
 let natoP = 1;
 const gStrap = LAY.strap.g;
 /* the cross-section, as [across, height]: a padded strap is domed between its seams and thin at its edges, webbing is flat with a rolled selvedge. Faces are one smooth sheet; groups are face, lining, edges (with the cut ends) */
@@ -2964,7 +2964,7 @@ function poseAt(c) { const i = Math.min(N - 2, Math.floor(c)), t = ease(c - i), 
    That includes the zoom: a jump that crosses the three complications does not dive into them on the way past */
 let cur = 0, jump = null, lastPose = poseAt(0), zNow = { fe: 0, c: [0, MC], s: 6.2, r: 3.1, k: null };
 function zsnap(c) { focusPath(c); return { fe: focusAmount(c), c: FZ.c.slice(), s: FZ.s, r: FZ.r, k: stopKey(c) }; }
-function jumpTo(i, then) { if (mobileViewport.matches && FLOW.on) { if (i === CD) i = S0; if (!FLOW.leave(i)) { if (then) then(); return; } }
+function jumpTo(i, then) { if (mobileViewport.matches && FLOW.on && !FLOW.leave(i)) { if (then) then(); return; }
   caught[i] = true; sPrev = i; workHold = null; if (typeof WG !== 'undefined') WG.to = -1; if (i > 1) lockOff = true;   // a jump is not a skim: the catch leaves it alone
   // Phone sections are explicit destinations. Reading within a section never changes the scene.
   const phone = mobileViewport.matches;
@@ -3545,11 +3545,12 @@ let freeNow = 1, swayS = 1;   // the drag's current weight on the pose, and the 
 let heroYaw = 0, heroPitch = 0, hy = 0, hp = 0, tx = 0, ty = 0, dragX = 0, dragY = 0, down = null;
 const wv = new THREE.Vector3(); let touchHold = false;
 function onWatch(e) { const r = canvas.getBoundingClientRect(), px = (v) => { v.project(camera); return [r.left + (v.x * 0.5 + 0.5) * r.width, r.top + (0.5 - v.y * 0.5) * r.height]; }; root.getWorldPosition(wv); const z = wv.z, x0 = wv.x, y0 = wv.y, c = px(wv), ed = px(wv.set(x0 + 21 * root.scale.x, y0, z)); return Math.hypot(e.clientX - c[0], e.clientY - c[1]) < Math.abs(ed[0] - c[0]); }
-canvas.addEventListener('pointerdown', (e) => { touchHold = false; if (focus || intro.on) return; if (propsGrab(e)) { touchHold = true; return; } if (qrPick(e)) return; const hero = FLOW.on ? cur < 0.5 || cur > N - 1.5 : cur < 1.3 || cur > N - 1.2, own = e.pointerType !== 'mouse' && (hero || Math.round(cur) === CB) && onWatch(e);   /* a finger on the watch does not hold the page: the canvas is touch-action pan-y, so a swipe up or down still scrolls and a sideways drag comes here to turn the watch (and may then tilt it too) */
-  down = { x: e.clientX, y: e.clientY, yaw: heroYaw, pitch: heroPitch, tx, ty, hero, mouse: e.pointerType === 'mouse' || own }; });
+canvas.addEventListener('pointerdown', (e) => { touchHold = false; if (focus || intro.on) return; if (propsGrab(e) || panHand.grab(e)) { touchHold = true; return; } if (qrPick(e)) return; const hero = FLOW.on ? cur < 0.5 || cur > N - 1.5 : cur < 1.3 || cur > N - 1.2, own = e.pointerType !== 'mouse' && (hero || Math.round(cur) === CB) && onWatch(e);   /* a finger on the watch does not hold the page: the canvas is touch-action pan-y, so a swipe up or down still scrolls and a sideways drag comes here to turn the watch (and may then tilt it too) */
+  down = { x: e.clientX, y: e.clientY, yaw: heroYaw, pitch: heroPitch, tx, ty, hero, mouse: e.pointerType === 'mouse' || own, gain: e.pointerType === 'touch' ? 1.6 : 1 }; });
 canvas.addEventListener('touchstart', (e) => { if (touchHold && e.cancelable) e.preventDefault(); }, { passive: false });
 canvas.addEventListener('touchmove', (e) => { if (touchHold && e.cancelable) e.preventDefault(); }, { passive: false });
-addEventListener('pointermove', (e) => { if (!down || (FLOW.on && e.pointerType === 'touch' && FLOW.touch?.mode !== 'turn')) return; const dx = e.clientX - down.x, dy = e.clientY - down.y; if (down.hero) { heroYaw = down.yaw + dx * 0.5; if (down.mouse) heroPitch = clamp(down.pitch + dy * 0.4, -80, 80); } else { tx = clamp(down.tx + dx * 0.35, -70, 70); if (down.mouse) ty = clamp(down.ty + dy * 0.2, -25, 25); } });
+addEventListener('pointermove', (e) => { if (!down || (FLOW.on && e.pointerType === 'touch' && FLOW.touch?.mode !== 'turn')) return; const dx = (e.clientX - down.x) * down.gain, dy = (e.clientY - down.y) * down.gain;   /* a thumb has less room than a mouse, so it turns the watch further */
+  if (down.hero) { heroYaw = down.yaw + dx * 0.5; if (down.mouse) heroPitch = clamp(down.pitch + dy * 0.4, -80, 80); } else { tx = clamp(down.tx + dx * 0.35, -70, 70); if (down.mouse) ty = clamp(down.ty + dy * 0.2, -25, 25); } });
 ['pointerup', 'pointercancel'].forEach((ev) => addEventListener(ev, () => { down = null; touchHold = false; }));
 
 
@@ -3626,7 +3627,7 @@ if (M2) phoneFlow();
 function phoneFlow() {
   const feed = document.createElement('div'), copy = $('copy'), home = [...copy.children], side = document.createElement('button'); feed.id = 'feed'; side.id = 'side'; side.className = 'off';
   const tag = (name, cls, text) => { const el = document.createElement(name); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
-  const names = ['Home', 'Experience', 'Projects', 'Coding projects', 'Writing', 'Film', 'Interests', 'Contact'], hobbies = ['music', 'soccer', 'cooking', 'snow'], bare = (t) => t.replace(/[“”"]/g, '');
+  const names = ['Home', 'Experience', 'Selected work', 'Coding projects', 'Writing', 'Film', 'Interests', 'Contact'], hobbies = ['music', 'soccer', 'cooking', 'snow'], bare = (t) => t.replace(/[“”"]/g, '');
   FLOW.names = names; FLOW.job = Math.max(0, RJ.order.indexOf(rl.role));
   FLOW.screens = FLOW.stops.map((ch) => { const el = tag('section', 'screen'); el.dataset.screen = ch; el.setAttribute('aria-label', names[ch]); feed.appendChild(el); return el; });
   /* the line above the cards: which one of how many, and a dot for each */
@@ -3651,7 +3652,7 @@ function phoneFlow() {
   let foot = ''; FLOW.foot = () => { const D = deckNow(), k = D ? D.item() : 0, on = D && D.next[k + 1] || '', key = FLOW.at + ':' + k; if (key === foot) return; foot = key; const down = FLOW.at < FLOW.stops.length - 1 ? names[FLOW.stops[FLOW.at + 1]] : '';
     cueWord.textContent = FLOW.at ? down : ''; cueEl.setAttribute('aria-label', down ? 'Next page: ' + down : 'Last page'); cueEl.classList.toggle('big', !FLOW.at); cueEl.classList.toggle('quiet', !!on); if (on) { side.firstElementChild.textContent = innerWidth < 360 && here() === 1 ? 'Next job' : on; side.setAttribute('aria-label', 'Next: ' + on); } side.hidden = !on; };
   /* the page is about to turn to chapter i. Says false when it is already there */
-  FLOW.leave = (i) => { const to = FLOW.stopOf(i); if (zoomK) zoomOut(); if (to === FLOW.at && !jump) return false; FLOW.hint = null; FLOW.next = 0; FLOW.je = 0;
+  FLOW.leave = (i) => { const to = FLOW.stopOf(i); if (zoomK) zoomOut(); if (to === FLOW.at && !jump) return false; document.body.classList.remove('tour'); FLOW.hint = null; FLOW.next = 0; FLOW.je = 0;
     FLOW.turn = { from: FLOW.at, to, dir: Math.sign(to - FLOW.at) || 1, o: FLOW.screens.map((el) => +el.style.opacity || 0) }; FLOW.at = to; FLOW.screens[to].querySelectorAll('.card').forEach((c) => { c.scrollTop = 0; }); return true; };
   /* one page up or down. A second swipe during a turn waits until that one is nearly done, so none is lost and none is rushed */
   FLOW.page = (dir) => { const to = FLOW.at + dir; if (intro.on || to < 0 || to >= FLOW.stops.length) return; if (jump && FLOW.je < 0.72 && FLOW.turn && FLOW.turn.dir === dir) { FLOW.next = dir; return; } jumpTo(FLOW.stops[to]); wakeMobileFrames(); };
@@ -3667,8 +3668,8 @@ function phoneFlow() {
     FLOW.touch = { mode: null, x: t.clientX, y: t.clientY, dx: 0, dy: 0, vx: 0, vy: 0, at: e.timeStamp, sheet: e.target.closest('.long') }; wakeMobileFrames(); }, { passive: true });
   addEventListener('touchmove', (e) => { const g = FLOW.touch; if (!g || e.touches.length > 1) return; const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y, dt = Math.max(1, e.timeStamp - g.at), k = Math.min(1, dt / 50);
     g.vx += ((dx - g.dx) / dt - g.vx) * k; g.vy += ((dy - g.dy) / dt - g.vy) * k; g.dx = dx; g.dy = dy; g.at = e.timeStamp;
-    if (!g.mode) { const way = axisOf(dx, dy); if (!way) return; const D = deckNow(), flying = zoomK === 'soccer' && PIT.mode === 'fly', early = jump && FLOW.je < 0.6;
-      g.mode = way === 'y' ? room(g.sheet, dy) ? 'read' : 'y' : !D || flying ? 'turn' : early ? 'none' : 'x';
+    if (!g.mode) { const way = axisOf(dx, dy); if (!way) return; const D = deckNow(), early = jump && FLOW.je < 0.6;
+      g.mode = way === 'y' ? room(g.sheet, dy) ? 'read' : 'y' : !D ? here() === CD ? 'none' : 'turn' : early ? 'none' : 'x';
       if (g.mode === 'turn') { if (down) { down.x = t.clientX; down.y = t.clientY; } } else down = null;
       if (g.mode === 'x') { g.deck = D; g.from = D.x; g.x0 = dx; FLOW.hint = null; } }
     if (g.mode === 'read') return; if (e.cancelable) e.preventDefault(); wakeMobileFrames(); if (reduce) return;
@@ -3690,12 +3691,12 @@ function phoneFlow() {
   FLOW.measure = () => { for (const D of Object.values(FLOW.decks)) if (D.cards) D.pitch = D.cards.length > 1 && D.cards[1].offsetLeft - D.cards[0].offsetLeft || innerWidth; };   // how far it is from one card to the next
   const measure = () => { if (!FLOW.on) return; mobL.n = 0; wakeMobileFrames(); };
   const place = () => { const on = mobileViewport.matches; if (on === FLOW.on) return; let ch = Math.round(cur); FLOW.on = on; FLOW.off = FLOW.strap.x = FLOW.pull.x = 0; FLOW.touch = FLOW.turn = null; names0.forEach(([el, wide, flow]) => { el.textContent = on ? flow : wide; });
-    if (on) { if (ch === CD) cur = mobileChapter = ch = S0; FLOW.at = FLOW.stopOf(ch); track.appendChild(feed); document.body.append(cueEl, side); panels.forEach((p) => { if (+p.dataset.ch !== 1 && +p.dataset.ch !== CD) FLOW.screens[FLOW.stopOf(+p.dataset.ch)].appendChild(p); }); cbPanel.prepend(FLOW.decks[CB].head); moonRot = moonTarget = -idx.moon * TAU / NPROJ; measure(); }
+    if (on) { FLOW.at = FLOW.stopOf(ch); track.appendChild(feed); document.body.append(cueEl, side); panels.forEach((p) => { if (+p.dataset.ch !== 1) FLOW.screens[FLOW.stopOf(+p.dataset.ch)].appendChild(p); }); cbPanel.prepend(FLOW.decks[CB].head); moonRot = moonTarget = -idx.moon * TAU / NPROJ; measure(); }
     else { feed.remove(); side.remove(); FLOW.decks[CB].head.remove(); stage.appendChild(cueEl); copy.append(...home); [...panels, fEl].forEach((p) => { p.style.cssText = ''; }); photoA.position.x = photoB.position.x = DX; photoB.visible = false; photoA.material.map = photos[idx.date]; }
     zbLabel('Zoom out'); if (focus) paint(); };
   FLOW.start = () => { window.__flow = FLOW; photos.forEach((t) => { t.userData.ready = () => { if (FLOW.on) uploads.push(t); }; });
     { const D = FLOW.decks[CB] = { ch: CB, n: 5, first: 1, item: () => zoomK ? hobbies.indexOf(zoomK) + 1 : 0, x: 0, v: 0, pitch: innerWidth, was: 0, shift: { x: 0, v: 0 }, titles: hobbies.map((k) => INT_NAME[k]), next: ['', ...hobbies.map((k) => INT_NAME[k])] }; D.sheet = cbPanel; D.head = head(D, 'Interest'); }
-    FLOW.texts.push(...panels.filter((p) => p.dataset.ch !== '1' && +p.dataset.ch !== CD)); place(); mobileViewport.addEventListener('change', place); addEventListener('resize', measure); document.fonts?.ready.then(measure); FLOW.screens.forEach((el) => mobileLayoutObserver.observe(el.firstElementChild));
+    FLOW.texts.push(...panels.filter((p) => p.dataset.ch !== '1')); place(); mobileViewport.addEventListener('change', place); addEventListener('resize', measure); document.fonts?.ready.then(measure); FLOW.screens.forEach((el) => mobileLayoutObserver.observe(el.firstElementChild));
     if (visualViewport) visualViewport.addEventListener('resize', () => document.documentElement.classList.toggle('pinched', visualViewport.scale > 1.05)); };   // a page someone has pinched larger is theirs to move about
   phoneMenu(names);
 }
@@ -3708,7 +3709,7 @@ function deckPaint(D) { const k = D.item(), x = D.x + (FLOW.hint && FLOW.hint.D 
 function flowBusy() { const t = FLOW.touch, D = FLOW.decks[FLOW.stops[FLOW.at]]; return !!(t && t.mode && t.mode !== 'read') || !!FLOW.turn || !!FLOW.next || !!FLOW.hint || !!FLOW.pick || FLOW.pull.x !== 0 || FLOW.strap.x > 0 || RJ.order[FLOW.job] !== rl.role || (!!D && (D.x !== D.item() || D.item() !== D.was || (!!D.shift && D.shift.x !== 0))); }
 function flowTick(dt) { const g = FLOW.touch, held = g && g.mode === 'x' ? g.deck : null;
   if (FLOW.next && (!jump || FLOW.je >= 0.72)) { const d = FLOW.next; FLOW.next = 0; FLOW.page(d); }
-  if (FLOW.turn && !jump) { FLOW.turn = null; const D = FLOW.decks[FLOW.stops[FLOW.at]]; if (D && D.line && !FLOW.sided && !D.told && !reduce && D.item() < D.n - 1) { D.told = true; FLOW.hint = { D, t: 0, x: 0 }; } if (Math.abs(FLOW.at - FLOW.stopOf(5)) === 1) loadPhotos(idx.date); }   // the photos of the page next door are made ready while the visitor reads. And the first time on a page with cards, the row moves over a little and back, to show there is more beside it
+  if (FLOW.turn && !jump) { FLOW.turn = null; document.body.classList.toggle('tour', FLOW.stops[FLOW.at] === CD); const D = FLOW.decks[FLOW.stops[FLOW.at]]; if (D && D.line && !FLOW.sided && !D.told && !reduce && D.item() < D.n - 1) { D.told = true; FLOW.hint = { D, t: 0, x: 0 }; } if (Math.abs(FLOW.at - FLOW.stopOf(5)) === 1) loadPhotos(idx.date); }   // the photos of the page next door are made ready while the visitor reads. And the first time on a page with cards, the row moves over a little and back, to show there is more beside it
   if (FLOW.hint) { const h = FLOW.hint; h.t += dt; const u = clamp((h.t - 0.5) / 1.15, 0, 1), w = Math.sin(Math.PI * u); h.x = 0.17 * w * w; if (u >= 1) FLOW.hint = null; }
   if (!(g && g.mode === 'y')) follow(FLOW.pull, 0, dt, 7);
   FLOW.stops.forEach((ch, i) => { const D = FLOW.decks[ch]; if (!D || D === held) return; const k = D.item(); if (reduce || FLOW.screens[i].style.visibility === 'hidden') { D.x = k; D.v = 0; if (D.shift) D.shift.x = D.shift.v = 0; } else { follow(D, k, dt, 7.5); if (D.shift) follow(D.shift, 0, dt, 7.5); } });
@@ -3772,7 +3773,7 @@ const snow = (() => { const cv = document.createElement('canvas'); cv.width = cv
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(snowP, 3)); const p = new THREE.Points(geo, new THREE.PointsMaterial({ map: new THREE.CanvasTexture(cv), size: 5, transparent: true, opacity: 0, depthWrite: false, sizeAttenuation: false })); p.frustumCulled = false; p.visible = false; gBr.add(p); return p; })();
 let snowA = 0;
 /* on the stove, while you are in close: a pan of soy glazed tofu stir fry noodles. Take the handle and toss it. Too hard, and dinner ends up in the movement */
-const PAN = { z: ZHOB + 0.92, r: 1.8, off: new THREE.Vector2(), vel: new THREE.Vector2(), tgt: null, food: new THREE.Vector2(), fv: new THREE.Vector2(), hop: 0, hv: 0, a: 0, cool: 0, bits: [], items: [], t: 0 }, gPan = new THREE.Group(), gPanIn = new THREE.Group(), gFood = new THREE.Group(), gSpill = new THREE.Group();
+const TOSS = 0.46, PAN = { z: ZHOB + 0.92, r: 1.8, off: new THREE.Vector2(), vel: new THREE.Vector2(), tgt: null, food: new THREE.Vector2(), fv: new THREE.Vector2(), toss: 0, ask: 0, hop: 0, hv: 0, a: 0, cool: 0, bits: [], items: [], t: 0 }, gPan = new THREE.Group(), gPanIn = new THREE.Group(), gFood = new THREE.Group(), gSpill = new THREE.Group();
 { gPan.visible = false; gBr.add(gPan); gPan.add(gPanIn); gPanIn.add(gFood); gBr.add(gSpill); gPan.position.set(PBAL[0], PBAL[1], 0); const r = prng(321), z = PAN.z, R = PAN.r;
   const mk = (geo, mat, par) => { const me = new THREE.Mesh(geo, mat); me.castShadow = true; par.add(me); return me; }, P = (o) => M('bridges', o);
   const mp = P({ color: 0x25262b, metalness: 0.9, roughness: 0.34 }), mi = P({ color: 0x121214, metalness: 0.5, roughness: 0.5 }), ms = P({ color: 0xd9dce0, metalness: 1, roughness: 0.2 }), mh = P({ color: 0x4a2c16, metalness: 0, roughness: 0.5, clearcoat: 0.5 });
@@ -3790,11 +3791,17 @@ const PAN = { z: ZHOB + 0.92, r: 1.8, off: new THREE.Vector2(), vel: new THREE.V
   for (let i = 0; i < 14; i++) { const a = r() * TAU, q = r() * R * 0.68, t = mk(new THREE.CapsuleGeometry(0.045, 0.34, 3, 6).rotateZ(Math.PI / 2), i % 3 ? mg : mr, gFood); t.position.set(Math.cos(a) * q, Math.sin(a) * q, z + 0.38 + r() * 0.14); t.rotation.z = r() * 3; item(t, 1); }
   for (let i = 0; i < 18; i++) { const k = i % 4, me = mk(k === 0 ? new RoundedBoxGeometry(0.36, 0.36, 0.3, 2, 0.05) : k === 1 ? new THREE.TorusGeometry(0.2, 0.055, 5, 10, 4.2) : new THREE.CapsuleGeometry(0.045, 0.34, 3, 6), k === 0 ? mt : k === 1 ? mn : k === 2 ? mg : mr, gSpill); me.visible = false; PAN.bits.push({ me, on: false, v: new THREE.Vector3(), w: 0 }); }
   anchor('i-pan', gPanIn, hd[0] * (R + 2.2), hd[1] * (R + 2.2), z + 0.95); anchor('pan-o', gBr, PBAL[0], PBAL[1], z); anchor('pan-x', gBr, PBAL[0] + 1, PBAL[1], z); anchor('pan-y', gBr, PBAL[0], PBAL[1] + 1, z); }
-{ const hd = $('pan'), scr = (k) => { const rc = canvas.getBoundingClientRect(), p = anchors[k].getWorldPosition(new THREE.Vector3()).project(camera); return [rc.left + (p.x * 0.5 + 0.5) * rc.width, rc.top + (0.5 - p.y * 0.5) * rc.height]; }; let d0 = null;
-  hd.addEventListener('pointerdown', (e) => { e.preventDefault(); hd.setPointerCapture(e.pointerId); audioOn(); d0 = { x: e.clientX, y: e.clientY, ox: PAN.off.x, oy: PAN.off.y }; PAN.tgt = PAN.off.clone(); hd.classList.add('grab'); });
-  hd.addEventListener('pointermove', (e) => { if (!d0) return; const O = scr('pan-o'), X = scr('pan-x'), Y = scr('pan-y'), ax = X[0] - O[0], ay = X[1] - O[1], bx = Y[0] - O[0], by = Y[1] - O[1], det = ax * by - ay * bx || 1, dx = e.clientX - d0.x, dy = e.clientY - d0.y;
-    PAN.tgt.set(d0.ox + (dx * by - dy * bx) / det, d0.oy + (ax * dy - ay * dx) / det); if (PAN.tgt.length() > 2.1) PAN.tgt.setLength(2.1); });
-  const end = () => { d0 = null; PAN.tgt = null; hd.classList.remove('grab'); }; hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end); }
+/* take it by the handle or anywhere on the pan: it goes where the hand goes. A tap gives it one toss */
+const panHand = (() => { const hd = $('pan'), scr = (k) => { const rc = canvas.getBoundingClientRect(), p = anchors[k].getWorldPosition(new THREE.Vector3()).project(camera); return [rc.left + (p.x * 0.5 + 0.5) * rc.width, rc.top + (0.5 - p.y * 0.5) * rc.height]; }; let d0 = null;
+  /* a way across the screen, in px, as the same way across the pan's own ground */
+  const ground = (dx, dy) => { const O = scr('pan-o'), X = scr('pan-x'), Y = scr('pan-y'), ax = X[0] - O[0], ay = X[1] - O[1], bx = Y[0] - O[0], by = Y[1] - O[1], det = ax * by - ay * bx || 1; return [(dx * by - dy * bx) / det, (ax * dy - ay * dx) / det]; };
+  const take = (e, el) => { el.setPointerCapture(e.pointerId); audioOn(); d0 = { id: e.pointerId, x: e.clientX, y: e.clientY, ox: PAN.off.x, oy: PAN.off.y, at: e.timeStamp, far: 0 }; PAN.toss = 0; PAN.tgt = PAN.off.clone(); hd.classList.add('grab'); };
+  const toss = () => { audioOn(); PAN.tgt = PAN.off.clone(); PAN.toss = TOSS; wakeMobileFrames(); };
+  hd.addEventListener('pointerdown', (e) => { e.preventDefault(); take(e, hd); });
+  hd.addEventListener('click', (e) => { if (!e.detail) toss(); });   // from the keyboard
+  addEventListener('pointermove', (e) => { if (!d0 || e.pointerId !== d0.id) return; const dx = e.clientX - d0.x, dy = e.clientY - d0.y, g = ground(dx, dy); d0.far = Math.max(d0.far, Math.hypot(dx, dy)); PAN.tgt.set(d0.ox + g[0], d0.oy + g[1]); if (PAN.tgt.length() > 2.1) PAN.tgt.setLength(2.1); });
+  ['pointerup', 'pointercancel'].forEach((ev) => addEventListener(ev, (e) => { if (!d0 || e.pointerId !== d0.id) return; const tap = ev === 'pointerup' && d0.far < 8 && e.timeStamp - d0.at < 350; d0 = null; PAN.tgt = null; hd.classList.remove('grab'); if (tap) toss(); }));
+  return { grab: (e) => { if (zoomK !== 'cooking' || PAN.a < 0.9 || e.button) return false; const O = scr('pan-o'), g = ground(e.clientX - O[0], e.clientY - O[1]); if (Math.hypot(g[0] - PAN.off.x, g[1] - PAN.off.y) > PAN.r + (e.pointerType === 'touch' ? 0.8 : 0.3)) return false; take(e, canvas); return true; } }; })();
 const pv = new THREE.Vector2();
 /* steam and spitting oil: soft puffs that rise off the food, more of them the harder the pan is worked, and orange sparks when it is tossed */
 const STN = 70, stP = new Float32Array(STN * 3), stC = new Float32Array(STN * 3), stS = Array.from({ length: STN }, () => ({ life: 0, max: 1, v: [0, 0, 0], hot: false })); let stI = 0, fry = null, clang = 0;
@@ -3900,7 +3907,6 @@ function pitTick(dt) { const P = PIT, want = zoomK === 'soccer' ? 1 : 0, was = P
     gKeep.position.set(P.kr,.03,0);
     gKeep.rotation.y=P.res==='goal'?Math.min(1.3,P.t*5)*(P.kr>0?1:-1):clamp((target-P.kr)*2,-.45,.45);
   }
-  if (P.mode === 'fly' && P.curl && !P.res) pitCurl(dt);
   if (P.mode === 'fly') { const n = ballSubsteps(P.v.length(),dt,P.rb), hh = dt / n;
     for (let i = 0; i < n && P.mode === 'fly'; i++) {
       if(P.res==='goal') {
@@ -3925,23 +3931,9 @@ function pitTick(dt) { const P = PIT, want = zoomK === 'soccer' ? 1 : 0, was = P
     const aimAt = (e) => { gPit.updateWorldMatrix(true, false); const O = sc(P.p.x, P.p.y), X = sc(P.p.x + 1, P.p.y), Y = sc(P.p.x, P.p.y + 1), ax = X[0] - O[0], ay = X[1] - O[1], bx = Y[0] - O[0], by = Y[1] - O[1], det = ax * by - ay * bx || 1, dx = e.clientX - O[0], dy = e.clientY - O[1], lx = (dx * by - dy * bx) / det, ly = (ax * dy - ay * dx) / det, l = Math.hypot(lx, ly); return l < 0.12 ? null : { dx: -lx / l, dy: -ly / l, pw: clamp((l - 0.12) / 2.4, 0, 1) }; };
     hd.addEventListener('pointerdown', (e) => { e.preventDefault(); if (P.mode !== 'ready') return; if (P.shots >= 5) { soccerBoard.newRound(); P.shots = P.goals = 0; P.results = []; pitScore(); } hd.setPointerCapture(e.pointerId); audioOn(); d0 = true; P.aim = null; hd.classList.add('grab'); });
     hd.addEventListener('pointermove', (e) => { if (d0) P.aim = aimAt(e); });
-    const end = (e) => { if (!d0) return; d0 = null; hd.classList.remove('grab'); const A = P.aim; P.aim = null; if (!A || A.pw < 0.06 || e.type === 'pointercancel') return; const sp = 6 + 15 * A.pw; P.v.set(A.dx * sp, A.dy * sp); P.g0 = curlTilt.g; P.mode = 'fly'; P.out = false; P.res = ''; P.hop = 0.5; ping({ f: 170, q: 1, dur: 0.09, vol: 0.32, sharp: 3, thump: 90 }); buzz(10, true); pullSeen(); };
+    const end = (e) => { if (!d0) return; d0 = null; hd.classList.remove('grab'); const A = P.aim; P.aim = null; if (!A || A.pw < 0.06 || e.type === 'pointercancel') return; const sp = 6 + 15 * A.pw; P.v.set(A.dx * sp, A.dy * sp); P.mode = 'fly'; P.out = false; P.res = ''; P.hop = 0.5; ping({ f: 170, q: 1, dur: 0.09, vol: 0.32, sharp: 3, thump: 90 }); buzz(10, true); pullSeen(); };
     hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end); } }
-/* tilt to curl: with the switch on, once the ball is struck the visitor can tilt the watch (drag it round, as it always turns, or tilt the phone) and the ball bends toward the tilt.
-   It only ever turns the ball's heading, so its pace is kept; it never turns it back toward the taker (at most 70 degrees off the way to goal) and never lets it slow below a floor */
-const curlTilt = { g: 0, ok: false }, cpV = new THREE.Vector3(), cpR = new THREE.Vector3();
-/* the tilt is how far the watch is being turned by a drag that is held now (a turn left over from before the strike counts for nothing), plus how far the phone has been tilted since the strike.
-   P.tiltTest, when set, stands in for both: a test aid */
-function pitCurl(dt) { const P = PIT, tilt = clamp(P.tiltTest ?? ((down && !down.hero ? (tx - down.tx) / 28 : 0) + (curlTilt.ok ? (curlTilt.g - (P.g0 || 0)) / 22 : 0)), -1, 1); if (Math.abs(tilt) < 0.03) return;
-  const sp = P.v.length() || 1; gPit.updateWorldMatrix(true, false); cpR.set(1, 0, 0).applyQuaternion(camera.quaternion);   /* which way across the lane is to the right on screen */
-  cpV.set(-P.v.y, P.v.x, 0).transformDirection(gPit.matrixWorld); const side = Math.sign(cpV.dot(cpR)) || 1, da = 2.4 * tilt * side * dt, c = Math.cos(da), s = Math.sin(da), vx = P.v.x * c - P.v.y * s, vy = P.v.x * s + P.v.y * c;
-  const th = Math.atan2(P.p.y, P.p.x), fx = P.s * Math.sin(th), fy = -P.s * Math.cos(th);   /* the way along the lane toward the goal */
-  if (vx * fx + vy * fy >= Math.cos(rad(70)) * sp) P.v.set(vx, vy); if (P.v.length() < 3.2) P.v.setLength(3.2); }
-{ const b = $('pit-curl'); if (b) { let on = false; try { on = sessionStorage.getItem('nk-curl') === '1'; } catch (e) {} const set = (v) => { on = v; PIT.curl = v; b.setAttribute('aria-pressed', String(v)); try { sessionStorage.setItem('nk-curl', v ? '1' : '0'); } catch (e) {} }; set(on);
-  const listen = () => { if (curlTilt.ok) return; curlTilt.ok = true; addEventListener('deviceorientation', (e) => { if (typeof e.gamma === 'number') curlTilt.g = e.gamma; }); };
-  b.addEventListener('click', () => { set(!on); if (!on) return; const D = window.DeviceOrientationEvent; if (D && typeof D.requestPermission === 'function') D.requestPermission().then((r) => { if (r === 'granted') listen(); }).catch(() => {}); else if (D && matchMedia('(pointer:coarse)').matches) listen(); });
-  if (on) { const D = window.DeviceOrientationEvent; if (D && typeof D.requestPermission !== 'function' && matchMedia('(pointer:coarse)').matches) listen(); } } }
-window.__pit = PIT;
+window.__pit = PIT; window.__pan = PAN;
 /* one way back out of any close-up: from a piece of work to the dial, from a caseback part to the caseback */
 /* the way back out says where it goes: from a work's close up to all the work, from a caseback part back out of the movement */
 function zbLabel(t) { const zb = $('zback'); if (!zb) return; if (FLOW.on) t = 'Interests'; zb.querySelector('span').textContent = t; zb.setAttribute('aria-label', 'Zoom out'); }
@@ -3971,6 +3963,9 @@ function snowLoop(on) { if (on && !slope && actx && actx.state === 'running' && 
   if (slope && (!on || muted)) { const z = slope; slope = null; try { z.out.gain.setTargetAtTime(0.0001, actx.currentTime, 0.25); z.s.stop(actx.currentTime + 1.2); z.l.forEach((o) => o.stop(actx.currentTime + 1.2)); } catch (e) {} } }
 function panTick(dt) { const wasVisible = gPan.visible; pitTick(dt); snowLoop(zoomK === 'snow'); const want = zoomK === 'cooking' ? 1 : 0; PAN.a += (want - PAN.a) * Math.min(1, dt * 5); gPan.visible = PAN.a > 0.01; gSpill.visible = steam.visible = gPan.visible; if (!gPan.visible) { if (mobileViewport.matches && !wasVisible) return; fryLoop(false, 0); stS.forEach((q) => { q.life = 0; }); stC.fill(0); steam.geometry.attributes.color.needsUpdate = true; if (PAN.bits[0] && PAN.a <= 0.01) PAN.bits.forEach((b) => { b.on = false; b.me.visible = false; }); PAN.off.set(0, 0); PAN.vel.set(0, 0); return; }
   const n = 4, h = dt / n; let sp = 0, acc = 0; PAN.t += dt;
+  if (PAN.toss > 0) { PAN.toss = Math.max(0, PAN.toss - dt); if (PAN.toss) { const q = 0.95 * Math.sin(TAU * (1 - PAN.toss / TOSS)); PAN.tgt.set(PAN.hd[0] * q, PAN.hd[1] * q); } else PAN.tgt = null; }   // a tap: once out and back, along the handle
+  else if (panShook || PAN.tgt || reduce || want !== 1) PAN.ask = 1.1;
+  else if ((PAN.ask -= dt) <= 0) { PAN.ask = 2.6; PAN.vel.x += PAN.hd[0] * 5.5; PAN.vel.y += PAN.hd[1] * 5.5; panTag.shake(); wakeMobileFrames(); }   // until someone has shaken it, the pan and its little icon keep asking
   for (let s = 0; s < n; s++) { pv.copy(PAN.tgt || pv.set(0, 0)); const k = PAN.tgt ? 420 : 120, c = PAN.tgt ? 24 : 9, ax = k * (pv.x - PAN.off.x) - c * PAN.vel.x, ay = k * (pv.y - PAN.off.y) - c * PAN.vel.y; PAN.vel.x += ax * h; PAN.vel.y += ay * h; PAN.off.addScaledVector(PAN.vel, h); acc = Math.max(acc, Math.hypot(ax, ay));
     /* the food is loose in the pan: it lags, slides up the wall, and comes back late */
     PAN.fv.x += (70 * (PAN.off.x - PAN.food.x) - 5.5 * PAN.fv.x) * h; PAN.fv.y += (70 * (PAN.off.y - PAN.food.y) - 5.5 * PAN.fv.y) * h; PAN.food.addScaledVector(PAN.fv, h);
@@ -3980,7 +3975,7 @@ function panTick(dt) { const wasVisible = gPan.visible; pitTick(dt); snowLoop(zo
   PAN.items.forEach((it, i) => { const q = it.lag * it.w, wob = live * 0.05, px = it.b.x - sx * q + Math.sin(PAN.t * (5 + it.lag * 4) + it.ph) * wob, py = it.b.y - sy * q + Math.cos(PAN.t * (4.3 + it.lag * 5) + it.ph) * wob, d = Math.hypot(px, py), lim = PAN.r * 0.74, f = d > lim ? lim / d : 1;
     it.me.position.set(px * f, py * f, it.b.z + (d > lim ? (d - lim) * 0.7 : 0) + PAN.hop * it.w * (0.6 + 0.4 * Math.sin(it.ph * 3)) + sl * 0.12 * it.lag); it.me.rotation.z = it.r0 + (sx * Math.cos(it.ph) + sy * Math.sin(it.ph)) * 1.6 * it.lag + Math.sin(PAN.t * 3 + it.ph) * 0.06 * live; });
   const lvl = clamp(sp / 16, 0, 1); fryLoop(want === 1, lvl); PAN.flare = lvl;
-  if (!panShook && PAN.tgt && sp > 7) { panShook = true; try { sessionStorage.setItem('nk-shake', '1'); } catch (e) {} } panTag(!panShook);   /* one good shake and the pan's word is put away for the visit */
+  if (!panShook && PAN.tgt && sp > 7) { panShook = true; try { sessionStorage.setItem('nk-shake', '1'); } catch (e) {} } panTag(!panShook && !PAN.tgt);   /* one good shake and the pan's word is put away for the visit */
   /* a toss: the food hisses louder, the pan knocks on the grate, steam bursts and the oil spits */
   clang -= dt; if (sp > 9 && clang <= 0) { clang = 0.32; ping({ f: 1900 + Math.random() * 500, q: 6, dur: 0.02, vol: 0.05 + 0.06 * lvl, sharp: 5, ring: 2600 + Math.random() * 300, ringVol: 0.4, ringDur: 0.12, thump: 130 }); snd.sizzle(1); buzz(8); for (let i = 0; i < 6; i++) puff(false, sp); for (let i = 0; i < 5; i++) puff(true, sp); }
   if (Math.random() < dt * (3 + 26 * lvl)) puff(false, sp);
@@ -4020,16 +4015,17 @@ for (const pin of intPins) {
 function pickInt(k) { $('alpine').hidden = k !== 'snow'; $('int-mechanism').textContent = partLabels[k]; seenI.add(k); menuNudge(); zbLabel('Zoom out'); document.body.classList.add('dotted'); selInt = zoomK = k; const r = INTS[k]; cbPanel.classList.add('zoomed'); document.body.classList.add('zoomed'); $('int-d').hidden = false; $('int-t').textContent = r[1]; { const nx = INT_LOOP[(INT_LOOP.indexOf(k) + 1) % INT_LOOP.length], nb = $('int-next'); if (nb) { nb.textContent = 'Next: ' + INT_NAME[nx]; nb.dataset.next = nx; } } footFix(k === 'soccer'); $('int-b').textContent = r[2]; $('int-l').textContent = r[3];
   const ol = $('int-list'); ol.className = r[6] ? 'num' : ''; ol.hidden = !r[4].length; $('int-l').hidden = !r[4].length || !r[3]; ol.replaceChildren(...r[4].map((t) => { const li = document.createElement('li'); const item = typeof t === 'string' ? { name: t } : t; const url = item.url || ''; if (/^https:\/\//i.test(url)) { const a = document.createElement('a'); a.textContent = item.name; a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; li.appendChild(a); } else li.textContent = item.name; return li; }));
   $('int-ph').replaceChildren(...r[5].map((p) => { const im = document.createElement('img'); im.src = p.src; im.alt = p.alt || ''; im.loading = 'lazy'; return im; }));
-  intPins.forEach((p) => p.classList.toggle('sel', p.dataset.int === k)); $('int-deck').hidden = k !== 'music'; document.body.classList.toggle('deck', k === 'music'); document.body.classList.toggle('cook', k === 'cooking'); document.body.classList.toggle('pitch', k === 'soccer'); $('int-score').hidden = k !== 'soccer'; { const cb = $('pit-curl'); if (cb) cb.hidden = k !== 'soccer'; } soccerBoard.show(k === 'soccer'); if (!musicAcrossSite && k !== 'music') setNeedle(false); spotShow(k === 'music'); }
+  intPins.forEach((p) => p.classList.toggle('sel', p.dataset.int === k)); $('int-deck').hidden = k !== 'music'; document.body.classList.toggle('deck', k === 'music'); document.body.classList.toggle('cook', k === 'cooking'); document.body.classList.toggle('pitch', k === 'soccer'); $('int-score').hidden = k !== 'soccer'; soccerBoard.show(k === 'soccer'); if (!musicAcrossSite && k !== 'music') setNeedle(false); spotShow(k === 'music'); }
 /* the music part links to a Spotify playlist when content.js gives one. The page host blocks players embedded from other sites, so it is a link that opens Spotify in a new tab */
 function spotShow(on) { let f = $('int-spot'); const m = ((CT.interests || {}).music || {}).spotify || '', id = (m.match(/playlist\/([A-Za-z0-9]+)/) || [])[1];
   if (!on || !id) { if (f) f.hidden = true; return; }
   if (!f) { f = document.createElement('a'); f.id = 'int-spot'; f.href = 'https://open.spotify.com/playlist/' + id; f.target = '_blank'; f.rel = 'noopener'; f.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#1DB954"/><path d="M6.5 9.3c3.6-1.1 7.9-.8 11 1M7.2 12.4c3-.9 6.5-.6 9.2.9M7.8 15.3c2.4-.6 5-.4 7.2.8" fill="none" stroke="#0d1117" stroke-width="1.6" stroke-linecap="round"/></svg><span>Listen to my playlist on Spotify</span>'; $('int-deck').after(f); }
   f.hidden = false; }
 /* a playful word beside a handle in the scene: it rides with the handle's dot, wherever the camera puts it, and is put away once it has done its job */
-function hotTag(id, text, icon) { const h = $(id); if (!h) return () => {}; const t = document.createElement('em'); t.className = 'tag'; t.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icon + '</svg>'; t.appendChild(document.createTextNode(text)); t.setAttribute('aria-hidden', 'true'); h.appendChild(t); let on = null; return (v) => { if (v !== on) { on = v; t.classList.toggle('on', v); } }; }
-/* one to three words and an icon: a curved arrow to swing the arm over, arrows both ways to shake the pan */
-const armTag = hotTag('arm', 'Drag to play', '<path d="M3 11.5C3.6 6.6 7.2 3.5 12 3.5"/><path d="M9.6 1.6 12 3.5 9.9 5.8"/>'), panTag = hotTag('pan', 'Shake', '<path d="M1.8 8h12.4M4.6 5.2 1.8 8l2.8 2.8M11.4 5.2 14.2 8l-2.8 2.8"/>');
+function hotTag(id, text, icon) { const h = $(id); if (!h) return () => {}; const t = document.createElement('em'); t.className = 'tag'; t.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + icon + '</svg>'; t.appendChild(document.createTextNode(text)); t.setAttribute('aria-hidden', 'true'); h.appendChild(t); let on = null; const show = (v) => { if (v !== on) { on = v; t.classList.toggle('on', v); } };
+  show.shake = () => t.firstChild.animate({ transform: [0, -24, 20, -16, 12, -6, 0].map((a) => 'rotate(' + a + 'deg)') }, { duration: 720, easing: 'ease-in-out' }); return show; }
+/* one to three words and an icon: a curved arrow to swing the arm over, a little pan that shakes itself */
+const armTag = hotTag('arm', 'Drag to play', '<path d="M3 11.5C3.6 6.6 7.2 3.5 12 3.5"/><path d="M9.6 1.6 12 3.5 9.9 5.8"/>'), panTag = hotTag('pan', 'Shake the pan', '<circle cx="6" cy="10" r="4.6"/><circle cx="6" cy="10" r="2.5" stroke-width="1"/><path stroke-width="2" d="m9.6 6.4 4.9-4.9"/>');
 let panShook = false; try { panShook = sessionStorage.getItem('nk-shake') === '1'; } catch (e) {}
 /* the deck: the arm waits off the record. Drop the needle and it plays; lift it, or leave, and it stops */
 let needle = false, musicAcrossSite = false, armOff = 0, crackle = null, armDrag = null;

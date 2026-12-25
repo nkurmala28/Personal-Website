@@ -13,9 +13,13 @@ test('the phone trial plays its own moves: nothing in it scrolls the page', () =
   assert.doesNotMatch(css.slice(0, css.indexOf('</style>')), /scroll-snap/);
 });
 
-test('seven pages, without the overview that only lists the three after it', () => {
-  assert.match(source, /stops: \[0, 1, 3, 4, 5, 6, 7\]/);
-  assert.match(source, /if \(i === CD\) i = S0;/);
+test('eight pages, the three works at a glance among them', () => {
+  assert.match(source, /stops: \[0, 1, 2, 3, 4, 5, 6, 7\]/);
+  assert.match(flow, /names = \['Home', 'Experience', 'Selected work', 'Coding projects', 'Writing', 'Film', 'Interests', 'Contact'\]/);
+});
+
+test('the watch turns under a finger only on the pages that have nothing to go through sideways', () => {
+  assert.match(flow, /!D \? here\(\) === CD \? 'none' : 'turn'/);
 });
 
 test('one place reads the finger, and the ordinary phone layout keeps its own pace', () => {
@@ -27,4 +31,13 @@ test('one place reads the finger, and the ordinary phone layout keeps its own pa
 test('the trial stays behind its own address', () => {
   assert.match(html, /\[\?&\]m=2\\b/);
   assert.match(html, /#feed,#side\{display:none\}/);
+});
+
+test('the site never asks to feel the phone move', () => {
+  for (const text of [source, html]) assert.doesNotMatch(text, /deviceorientation|devicemotion|DeviceMotion|DeviceOrientation|requestPermission|pit-curl/);
+});
+
+test('the pan can be shaken by hand, and a finger turns the watch further than the mouse', () => {
+  assert.match(source, /propsGrab\(e\) \|\| panHand\.grab\(e\)/);
+  assert.match(source, /gain: e\.pointerType === 'touch' \? 1\.6 : 1/);
 });

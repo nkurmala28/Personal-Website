@@ -30,7 +30,23 @@ export function ribbonNeedsUpdate(geometry, center, width, thickness, side, flat
 }
 
 export function shadowUpdateDue(mobile, now, lastUpdate, first) {
-  return !mobile || first || now - lastUpdate >= 1000 / 30;
+  return !mobile || first || now - lastUpdate + 4 >= 1000 / 30;
+}
+
+// How often the browser offers a frame at all, measured only after a turn in which nothing was drawn.
+// Safari offers 30 a second in Low Power Mode: that is a rule of the phone, not a sign that it can't keep up.
+export function createDisplayBeat() {
+  let last = -Infinity, rested = false, beat = 1000 / 60;
+  const gaps = [];
+  return (now, drew) => {
+    const gap = now - last;
+    if (rested && gap > 0 && gap < 100) {
+      gaps.push(gap); if (gaps.length > 9) gaps.shift();
+      if (gaps.length > 4) beat = [...gaps].sort((a, b) => a - b)[gaps.length >> 1] > 26 ? 1000 / 30 : 1000 / 60;
+    }
+    last = now; rested = !drew;
+    return beat;
+  };
 }
 
 // Ignore idle frame caps and isolated long frames. A gesture that stays slow steps the
@@ -45,12 +61,13 @@ export function createMotionQuality() {
     else if (usual && step === usual && easy > 180) usual--;   // it has kept up with ease: try one step sharper
     pressure = step = easy = 0; inMotion = false;
   };
-  return (now, elapsed, moving) => {
+  return (now, elapsed, moving, beat = 1000 / 60) => {
     if (moving) {
+      const allowed = Math.max(1, beat * 60 / 1000);   // a frame is late against what the browser offers
       if (!inMotion) { inMotion = true; step = usual; }
       if (now - lastMotion < 150 && elapsed > 0 && elapsed < 150) {
-        const late = elapsed > 23;
-        pressure = Math.min(7, Math.max(0, pressure + (elapsed > 60 ? 4 : elapsed > 40 ? 2 : late ? 1 : -1)));
+        const late = elapsed > 23 * allowed;
+        pressure = Math.min(7, Math.max(0, pressure + (elapsed > 60 * allowed ? 4 : elapsed > 40 * allowed ? 2 : late ? 1 : -1)));
         easy = late ? 0 : easy + 1;
         if (pressure === 7 && step < STEPS.length - 1) { step++; pressure = 0; }
       }

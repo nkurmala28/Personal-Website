@@ -12,6 +12,22 @@ function runFrames(policy, from, to, state) {
   return count;
 }
 
+test('a clock rounded to whole milliseconds, as in Safari, costs no frames', () => {
+  for (const [state, want] of [[{interactive:true}, 60], [{live:true}, 30]]) {
+    const policy = createMobileFramePolicy(); let count = 0;
+    policy.shouldFrame(0, {mobile:true, signature:'a'});
+    for (let i = 1; i <= 600; i++) if (policy.shouldFrame(Math.floor(3000 + i * 1000 / 60), {mobile:true, signature:'a', ...state})) count++;
+    assert.ok(Math.abs(count / 10 - want) <= 1, `${count / 10} a second instead of ${want}`);
+  }
+});
+
+test('a faster display is still held to sixty frames a second', () => {
+  const policy = createMobileFramePolicy(); let count = 0;
+  policy.shouldFrame(0, {mobile:true, signature:'a'});
+  for (let i = 1; i <= 1200; i++) if (policy.shouldFrame(3000 + i * 1000 / 120, {mobile:true, signature:'a', interactive:true})) count++;
+  assert.ok(count >= 595 && count <= 605, String(count));
+});
+
 test('settled mobile front pages update once a second instead of at display refresh rate', () => {
   const policy = createMobileFramePolicy();
   const state = {mobile:true, signature:'home:390:844:0'};
@@ -75,6 +91,7 @@ function sceneContext(overrides = {}) {
     first:false, FLOW:{on:false}, mobileChapter:0, scrollY:0, innerWidth:390, innerHeight:844,
     focus:null, zoomK:null, strapNow:'consulting', way:'silver', muted:true, FILM:{ it:null }, filmV:{ paused:true },
     cur:0, CD:2, CB:6, cz:0, intro:{on:false}, jump:null, down:null,
+    coast:{y:0,p:0}, displayBeat:()=>1000/60,
     swapT:-1, armDrag:null, PAN:{tgt:null}, slide:null, PIT:{mode:'ready'}, QR:[],
     tx:0, ty:0, dragX:0, dragY:0, hy:0, heroYaw:0, hp:0, heroPitch:0,
     watchBootFailed:()=>{}, ...overrides,
@@ -167,4 +184,13 @@ test('settled desktop pages skip redundant frames and wake immediately on input'
   scene.jump = {};
   scene.last = 6000;
   assert.equal(await scene.frame(6017), 'updated');
+});
+
+test('the watch keeps drawing at full rate while it runs on after a finger let go', async () => {
+  const scene = sceneContext();
+  await scene.frame(0); await scene.frame(1000);
+  scene.coast.y = 40;
+  assert.equal(await scene.frame(1017), 'updated');
+  scene.coast.y = 0;
+  assert.equal(await scene.frame(1034), undefined);
 });

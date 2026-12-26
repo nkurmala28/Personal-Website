@@ -5,9 +5,11 @@ import * as THREE from 'three';
 import { laneAngle, advanceLaneBall, ballSubsteps, keeperDifficulty, predictGoalOffset, reboundGoal } from './penalty-physics.mjs';
 import { createSoccerBoard } from './soccer-leaderboard.mjs';
 import { createMobileFramePolicy } from './mobile-frame-policy.mjs';
-import { glide, turnTime, give, follow, pushOff, axisOf, meant } from './phone-flow.mjs';
+import { glide, turnTime, give, follow, pushOff, axisOf, meant, letGo, coastBy, coastLeft } from './phone-flow.mjs';
+import { createReadout } from './phone-readout.mjs';
+import { countVisit, knownNumber } from './visitor-count.mjs';
 import { createStrapMapLoader } from './strap-map-loader.mjs';
-import { createMotionQuality, mobilePixelRatio, movementIsCovered, ribbonNeedsUpdate, shadowUpdateDue } from './mobile-render-policy.mjs';
+import { createMotionQuality, createDisplayBeat, mobilePixelRatio, movementIsCovered, ribbonNeedsUpdate, shadowUpdateDue } from './mobile-render-policy.mjs';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 function watchBootFailed(error) {
@@ -52,7 +54,8 @@ renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.0;
 // Environment lighting keeps the metal detailed; phones skip the extra shadow render.
 const shortTouchViewport = matchMedia('(pointer:coarse) and (max-height:500px) and (max-width:1000px)');
-function syncShadows() { renderer.shadowMap.enabled = !mobileViewport.matches && !shortTouchViewport.matches; }
+const SHADE = document.documentElement.classList.contains('m2') && /[?&]sh=1\b/.test(location.search);   // the phone trial with shadows: ?m=2&sh=1
+function syncShadows() { renderer.shadowMap.enabled = SHADE || (!mobileViewport.matches && !shortTouchViewport.matches); }
 syncShadows();
 mobileViewport.addEventListener('change', syncShadows);
 shortTouchViewport.addEventListener('change', syncShadows);
@@ -80,7 +83,7 @@ function studio() {
 scene.environment = new THREE.PMREMGenerator(renderer).fromScene(studio(), 0.01).texture;
 const camera = new THREE.PerspectiveCamera(22, 1, 10, 900);
 camera.position.set(0, 0, 262);
-const key = new THREE.DirectionalLight(0xffffff, 3.3); scene.add(key); scene.add(key.target);
+const KEY = 3.3, key = new THREE.DirectionalLight(0xffffff, KEY); scene.add(key); scene.add(key.target);
 key.castShadow = true; key.shadow.mapSize.set(innerWidth <= 800 ? 1024 : 2048, innerWidth <= 800 ? 1024 : 2048); key.shadow.camera.near = 20; key.shadow.camera.far = 600; key.shadow.bias = -0.0006; key.shadow.radius = 3;
 const rim = new THREE.DirectionalLight(0xbfd6ff, 0.7); rim.position.set(-120, 30, 40); scene.add(rim);
 const glow = new THREE.Mesh(new THREE.PlaneGeometry(520, 520), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, opacity: 0.5, map: (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, 'rgba(150,170,200,.55)'); gr.addColorStop(0.5, 'rgba(120,140,170,.14)'); gr.addColorStop(1, 'rgba(120,140,170,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })() }));
@@ -276,8 +279,10 @@ const moonCoverDraw = (bump, trick) => (g, S) => { seed = 606; const r = S * 0.3
 /* every dial wears the calm crescent; the ecru sector dial gets its mischievous cousin */
 const moonCoverTex = tex(1024, moonCoverDraw(false)), moonCoverBump = tex(1024, moonCoverDraw(true), { data: true }), moonAvTex = tex(1024, moonCoverDraw(false, true)), moonAvBump = tex(1024, moonCoverDraw(true, true), { data: true });
 const RI = 13.2, RO = 15.3;
+const COUNTER = window.CONTENT?.visitorCounterUrl || ''; let ringNo = COUNTER ? knownNumber(localStore(), 28) : 28;   // the serial number on the back: how many people have visited, once the counter is switched on
+function localStore() { try { return window.localStorage; } catch { return null; } }
 function ringDraw(bump) { return (g, S) => { const k = S / 2 / RO; g.fillStyle = bump ? '#808080' : '#d0d3d6'; g.fillRect(0, 0, S, S);
-  g.fillStyle = bump ? '#000' : '#2c333b'; const str = 'NIKHIL KURMALA  ✦  MADE IN SINGAPORE  ✦  FINISHED AT UCLA  ✦  SAN FRANCISCO  ✦  NO. 28  ✦  '; g.font = '600 76px Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; /* letters are spaced by their own widths, like a hand engraver's, so a narrow I no longer leaves a gap beside it */ const cw = [...str].map((ch) => g.measureText(ch).width + 13), tot = cw.reduce((s, v) => s + v, 0); let acc = 0; for (let i = 0; i < str.length; i++) { const ang = TAU * (acc + cw[i] / 2) / tot; acc += cw[i]; g.save(); g.translate(S / 2, S / 2); g.rotate(ang); g.translate(0, -14.25 * k); g.fillText(str[i], 0, 0); g.restore(); } }; }
+  g.fillStyle = bump ? '#000' : '#2c333b'; const str = 'NIKHIL KURMALA  ✦  MADE IN SINGAPORE  ✦  FINISHED AT UCLA  ✦  SAN FRANCISCO  ✦  NO. ' + ringNo + '  ✦  '; g.font = '600 76px Helvetica, Arial, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; /* letters are spaced by their own widths, like a hand engraver's, so a narrow I no longer leaves a gap beside it */ const cw = [...str].map((ch) => g.measureText(ch).width + 13), tot = cw.reduce((s, v) => s + v, 0); let acc = 0; for (let i = 0; i < str.length; i++) { const ang = TAU * (acc + cw[i] / 2) / tot; acc += cw[i]; g.save(); g.translate(S / 2, S / 2); g.rotate(ang); g.translate(0, -14.25 * k); g.fillText(str[i], 0, 0); g.restore(); } }; }
 
 
 /* ---------- shapes ---------- */
@@ -404,7 +409,8 @@ const gCrown = new THREE.Group(); gCrown.position.set(19.7, 0, ZB + 3.5); gCase.
 
 /* ---------- box sapphire with a faint AR tint ---------- */
 const glassP = { color: 0x11131d, metalness: 1, roughness: 0.02, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide };
-add(LAY.crystal.g, lathe([[0, ZTOP], [14.6, ZTOP - 0.06], [15.7, ZTOP - 0.2], [16.1, ZTOP - 0.6], [16.2, ZB + 6.4], [0, ZB + 6.4]], 128), M('crystal', glassP));
+const mCrystal = M('crystal', glassP); if (mobileViewport.matches) mCrystal.envMap = scene.environment;   // the same studio, but held by the glass itself: only then can its reflection be turned down
+add(LAY.crystal.g, lathe([[0, ZTOP], [14.6, ZTOP - 0.06], [15.7, ZTOP - 0.2], [16.1, ZTOP - 0.6], [16.2, ZB + 6.4], [0, ZB + 6.4]], 128), mCrystal);
 
 await bootYield('Setting the dial…');
 /* ---------- dial: five dial types, not five colours ---------- */
@@ -1455,6 +1461,22 @@ function* finishMovement() {
   wakeMobileFrames(); warmScene();
 }
 
+/* the count has moved on: cut the ring again beside the page, and swap it in once it is ready and nobody is moving the watch */
+async function reengrave(number) {
+  if (number === ringNo) return;
+  await prepareMovement(); const calm = async () => { while (busyNow() || !quiet()) await after(300); };
+  ringNo = number; const cutting = engraveRing(); let step;
+  do { await calm(); const end = performance.now() + 4; do step = cutting.next(); while (!step.done && performance.now() < end); await after(0); } while (!step.done);
+  await calm(); const map = tex(2048, ringDraw(false)), orm = step.value; renderer.initTexture(map); await after(100); await calm(); renderer.initTexture(orm);
+  const old = [mBackFace.map, mBackFace.bumpMap]; Object.assign(mBackFace, { map, bumpMap: orm, roughnessMap: orm }); old.forEach((t) => t && t.dispose()); wakeMobileFrames();
+}
+/* after the watch is up and still, never before, and only on the real site: an automated browser is not a visitor */
+async function tallyVisit() {
+  if (!COUNTER || navigator.webdriver || location.hostname !== 'nikhilkurmala.com') return;
+  while (document.hidden || busyNow() || !quiet()) await after(400);
+  const number = await countVisit({ endpoint: COUNTER, local: localStore(), session: window.sessionStorage }).catch(() => null);
+  if (number) await reengrave(number);
+}
 let movementStarted = null;
 // Resolves when the hidden side is complete. hurry(): still behind the loader, so take longer turns.
 function prepareMovement(hurry = () => false) {
@@ -1498,7 +1520,7 @@ if (!RAIL) {
 }
 /* The phone redesign on trial: up and down turns to the next page, sideways goes through what is on it (jobs, projects, articles, photos, hobbies). Nothing scrolls by itself: every move is played here, at its own pace. Open the site with ?m=2 (set in index.html) */
 const M2 = !RAIL && document.documentElement.classList.contains('m2');
-const FLOW = { on: false, stops: [0, 1, 2, 3, 4, 5, 6, 7], at: 0, screens: [], decks: {}, job: 0, turn: null, je: 0, next: 0, touch: null, pull: { x: 0, v: 0 }, strap: { x: 0, v: 0 }, off: 0, pick: null, hint: null, sided: false,
+const FLOW = { on: false, stops: [0, 1, 2, 3, 4, 5, 6, 7], at: 0, screens: [], decks: {}, job: 0, turn: null, je: 0, next: 0, later: 0, touch: null, pull: { x: 0, v: 0 }, strap: { x: 0, v: 0 }, off: 0, pick: null, hint: null, sided: false,
   stopOf: (ch) => FLOW.stops.indexOf(ch) };   // M2: the chapters that are a page, the page the visitor is on, each page's row of cards, and what the finger is doing
 let natoP = 1;
 const gStrap = LAY.strap.g;
@@ -3543,15 +3565,21 @@ const focusAmount = (cv) => cv < S0 ? zin((cv - CD - 0.04) / 0.92) : cv <= S0 + 
 /* ---------- drag: free spin on the first screen, a nudge elsewhere ---------- */
 let freeNow = 1, swayS = 1;   // the drag's current weight on the pose, and the eased idle sway
 let heroYaw = 0, heroPitch = 0, hy = 0, hp = 0, tx = 0, ty = 0, dragX = 0, dragY = 0, down = null;
+const coast = { y: 0, p: 0 };   // degrees a second the watch still turns by itself after a finger let go of it
 const wv = new THREE.Vector3(); let touchHold = false;
+/* how squarely a face looking along n mirrors the studio's overhead lamp to the camera, 0 to 1 */
+const LAMP = new THREE.Vector3(0, 80, 40).normalize(), lampEye = new THREE.Vector3();
+function overhead(n, at, eye) { lampEye.copy(eye).sub(at).normalize(); const d = n.dot(lampEye); if (d <= 0) return 0; const t = clamp((n.multiplyScalar(2 * d).sub(lampEye).dot(LAMP) - 0.8) / 0.14, 0, 1); return t * t * (3 - 2 * t); }
 function onWatch(e) { const r = canvas.getBoundingClientRect(), px = (v) => { v.project(camera); return [r.left + (v.x * 0.5 + 0.5) * r.width, r.top + (0.5 - v.y * 0.5) * r.height]; }; root.getWorldPosition(wv); const z = wv.z, x0 = wv.x, y0 = wv.y, c = px(wv), ed = px(wv.set(x0 + 21 * root.scale.x, y0, z)); return Math.hypot(e.clientX - c[0], e.clientY - c[1]) < Math.abs(ed[0] - c[0]); }
-canvas.addEventListener('pointerdown', (e) => { touchHold = false; if (focus || intro.on) return; if (propsGrab(e) || panHand.grab(e)) { touchHold = true; return; } if (qrPick(e)) return; const hero = FLOW.on ? cur < 0.5 || cur > N - 1.5 : cur < 1.3 || cur > N - 1.2, own = e.pointerType !== 'mouse' && (hero || Math.round(cur) === CB) && onWatch(e);   /* a finger on the watch does not hold the page: the canvas is touch-action pan-y, so a swipe up or down still scrolls and a sideways drag comes here to turn the watch (and may then tilt it too) */
-  down = { x: e.clientX, y: e.clientY, yaw: heroYaw, pitch: heroPitch, tx, ty, hero, mouse: e.pointerType === 'mouse' || own, gain: e.pointerType === 'touch' ? 1.6 : 1 }; });
+canvas.addEventListener('pointerdown', (e) => { touchHold = false; if (focus || intro.on) return; if (propsGrab(e) || panHand.grab(e) || ballHand.grab(e)) { touchHold = true; return; } if (qrPick(e)) return; const hero = FLOW.on ? cur < 0.5 || cur > N - 1.5 : cur < 1.3 || cur > N - 1.2, own = e.pointerType !== 'mouse' && (hero || Math.round(cur) === CB) && onWatch(e);   /* a finger on the watch does not hold the page: the canvas is touch-action pan-y, so a swipe up or down still scrolls and a sideways drag comes here to turn the watch (and may then tilt it too) */
+  down = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw: heroYaw, pitch: heroPitch, tx, ty, hero, mouse: e.pointerType === 'mouse' || own, gain: e.pointerType === 'touch' ? 1.6 : 1, trail: e.pointerType === 'touch' && hero && !reduce ? [] : null }; });
+addEventListener('pointerdown', () => { coast.y = coast.p = 0; }, { passive: true, capture: true });   // a touch anywhere catches the watch
 canvas.addEventListener('touchstart', (e) => { if (touchHold && e.cancelable) e.preventDefault(); }, { passive: false });
-canvas.addEventListener('touchmove', (e) => { if (touchHold && e.cancelable) e.preventDefault(); }, { passive: false });
-addEventListener('pointermove', (e) => { if (!down || (FLOW.on && e.pointerType === 'touch' && FLOW.touch?.mode !== 'turn')) return; const dx = (e.clientX - down.x) * down.gain, dy = (e.clientY - down.y) * down.gain;   /* a thumb has less room than a mouse, so it turns the watch further */
-  if (down.hero) { heroYaw = down.yaw + dx * 0.5; if (down.mouse) heroPitch = clamp(down.pitch + dy * 0.4, -80, 80); } else { tx = clamp(down.tx + dx * 0.35, -70, 70); if (down.mouse) ty = clamp(down.ty + dy * 0.2, -25, 25); } });
-['pointerup', 'pointercancel'].forEach((ev) => addEventListener(ev, () => { down = null; touchHold = false; }));
+canvas.addEventListener('touchmove', (e) => { if (!touchHold && ballHand.pull(e)) { touchHold = true; down = null; FLOW.touch = null; } if (touchHold && e.cancelable) e.preventDefault(); }, { passive: false });
+addEventListener('pointermove', (e) => { if (!down || (down.id != null && e.pointerId !== down.id) || (FLOW.on && e.pointerType === 'touch' && FLOW.touch?.mode !== 'turn')) return; const dx = (e.clientX - down.x) * down.gain, dy = (e.clientY - down.y) * down.gain;   /* a thumb has less room than a mouse, so it turns the watch further */
+  if (down.hero) { heroYaw = down.yaw + dx * 0.5; if (down.mouse) heroPitch = clamp(down.pitch + dy * 0.4, -80, 80); const w = down.trail; if (w) { w.push([e.timeStamp, heroYaw, heroPitch]); while (e.timeStamp - w[0][0] > 90) w.shift(); } } else { tx = clamp(down.tx + dx * 0.35, -70, 70); if (down.mouse) ty = clamp(down.ty + dy * 0.2, -25, 25); } });
+['pointerup', 'pointercancel'].forEach((ev) => addEventListener(ev, (e) => { touchHold = false; if (!down || (down.id != null && e.pointerId !== down.id)) return;
+  if (ev === 'pointerup' && down.trail && !jump) Object.assign(coast, letGo(down.trail, e.timeStamp, heroPitch)); down = null; }));
 
 
 /* ---------- strap and dial selectors ---------- */
@@ -3652,7 +3680,7 @@ function phoneFlow() {
   let foot = ''; FLOW.foot = () => { const D = deckNow(), k = D ? D.item() : 0, on = D && D.next[k + 1] || '', key = FLOW.at + ':' + k; if (key === foot) return; foot = key; const down = FLOW.at < FLOW.stops.length - 1 ? names[FLOW.stops[FLOW.at + 1]] : '';
     cueWord.textContent = FLOW.at ? down : ''; cueEl.setAttribute('aria-label', down ? 'Next page: ' + down : 'Last page'); cueEl.classList.toggle('big', !FLOW.at); cueEl.classList.toggle('quiet', !!on); if (on) { side.firstElementChild.textContent = innerWidth < 360 && here() === 1 ? 'Next job' : on; side.setAttribute('aria-label', 'Next: ' + on); } side.hidden = !on; };
   /* the page is about to turn to chapter i. Says false when it is already there */
-  FLOW.leave = (i) => { const to = FLOW.stopOf(i); if (zoomK) zoomOut(); if (to === FLOW.at && !jump) return false; document.body.classList.remove('tour'); FLOW.hint = null; FLOW.next = 0; FLOW.je = 0;
+  FLOW.leave = (i) => { const to = FLOW.stopOf(i); if (zoomK) zoomOut(); if (to === FLOW.at && !jump) return false; document.body.classList.remove('tour'); FLOW.hint = null; FLOW.next = FLOW.later = 0; FLOW.je = 0;
     FLOW.turn = { from: FLOW.at, to, dir: Math.sign(to - FLOW.at) || 1, o: FLOW.screens.map((el) => +el.style.opacity || 0) }; FLOW.at = to; FLOW.screens[to].querySelectorAll('.card').forEach((c) => { c.scrollTop = 0; }); return true; };
   /* one page up or down. A second swipe during a turn waits until that one is nearly done, so none is lost and none is rushed */
   FLOW.page = (dir) => { const to = FLOW.at + dir; if (intro.on || to < 0 || to >= FLOW.stops.length) return; if (jump && FLOW.je < 0.72 && FLOW.turn && FLOW.turn.dir === dir) { FLOW.next = dir; return; } jumpTo(FLOW.stops[to]); wakeMobileFrames(); };
@@ -3669,9 +3697,10 @@ function phoneFlow() {
   addEventListener('touchmove', (e) => { const g = FLOW.touch; if (!g || e.touches.length > 1) return; const t = e.touches[0], dx = t.clientX - g.x, dy = t.clientY - g.y, dt = Math.max(1, e.timeStamp - g.at), k = Math.min(1, dt / 50);
     g.vx += ((dx - g.dx) / dt - g.vx) * k; g.vy += ((dy - g.dy) / dt - g.vy) * k; g.dx = dx; g.dy = dy; g.at = e.timeStamp;
     if (!g.mode) { const way = axisOf(dx, dy); if (!way) return; const D = deckNow(), early = jump && FLOW.je < 0.6;
-      g.mode = way === 'y' ? room(g.sheet, dy) ? 'read' : 'y' : !D ? here() === CD ? 'none' : 'turn' : early ? 'none' : 'x';
+      g.mode = way === 'y' ? room(g.sheet, dy) ? 'read' : 'y' : !D ? here() === CD ? 'none' : 'turn' : early ? 'wait' : 'x';
       if (g.mode === 'turn') { if (down) { down.x = t.clientX; down.y = t.clientY; } } else down = null;
       if (g.mode === 'x') { g.deck = D; g.from = D.x; g.x0 = dx; FLOW.hint = null; } }
+    else if (g.mode === 'wait' && !(jump && FLOW.je < 0.6)) { const D = deckNow(); if (!D) g.mode = 'none'; else { g.mode = 'x'; g.deck = D; g.from = D.x; g.x0 = dx; FLOW.hint = null; } }   // the page has come far enough: from here the cards go with the finger
     if (g.mode === 'read') return; if (e.cancelable) e.preventDefault(); wakeMobileFrames(); if (reduce) return;
     if (g.mode === 'y') { FLOW.pull.x = give(dy, 44); FLOW.pull.v = 0; if (Math.abs(dy) > innerHeight * 0.16) { g.mode = 'done'; FLOW.page(dy < 0 ? 1 : -1); } }   // far enough: no need to wait for the finger to let go
     else if (g.mode === 'x') { const D = g.deck, d = dx - g.x0; if (D.shift) { D.shift.x = give(d, 52); D.shift.v = 0; } else { const x = g.from - d / D.pitch, end = clamp(x, 0, D.n - 1); D.x = end + give(x - end, 0.16); D.v = 0; } deckPaint(D); } }, { passive: false });
@@ -3680,6 +3709,7 @@ function phoneFlow() {
   addEventListener('touchend', (e) => { const g = FLOW.touch; if (!g) return; drop(); if (!g.mode || g.mode === 'read') return; if (e.cancelable) e.preventDefault();   // that was a swipe, not a tap
     if (e.timeStamp - g.at > 90) g.vx = g.vy = 0;
     if (g.mode === 'y') { const d = meant(g.dy, g.vy, 56); if (d) FLOW.page(d); }
+    if (g.mode === 'wait') FLOW.later = meant(g.dx, g.vx, 60);   // too early to move the cards, but not forgotten
     if (g.mode === 'x') { const D = g.deck, d = meant(g.dx, g.vx, Math.min(96, D.pitch * 0.24)); if (d) FLOW.side(d); if (!D.shift) D.v = pushOff(-g.vx * 1000 / D.pitch, D.x, D.item(), 7.5); } }, { passive: false });
   /* the same moves without a finger: a wheel or trackpad in a narrow window, and the arrow keys */
   const wheel = { at: 0, done: false, x: 0, y: 0 }; addEventListener('wheel', (e) => { if (!FLOW.on || intro.on || e.ctrlKey || document.querySelector('dialog[open],#theater.open')) return; const long = e.target.closest?.('.long'); if (room(long, -e.deltaY) && Math.abs(e.deltaY) > Math.abs(e.deltaX)) return; e.preventDefault();
@@ -3706,9 +3736,10 @@ function deckPaint(D) { const k = D.item(), x = D.x + (FLOW.hint && FLOW.hint.D 
   else { if (fresh && !jump && !reduce) { D.shift.x = 64 * Math.sign(k - D.was); D.shift.v = 0; } const p = D.shift.x; D.sheet.style.setProperty('--sx', p.toFixed(1) + 'px'); D.sheet.style.setProperty('--so', (1 - Math.min(1, Math.abs(p) / 64)).toFixed(3)); }
   if (!fresh) return; D.was = k; const i = k - D.first; if (i < 0) return; D.count.textContent = D.one + ' ' + (i + 1) + ' of ' + D.titles.length; D.marks.forEach((b, j) => { if (j === i) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }); }
 /* anything still on its way */
-function flowBusy() { const t = FLOW.touch, D = FLOW.decks[FLOW.stops[FLOW.at]]; return !!(t && t.mode && t.mode !== 'read') || !!FLOW.turn || !!FLOW.next || !!FLOW.hint || !!FLOW.pick || FLOW.pull.x !== 0 || FLOW.strap.x > 0 || RJ.order[FLOW.job] !== rl.role || (!!D && (D.x !== D.item() || D.item() !== D.was || (!!D.shift && D.shift.x !== 0))); }
+function flowBusy() { const t = FLOW.touch, D = FLOW.decks[FLOW.stops[FLOW.at]]; return !!(t && t.mode && t.mode !== 'read') || !!FLOW.turn || !!FLOW.next || !!FLOW.later || !!FLOW.hint || !!FLOW.pick || FLOW.pull.x !== 0 || FLOW.strap.x > 0 || RJ.order[FLOW.job] !== rl.role || (!!D && (D.x !== D.item() || D.item() !== D.was || (!!D.shift && D.shift.x !== 0))); }
 function flowTick(dt) { const g = FLOW.touch, held = g && g.mode === 'x' ? g.deck : null;
   if (FLOW.next && (!jump || FLOW.je >= 0.72)) { const d = FLOW.next; FLOW.next = 0; FLOW.page(d); }
+  if (FLOW.later && (!jump || FLOW.je >= 0.6)) { const d = FLOW.later; FLOW.later = 0; FLOW.side(d); }
   if (FLOW.turn && !jump) { FLOW.turn = null; document.body.classList.toggle('tour', FLOW.stops[FLOW.at] === CD); const D = FLOW.decks[FLOW.stops[FLOW.at]]; if (D && D.line && !FLOW.sided && !D.told && !reduce && D.item() < D.n - 1) { D.told = true; FLOW.hint = { D, t: 0, x: 0 }; } if (Math.abs(FLOW.at - FLOW.stopOf(5)) === 1) loadPhotos(idx.date); }   // the photos of the page next door are made ready while the visitor reads. And the first time on a page with cards, the row moves over a little and back, to show there is more beside it
   if (FLOW.hint) { const h = FLOW.hint; h.t += dt; const u = clamp((h.t - 0.5) / 1.15, 0, 1), w = Math.sin(Math.PI * u); h.x = 0.17 * w * w; if (u >= 1) FLOW.hint = null; }
   if (!(g && g.mode === 'y')) follow(FLOW.pull, 0, dt, 7);
@@ -3927,12 +3958,19 @@ function pitTick(dt) { const P = PIT, want = zoomK === 'soccer' ? 1 : 0, was = P
   P.hop = Math.max(0, P.hop - dt * 1.1); netTick(dt); if (kickEl && kickEl.classList.contains('busy') !== (P.mode !== 'ready')) kickEl.classList.toggle('busy', P.mode !== 'ready'); gShoot.position.z = P.z + 0.22 * Math.abs(Math.sin(P.hop * 9.4)) * P.hop;
   pitBall.position.set(P.p.x, P.p.y, P.z + P.rb + P.bz); if (P.mode === 'fly') { pitBall.rotation.x += P.v.y * dt / P.rb; pitBall.rotation.y -= P.v.x * dt / P.rb; } anchors['i-kick'].position.set(P.p.x, P.p.y, P.z + P.rb);
   if (P.aim) { const L = 0.5 + 1.9 * P.aim.pw; pitAim.visible = true; pitAim.scale.x = L; pitAim.position.set(P.p.x + P.aim.dx * (L / 2 + 0.2), P.p.y + P.aim.dy * (L / 2 + 0.2), P.z + 0.03); pitAim.rotation.z = Math.atan2(P.aim.dy, P.aim.dx); } else pitAim.visible = false; }
-{ const hd = $('kick'); if (hd) { const P = PIT, sc = (x, y) => { const rc = canvas.getBoundingClientRect(), v = new THREE.Vector3(x, y, P.z + P.rb).applyMatrix4(gPit.matrixWorld).project(camera); return [rc.left + (v.x * 0.5 + 0.5) * rc.width, rc.top + (0.5 - v.y * 0.5) * rc.height]; }; let d0 = null;
-    const aimAt = (e) => { gPit.updateWorldMatrix(true, false); const O = sc(P.p.x, P.p.y), X = sc(P.p.x + 1, P.p.y), Y = sc(P.p.x, P.p.y + 1), ax = X[0] - O[0], ay = X[1] - O[1], bx = Y[0] - O[0], by = Y[1] - O[1], det = ax * by - ay * bx || 1, dx = e.clientX - O[0], dy = e.clientY - O[1], lx = (dx * by - dy * bx) / det, ly = (ax * dy - ay * dx) / det, l = Math.hypot(lx, ly); return l < 0.12 ? null : { dx: -lx / l, dy: -ly / l, pw: clamp((l - 0.12) / 2.4, 0, 1) }; };
-    hd.addEventListener('pointerdown', (e) => { e.preventDefault(); if (P.mode !== 'ready') return; if (P.shots >= 5) { soccerBoard.newRound(); P.shots = P.goals = 0; P.results = []; pitScore(); } hd.setPointerCapture(e.pointerId); audioOn(); d0 = true; P.aim = null; hd.classList.add('grab'); });
-    hd.addEventListener('pointermove', (e) => { if (d0) P.aim = aimAt(e); });
-    const end = (e) => { if (!d0) return; d0 = null; hd.classList.remove('grab'); const A = P.aim; P.aim = null; if (!A || A.pw < 0.06 || e.type === 'pointercancel') return; const sp = 6 + 15 * A.pw; P.v.set(A.dx * sp, A.dy * sp); P.mode = 'fly'; P.out = false; P.res = ''; P.hop = 0.5; ping({ f: 170, q: 1, dur: 0.09, vol: 0.32, sharp: 3, thump: 90 }); buzz(10, true); pullSeen(); };
-    hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end); } }
+/* pull the small ball back and let go. The big ball looks like the one to pull, so pulling that shoots the small one too: the way it is pulled is the way it is aimed */
+const ballHand = (() => { const hd = $('kick'), P = PIT, sc = (x, y) => { const rc = canvas.getBoundingClientRect(), v = new THREE.Vector3(x, y, P.z + P.rb).applyMatrix4(gPit.matrixWorld).project(camera); return [rc.left + (v.x * 0.5 + 0.5) * rc.width, rc.top + (0.5 - v.y * 0.5) * rc.height]; }; let d0 = null, maybe = null;
+  /* a way across the screen from the point (x, y) of the pitch, in px, as the same way across the pitch */
+  const ground = (x, y, dx, dy) => { const O = sc(x, y), X = sc(x + 1, y), Y = sc(x, y + 1), ax = X[0] - O[0], ay = X[1] - O[1], bx = Y[0] - O[0], by = Y[1] - O[1], det = ax * by - ay * bx || 1; return [(dx * by - dy * bx) / det, (ax * dy - ay * dx) / det]; };
+  const aimAt = (e) => { gPit.updateWorldMatrix(true, false); const O = d0.at || sc(P.p.x, P.p.y), [lx, ly] = ground(P.p.x, P.p.y, e.clientX - O[0], e.clientY - O[1]), l = Math.hypot(lx, ly); return l < 0.12 ? null : { dx: -lx / l, dy: -ly / l, pw: clamp((l - 0.12) / 2.4, 0, 1) }; };
+  const take = (e, el, at) => { if (P.mode !== 'ready') return; if (P.shots >= 5) { soccerBoard.newRound(); P.shots = P.goals = 0; P.results = []; pitScore(); } el.setPointerCapture(e.pointerId); audioOn(); d0 = { id: e.pointerId, at }; P.aim = null; hd.classList.add('grab'); };
+  const move = (e) => { if (d0 && e.pointerId === d0.id) P.aim = aimAt(e); };
+  const end = (e) => { maybe = null; if (!d0 || e.pointerId !== d0.id) return; d0 = null; hd.classList.remove('grab'); const A = P.aim; P.aim = null; if (!A || A.pw < 0.06 || e.type === 'pointercancel') return; const sp = 6 + 15 * A.pw; P.v.set(A.dx * sp, A.dy * sp); P.mode = 'fly'; P.out = false; P.res = ''; P.hop = 0.5; ping({ f: 170, q: 1, dur: 0.09, vol: 0.32, sharp: 3, thump: 90 }); buzz(10, true); pullSeen(); };
+  hd.addEventListener('pointerdown', (e) => { e.preventDefault(); take(e, hd, null); });
+  [hd, canvas].forEach((el) => { el.addEventListener('pointermove', move); el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end); });
+  /* a mouse on the big ball has it at once. A finger only has it when it sets off downward: up and sideways go on to the next page and the next hobby, as everywhere else */
+  return { grab: (e) => { maybe = null; if (zoomK !== 'soccer' || P.a < 0.97 || e.button) return false; gPit.updateWorldMatrix(true, false); const O = sc(0, 0), g = ground(0, 0, e.clientX - O[0], e.clientY - O[1]); if (Math.hypot(g[0], g[1]) > P.ri) return false; if (e.pointerType === 'touch') { maybe = { id: e.pointerId, x: e.clientX, y: e.clientY }; return false; } take(e, canvas, [e.clientX, e.clientY]); return true; },
+    pull: (e) => { const m = maybe, t = e.touches[0]; if (!m) return false; const dx = t.clientX - m.x, dy = t.clientY - m.y; if (e.touches.length < 2 && Math.hypot(dx, dy) < (FLOW.on ? 5 : 0.5)) return false; maybe = null; if (e.touches.length > 1 || zoomK !== 'soccer' || dy < Math.abs(dx) * 0.6) return false; take({ pointerId: m.id }, canvas, [m.x, m.y]); return true; } }; })();
 window.__pit = PIT; window.__pan = PAN;
 /* one way back out of any close-up: from a piece of work to the dial, from a caseback part to the caseback */
 /* the way back out says where it goes: from a work's close up to all the work, from a caseback part back out of the movement */
@@ -4665,7 +4703,8 @@ function throwBox(vx, vy, w) { if (boxS.mode === 'gone' || boxS.mode === 'intro'
 
 /* ---------- frame ---------- */
 let W = 0, H = 0, last = performance.now(); const v = new THREE.Vector3(), e = new THREE.Euler();
-const motionQuality = createMotionQuality();
+const motionQuality = createMotionQuality(), displayBeat = createDisplayBeat();
+const readout = SHADE || (M2 && /[?&]fps=1\b/.test(location.search)) ? createReadout(() => renderer.shadowMap.enabled) : null;   // how this phone copes, for the trial only
 let quality = 1;
 ['wheel', 'pointerdown', 'pointermove', 'keydown', 'touchstart', 'scroll'].forEach((ev) => addEventListener(ev, () => { window.__act = performance.now(); if (ev !== 'pointermove') window.__actK = window.__act; }, { passive: true, capture: true }));   // __actK leaves out a mouse merely passing over
 let sizeH = 0, sizeAt = 0;
@@ -4785,15 +4824,16 @@ async function frame(now) {
     mobile: true, first,
     signature: [mobileChapter, scrollY, innerWidth, innerHeight, focus, zoomK, strapNow, way, muted].join('|'),
     live: (cur >= CD - 0.05 && cur <= CB + 0.05) || !!zoomK || cz > 0.002 || !muted || (!!FILM.it && !filmV.paused),
-    interactive: intro.on || !!jump || !!down || swapT >= 0 || !!armDrag || !!PAN.tgt || !!slide ||
+    interactive: intro.on || !!jump || !!down || !!coast.y || !!coast.p || swapT >= 0 || !!armDrag || !!PAN.tgt || !!slide ||
       (zoomK === 'soccer' && (PIT.mode === 'fly' || !!PIT.aim)) || QR.some((q) => q.t >= 0) ||
       Math.abs(cur - mobileChapter) > 0.002 || (FLOW.on && flowBusy()) ||
       Math.abs(tx) + Math.abs(ty) + Math.abs(dragX - tx) + Math.abs(dragY - ty) + Math.abs(hy - heroYaw) + Math.abs(hp - heroPitch) > 0.02
-  })) { requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); }); return; }
+  })) { displayBeat(now, false); requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); }); return; }
   // Deliberate idle gaps aren't dropped frames. Restore full detail once motion stops.
-  const moving = !snap && !reduce && (jump || down || swapT >= 0 || intro.on || slide || armDrag ||
+  const moving = !snap && !reduce && (jump || down || coast.y || coast.p || swapT >= 0 || intro.on || slide || armDrag ||
     PAN.tgt || (zoomK === 'soccer' && (PIT.aim || PIT.mode === 'fly')) || now - (window.__actK || -Infinity) < 200);
-  quality = motionQuality(now, now - last, moving);
+  const beat = displayBeat(now, true);
+  quality = motionQuality(now, now - last, moving, beat); if (readout) readout(now, now - last, moving, quality, beat);
   const dt = clamp((now - last) / 1000, 0, 0.05), motionDt = mobileViewport.matches ? clamp((now - last) / 1000, 0, 0.25) : dt; last = now; size();   // clamped: the first frame's timestamp can be earlier than the moment the script finished
   if (intro.on) { if (scrollY > 0) window.scrollTo({ top: 0, behavior: 'instant' }); cur = 0; sPrev = 0; }
   if (FLOW.on && !intro.on) flowTick(motionDt);
@@ -4844,6 +4884,7 @@ async function frame(now) {
   /* by the clock, not by the frame: the watch keeps up with the hand just as closely at 60 frames a second as at 120 */
   const chase = (rate) => 1 - Math.exp(-dt * rate);
   if (!down) { const ease = Math.exp(-dt * 8.7); tx *= ease; ty *= ease; if (freeW > 0.999 || freeW < 0.001) { const k = 360 * Math.round(hy / 360); if (k) { hy -= k; heroYaw -= k; } } }
+  if (down || jump || freeW < 0.999) coast.y = coast.p = 0; else if (coast.y || coast.p) { heroYaw += coastBy(coast.y, dt); heroPitch = clamp(heroPitch + coastBy(coast.p, dt), -80, 80); coast.y = coastLeft(coast.y, dt); coast.p = coastLeft(coast.p, dt); if (Math.hypot(coast.y, coast.p) < 3) { coast.y = coast.p = 0; wakeMobileFrames(); } }   // let go while turning, it runs on a little and comes to rest
   dragX += (tx - dragX) * chase(26); dragY += (ty - dragY) * chase(26); hy += (heroYaw - hy) * chase(24); hp += (heroPitch - hp) * chase(24);
   const swayT = reduce || mobileViewport.matches ? 0 : (act === 0 || act === N - 1) ? 1 : (act === CB || act === 1 ? 1 : 0.3) * (1 - fe) * (1 - 0.8 * cz);
   swayS = reduce || mobileViewport.matches ? 0 : swayS + (swayT - swayS) * (1 - Math.exp(-dt * 3));   // the idle sway eases between chapters instead of switching in one frame
@@ -4922,6 +4963,8 @@ async function frame(now) {
   filmTick(); wrTick(); mCover.opacity = 1 - wMoon; moonCover.visible = wMoon < 0.99; photoA.material.opacity = photoB.material.opacity = wDate; photoA.visible = wDate > 0.01;
   if (slide) { slide.t += reduce ? 1 : dt / 0.22; const x = clamp(slide.t, 0, 1), se = x * x * (3 - 2 * x); photoA.position.y = -slide.dir * 2.75 * se; photoB.position.y = slide.dir * 2.75 * (1 - se);   /* clockwise, like a date disc at three: Next brings the new frame down from the top, Back up from below */ if (x >= 1) { photoA.material.map = photoB.material.map; photoA.position.y = 0; photoB.visible = false; slide = null; } }
   const half = intro.on ? clamp(78 * scU, 32, 132) : clamp(30 * scU, 14, 64); const sh = key.shadow.camera; sh.left = -half; sh.right = half; sh.top = half; sh.bottom = -half; sh.updateProjectionMatrix();
+  /* turning past the big lamp overhead, the flat glass mirrors all of it at once and the dial goes white for a moment. On a phone the glass and the front light step back while it does */
+  if (mob) { const g = overhead(v.set(0, 0, 1).applyQuaternion(root.quaternion), root.position, camera.position); mCrystal.envMapIntensity = 1 - 0.92 * g; key.intensity = KEY * (1 - 0.25 * g); }
   // A low side reflection defines the edges of the leather and brushed links.
   rim.intensity = 0.7 + 0.42 * Math.max(0, 1 - Math.abs(pe - 1));
   key.target.position.set(lc[0], lc[1], 0); key.position.set(lc[0] - 70, lc[1] + 110, 190); key.shadow.normalBias = 0.05 * scU;
@@ -4929,7 +4972,7 @@ async function frame(now) {
   const bgHex = '#' + scene.background.getHexString(); if (bgHex !== bodyBg) { bodyBg = bgHex; document.body.style.background = bgHex; }
   // render() compiles visible objects only. compileAsync(scene) also walks hidden sections.
   renderer.shadowMap.autoUpdate = false;
-  const needShadow = shadowUpdateDue(mob, now, shadowAt, first);
+  const needShadow = shadowUpdateDue(mob && !SHADE, now, shadowAt, first);
   if (first && !warmed) {
     warmed = true;
     everythingReady().then(() => requestAnimationFrame((time) => { frame(time).catch(watchBootFailed); }));
@@ -5007,7 +5050,7 @@ async function frame(now) {
       else document.body.classList.add('ready');
       prepareMovement();
       if (FLOW.on && !navigator.connection?.saveData) fetchStraps();
-      warmScene();
+      warmScene(); tallyVisit().catch(() => {});
       const destinations = ['home', 'experience', 'projects', 'coding', 'writing', 'film', 'interests', 'contact'];
       function followSection() {
         const slug = location.hash.slice(1).toLowerCase();

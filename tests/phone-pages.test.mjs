@@ -41,3 +41,24 @@ test('the pan can be shaken by hand, and a finger turns the watch further than t
   assert.match(source, /propsGrab\(e\) \|\| panHand\.grab\(e\)/);
   assert.match(source, /gain: e\.pointerType === 'touch' \? 1\.6 : 1/);
 });
+
+test('a touch catches the watch, and a second finger does not pull it away', () => {
+  assert.match(source, /addEventListener\('pointerdown', \(\) => \{ coast\.y = coast\.p = 0; \}, \{ passive: true, capture: true \}\)/);
+  assert.match(source, /if \(down \|\| jump \|\| freeW < 0\.999\) coast\.y = coast\.p = 0;/);
+  assert.match(source, /down\.id != null && e\.pointerId !== down\.id/);
+  assert.match(source, /trail: e\.pointerType === 'touch' && hero && !reduce \? \[\] : null/, 'only a finger leaves momentum behind, never the mouse');
+});
+
+test('a sideways swipe during a page turn is kept for when the page is there', () => {
+  assert.match(source, /early \? 'wait' : 'x'/);
+  assert.match(source, /if \(FLOW\.later && \(!jump \|\| FLOW\.je >= 0\.6\)\)/);
+  assert.match(source, /FLOW\.next = FLOW\.later = 0; FLOW\.je = 0;/);
+});
+
+test('the big ball can be pulled as well as the small one, and the readout stays on the trial', () => {
+  assert.match(source, /panHand\.grab\(e\) \|\| ballHand\.grab\(e\)/);
+  // a finger has the big ball only when it sets off downward, so up and sideways still go on to the next page and hobby
+  assert.match(source, /e\.pointerType === 'touch'\) \{ maybe = /);
+  assert.match(source, /dy < Math\.abs\(dx\) \* 0\.6\) return false; take\(/);
+  assert.match(source, /const readout = SHADE \|\| \(M2 && /);
+});

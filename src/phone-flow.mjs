@@ -54,3 +54,17 @@ export function meant(d, v, far) {
   const back = Math.abs(v) > 0.3 && Math.sign(v) !== Math.sign(d);
   return (Math.abs(d) > far && !back) || flick ? (d < 0 ? 1 : -1) : 0;
 }
+
+// A finger that lets go of the watch while still turning it: how fast it was going, in degrees a second.
+// `trail` holds the last moves as [time, yaw, pitch]. A finger that rested before it let go leaves nothing behind.
+export function letGo(trail, now, pitch, { most = 260, least = 25, rate = 5.5, edge = 80 } = {}) {
+  const a = trail[0], b = trail[trail.length - 1];
+  if (!a || b[0] - a[0] < 8 || now - b[0] > 60) return { y: 0, p: 0 };
+  const per = 1000 / (b[0] - a[0]), hold = (x, m) => Math.min(m, Math.max(-m, x));
+  const y = hold((b[1] - a[1]) * per, most), p = Math.min(rate * (edge - pitch), Math.max(rate * (-edge - pitch), hold((b[2] - a[2]) * per, most / 2)));
+  return Math.hypot(y, p) < least ? { y: 0, p: 0 } : { y, p };
+}
+
+// It runs on and slows down evenly, the same at any frame rate: how far in `dt` seconds, and the speed that is left.
+export function coastBy(v, dt, rate = 5.5) { return v * (1 - Math.exp(-rate * dt)) / rate; }
+export function coastLeft(v, dt, rate = 5.5) { return v * Math.exp(-rate * dt); }

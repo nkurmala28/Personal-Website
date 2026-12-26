@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { glide, turnTime, give, follow, pushOff, axisOf, meant } from '../src/phone-flow.mjs';
+import { glide, turnTime, give, follow, pushOff, axisOf, meant, letGo, coastBy, coastLeft } from '../src/phone-flow.mjs';
 
 test('a page turn moves at once, never backs up and comes to rest softly', () => {
   assert.equal(glide(0), 0); assert.equal(glide(1), 1);
@@ -41,4 +41,26 @@ test('a short slow touch changes nothing; a long one or a flick moves one on', (
   assert.equal(meant(-90, 0, 60), 1); assert.equal(meant(90, 0, 60), -1);
   assert.equal(meant(-30, -.6, 60), 1); assert.equal(meant(30, .6, 60), -1);
   assert.equal(meant(-90, .8, 60), 0, 'pulled back before letting go');
+});
+
+const trail = (v, { n = 6, gap = 16, vp = 0 } = {}) => Array.from({ length: n }, (_, i) => [i * gap, v * i * gap / 1000, vp * i * gap / 1000]);
+const run = (v, fps) => { let x = 0, t = 0; while (Math.abs(v) > 3) { x += coastBy(v, 1 / fps); v = coastLeft(v, 1 / fps); t += 1 / fps; } return { x, t }; };
+
+test('let go while turning, the watch runs on a little and comes to rest', () => {
+  const s = letGo(trail(150), 96, 0);
+  assert.ok(Math.abs(s.y - 150) < 1e-6); assert.equal(s.p, 0);
+  const a = run(s.y, 60);
+  assert.ok(a.x > 20 && a.x < 30, 'about a sixth of the way to the side: ' + a.x); assert.ok(a.t < 1, String(a.t));
+  for (const fps of [30, 120]) assert.ok(Math.abs(run(s.y, fps).x - a.x) < 1, fps + ' frames a second end in the same place');
+});
+
+test('a hard flick is held back, and a finger that rested first leaves nothing behind', () => {
+  assert.equal(letGo(trail(2000), 90, 0).y, 260); assert.equal(letGo(trail(-2000), 90, 0).y, -260);
+  assert.ok(run(260, 60).x < 50, 'never most of a turn');
+  assert.deepEqual(letGo(trail(150), 160, 0), { y: 0, p: 0 }); assert.deepEqual(letGo(trail(12), 90, 0), { y: 0, p: 0 });
+  assert.deepEqual(letGo([], 0, 0), { y: 0, p: 0 }); assert.deepEqual(letGo([[0, 0, 0]], 5, 0), { y: 0, p: 0 });
+});
+
+test('running on never tips the watch past its limit', () => {
+  for (const [vp, pitch] of [[900, 70], [-900, -70], [900, 80]]) { const s = letGo(trail(0, { vp }), 90, pitch); assert.ok(Math.abs(pitch + s.p / 5.5) <= 80 + 1e-9); }
 });

@@ -23,7 +23,9 @@ export function createMobileFramePolicy({ idleHz = 1, liveHz = 30, interactionHz
       const hz = interactive || now < activeUntil ? interactionHz : live ? liveHz : idleHz;
       // Dirty/signature changes paint immediately, even just after the last frame.
       // wake() itself keeps a settling window but obeys the interactive frame cap.
-      const due = first || changed || now - lastFrame + 0.1 >= 1000 / hz;
+      // Safari rounds its clock to whole milliseconds, so a 16.7 ms frame often reads as 16. Asking for the
+      // full 16.7 then skips every third frame. Four spare milliseconds are still well short of a whole frame.
+      const due = first || changed || now - lastFrame + 4 >= 1000 / hz;
       if (due) lastFrame = now;
       return due;
     },

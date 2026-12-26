@@ -71,3 +71,26 @@ test('a laptop that cannot keep up steps down until it can, and starts its next 
   for (let i = 0; i < 3; i++) { turn(240, () => 12); rest(); }
   assert.equal(turn(30, () => 12).q, 1);
 });
+
+test('a browser that offers thirty frames a second is not taken for a slow phone', async () => {
+  const { createMotionQuality, createDisplayBeat } = await import('../src/mobile-render-policy.mjs');
+  const beat = createDisplayBeat(), quality = createMotionQuality(); let now = 0;
+  for (let i = 0; i < 12; i++) beat(now += 33, false);
+  assert.equal(Math.round(beat(now += 33, true)), 33);
+  for (let i = 0; i < 90; i++) assert.equal(quality(now += 33, 33, true, beat(now, true)), 1);
+  // really late, even for thirty a second, still lowers the picture
+  let q = 1; for (let i = 0; i < 20; i++) q = quality(now += 70, 70, true, beat(now, true));
+  assert.ok(q < 1);
+});
+
+test('the pace of the display is read only while nothing is drawn, and follows a change', async () => {
+  const { createDisplayBeat } = await import('../src/mobile-render-policy.mjs');
+  const beat = createDisplayBeat(); let now = 0;
+  for (let i = 0; i < 12; i++) beat(now += 17, false);
+  let b; for (let i = 0; i < 60; i++) b = beat(now += 34, true);   // slow drawing says nothing about the display
+  assert.equal(Math.round(b), 17);
+  for (let i = 0; i < 12; i++) b = beat(now += 33, false);
+  assert.equal(Math.round(b), 33);
+  for (let i = 0; i < 12; i++) b = beat(now += 17, false);
+  assert.equal(Math.round(b), 17);
+});

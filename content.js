@@ -29,7 +29,7 @@ window.CONTENT = {
   // Set to the deployed shared leaderboard API URL (see leaderboard/README.md).
   soccerLeaderboardUrl: "https://nikhil-soccer-leaderboard.nkurmala.workers.dev",
   // The visitor count on the back of the watch (see leaderboard/README.md). Empty: nothing is counted or sent, and the ring says NO. 28.
-  visitorCounterUrl: "",
+  visitorCounterUrl: "https://nikhil-soccer-leaderboard.nkurmala.workers.dev",
 
 
   name: "Nikhil Kurmala",

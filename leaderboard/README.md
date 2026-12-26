@@ -16,7 +16,7 @@ This is a casual leaderboard. The server bounds scores, limits requests, checks 
 
 # Visitor count
 
-The ring on the back of the watch can show how many different people have visited, and `/stats` on the same Worker shows visits and visitors per day behind a password. It is off until `visitorCounterUrl` in content.js is set.
+The ring on the back of the watch can show how many different people have visited, and `/stats` on the same Worker shows visits and visitors per day behind a password. It is on since 2026-12-25; emptying `visitorCounterUrl` in content.js switches it off. The page is https://nikhil-soccer-leaderboard.nkurmala.workers.dev/stats. Cloudflare redeploys this Worker by itself on every push to main. To set it up from nothing, or to change the password (step 2 alone):
 
 1. `npx wrangler d1 execute nikhil-soccer --remote --file=schema.sql` (adds the `visits` table, leaves the rest alone).
 2. `npx wrangler secret put STATS_KEY` and choose the password for the page.

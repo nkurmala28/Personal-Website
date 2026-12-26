@@ -1,5 +1,5 @@
 // The visitor count: one row a day, three numbers in it. Nothing about who came is received or stored.
-export const START = 28;   // the watch already said NO. 28, so the count goes on from there
+export const START = 0;   // the first visitor is NO. 1: the ring shows how many different people have been here
 
 const today = () => new Date().toISOString().slice(0, 10);
 

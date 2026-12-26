@@ -15,12 +15,12 @@ function makeEnv(extra = {}) {
 const visit = (env, body, headers = {}) => worker.fetch(new Request(api + '/visit', { method: 'POST', headers: { Origin: site, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }), env);
 const store = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), m }; };
 
-test('only a new person moves the number, and it goes on from 28', async () => {
+test('only a new person moves the number, and the first one is NO. 1', async () => {
   const env = makeEnv(), n = async (b) => (await (await visit(env, b)).json()).number;
-  assert.equal(await n({ first: true, today: true }), 29); assert.equal(await n({ first: true, today: true }), 30);
-  assert.equal(await n({ first: false, today: true }), 30); assert.equal(await n({ first: false, today: false }), 30);
+  assert.equal(await n({ first: true, today: true }), 1); assert.equal(await n({ first: true, today: true }), 2);
+  assert.equal(await n({ first: false, today: true }), 2); assert.equal(await n({ first: false, today: false }), 2);
   assert.deepEqual({ ...env.db.prepare('SELECT visits, people, fresh FROM visits').get() }, { visits: 4, people: 3, fresh: 2 });
-  assert.equal(await n({ first: 'yes', today: 5 }), 30, 'anything but true counts as no'); assert.equal(await n(null), 30);
+  assert.equal(await n({ first: 'yes', today: 5 }), 2, 'anything but true counts as no'); assert.equal(await n(null), 2);
 });
 
 test('other sites cannot count, and one address cannot count without end', async () => {
@@ -48,7 +48,7 @@ test('the browser says who is new only once, and counts a tab once', async () =>
   assert.equal(await go(session, d1), 29); assert.equal(await go(session, d1), null, 'the same tab again'); assert.equal(sent.length, 1);
   number = 31; assert.equal(await go(store(), d1), 31); assert.equal(await go(store(), d2), null, 'nothing new to engrave');
   assert.deepEqual(sent.map((x) => x[1]), [{ first: true, today: true }, { first: false, today: false }, { first: false, today: true }]);
-  assert.equal(sent[0][0], api + '/visit'); assert.equal(knownNumber(local, 28), 31); assert.equal(knownNumber(store(), 28), 28); assert.equal(knownNumber(null, 28), 28);
+  assert.equal(sent[0][0], api + '/visit'); assert.equal(knownNumber(local, 1), 31); assert.equal(knownNumber(store(), 1), 1); assert.equal(knownNumber(null, 1), 1);
   assert.deepEqual(visitNote('2026-01-05', '2026-01-05'), { first: false, today: false });
 });
 
